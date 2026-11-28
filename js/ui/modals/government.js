@@ -18,16 +18,29 @@ import { enterMapEditMode } from "../../world/editor.js";
 import { openModal } from "../modal.js";
 import { toast } from "../toast.js";
 
+function mergeGovResponse(prev, res) {
+  if (!res || typeof res !== "object") return prev;
+  const base = res.govState && typeof res.govState === "object"
+    ? { ...(prev || {}), ...res.govState, ...res }
+    : { ...(prev || {}), ...res };
+  return base;
+}
+
 export function openGovernment() {
   let cachedState = null;
+  let renderSeq = 0;
+  let busy = false;
 
   openModal({
     title: () => `🏛️ ${t("place.government")}`,
-    events: ["save", "lang"],
+    events: ["lang"],
     async render(body, api) {
+      const seq = ++renderSeq;
       if (!cachedState) {
         body.innerHTML = `<div class="center muted" style="padding: 24px;">${esc(t("loading"))}</div>`;
-        cachedState = await getGovernmentState();
+        const fetched = await getGovernmentState();
+        if (seq !== renderSeq || !body.isConnected) return;
+        cachedState = fetched;
       }
 
       const admin = isAdmin();
@@ -145,90 +158,111 @@ export function openGovernment() {
       `;
 
       body.onclick = async (e) => {
+        if (busy) return;
+
+        const runAction = async (btn, fn) => {
+          busy = true;
+          if (btn) btn.disabled = true;
+          try {
+            return await fn();
+          } finally {
+            busy = false;
+            if (btn && btn.isConnected) btn.disabled = false;
+          }
+        };
+
         const voteBtn = e.target.closest("[data-vote]");
         if (voteBtn) {
-          const res = await voteForCandidate(voteBtn.dataset.vote);
+          const res = await runAction(voteBtn, () => voteForCandidate(voteBtn.dataset.vote));
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
           return;
         }
 
-        if (e.target.id === "gov-run-btn") {
-          const res = await registerCandidate();
+        const runBtn = e.target.closest("#gov-run-btn");
+        if (runBtn) {
+          const res = await runAction(runBtn, () => registerCandidate());
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
           return;
         }
 
-        if (e.target.id === "gov-city-btn") {
-          const cityId = body.querySelector("#gov-city-select").value;
-          const res = await chooseCity(cityId);
+        const cityBtn = e.target.closest("#gov-city-btn");
+        if (cityBtn) {
+          const cityId = body.querySelector("#gov-city-select")?.value;
+          if (!cityId) return;
+          const res = await runAction(cityBtn, () => chooseCity(cityId));
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
           return;
         }
 
-        if (e.target.id === "pres-decree-btn") {
-          const title = body.querySelector("#pres-decree-title").value.trim();
-          const msg = body.querySelector("#pres-decree-msg").value.trim();
+        const decreeBtn = e.target.closest("#pres-decree-btn");
+        if (decreeBtn) {
+          const title = body.querySelector("#pres-decree-title")?.value.trim() || "";
+          const msg = body.querySelector("#pres-decree-msg")?.value.trim() || "";
           if (!title || !msg) { toast(t("msg.error"), "bad"); return; }
-          const res = await issuePresidentDecree(currentCityId, title, msg);
+          const res = await runAction(decreeBtn, () => issuePresidentDecree(currentCityId, title, msg));
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
           return;
         }
 
-        if (e.target.id === "admin-update-size") {
-          const width = parseInt(body.querySelector("#admin-map-w").value, 10);
-          const height = parseInt(body.querySelector("#admin-map-h").value, 10);
+        const sizeBtn = e.target.closest("#admin-update-size");
+        if (sizeBtn) {
+          const width = parseInt(body.querySelector("#admin-map-w")?.value, 10);
+          const height = parseInt(body.querySelector("#admin-map-h")?.value, 10);
           if (isNaN(width) || isNaN(height) || width < 20 || height < 20 || width > 200 || height > 200) {
             toast(t("msg.badPrice"), "bad");
             return;
           }
-          const res = await adminUpdateMap({ cityId: currentCityId, width, height });
+          const res = await runAction(sizeBtn, () => adminUpdateMap({ cityId: currentCityId, width, height }));
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
           return;
         }
 
-        if (e.target.id === "admin-edit-map-mode") {
+        const editBtn = e.target.closest("#admin-edit-map-mode");
+        if (editBtn) {
           api.close();
           enterMapEditMode();
           return;
         }
 
-        if (e.target.id === "admin-add-land") {
-          const id = body.querySelector("#admin-land-id").value.trim();
-          const x0 = parseInt(body.querySelector("#admin-land-x").value, 10);
-          const y0 = parseInt(body.querySelector("#admin-land-y").value, 10);
+        const addLandBtn = e.target.closest("#admin-add-land");
+        if (addLandBtn) {
+          const id = body.querySelector("#admin-land-id")?.value.trim() || "";
+          const x0 = parseInt(body.querySelector("#admin-land-x")?.value, 10);
+          const y0 = parseInt(body.querySelector("#admin-land-y")?.value, 10);
           if (!id || isNaN(x0) || isNaN(y0)) {
             toast(t("msg.badPrice"), "bad");
             return;
           }
-          const res = await adminAddLand({ id, x0, y0, priceGold: 10 }, currentCityId);
+          const res = await runAction(addLandBtn, () => adminAddLand({ id, x0, y0, priceGold: 10 }, currentCityId));
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
           return;
         }
 
-        if (e.target.id === "admin-create-city") {
-          const name = body.querySelector("#admin-new-city-name").value.trim();
+        const createCityBtn = e.target.closest("#admin-create-city");
+        if (createCityBtn) {
+          const name = body.querySelector("#admin-new-city-name")?.value.trim() || "";
           if (!name) { toast(t("msg.error"), "bad"); return; }
-          const res = await adminCreateCity(name);
+          const res = await runAction(createCityBtn, () => adminCreateCity(name));
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
           return;
@@ -240,9 +274,9 @@ export function openGovernment() {
           const inp = body.querySelector(`[data-city-name="${cid}"]`);
           const name = inp ? inp.value.trim() : "";
           if (!name) { toast(t("msg.error"), "bad"); return; }
-          const res = await adminRenameCity(cid, name);
+          const res = await runAction(renameBtn, () => adminRenameCity(cid, name));
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
           return;
@@ -250,9 +284,9 @@ export function openGovernment() {
 
         const delBtn = e.target.closest("[data-delete-city]");
         if (delBtn && !delBtn.disabled) {
-          const res = await adminDeleteCity(delBtn.dataset.deleteCity);
+          const res = await runAction(delBtn, () => adminDeleteCity(delBtn.dataset.deleteCity));
           if (res) {
-            cachedState = await getGovernmentState();
+            cachedState = mergeGovResponse(cachedState, res);
             api.repaint();
           }
         }

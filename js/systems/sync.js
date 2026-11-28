@@ -3,6 +3,8 @@ import { db, ref, onValue, onChildAdded, query, orderByChild, limitToLast } from
 import { S } from "../state.js";
 import { emit } from "../bus.js";
 import { collectSale } from "./market.js";
+import { applyServerMapIfChanged } from "./government.js";
+import { isDraggingMapItem } from "../world/editor.js";
 
 let offs = [];
 
@@ -71,6 +73,12 @@ export function startSync(uid) {
     listen(ref(db, "world/publicFarm"), (s) => { S.farm = s.val() || {}; emit("farm"); });
     listen(ref(db, "world/lands"), (s) => { S.lands = s.val() || {}; emit("lands"); });
     listen(ref(db, "world/landTiles"), (s) => { S.landTiles = s.val() || {}; emit("farm"); });
+    offs.push(onValue(ref(db, "world/govState"), (s) => {
+      const v = s.val();
+      if (v && typeof v === "object" && !isDraggingMapItem()) {
+        applyServerMapIfChanged(v);
+      }
+    }, () => {}));
     listen(query(ref(db, "market/listings"), orderByChild("createdAt"), limitToLast(200)), (s) => {
       S.listings = s.val() || {};
       emit("listings");

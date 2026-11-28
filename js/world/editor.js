@@ -11,6 +11,7 @@ let dragState = null;
 
 export const isMapEditMode = () => S.room === "world" && !!S.mapEditMode && isAdmin();
 export const getDragState = () => dragState;
+export const isDraggingMapItem = () => !!dragState;
 
 function syncEditBar() {
   const bar = $("#map-edit-bar");
@@ -99,7 +100,8 @@ export function startDrag(wx, wy) {
 export function moveDrag(wx, wy) {
   if (!dragState) return false;
   const maxX = Math.max(2, mapSize.w - 2 - dragState.w);
-  const maxY = Math.max(2, mapSize.h - 2 - dragState.h);
+  const bottomPad = dragState.kind === "building" ? 3 : 2;
+  const maxY = Math.max(2, mapSize.h - bottomPad - dragState.h);
   dragState.curX = Math.max(2, Math.min(maxX, Math.round(wx - dragState.offsetX)));
   dragState.curY = Math.max(2, Math.min(maxY, Math.round(wy - dragState.offsetY)));
   syncEditBar();
@@ -114,12 +116,52 @@ export async function endDrag() {
   if (d.curX === d.origX && d.curY === d.origY) return true;
 
   let payload = null;
-  if (d.kind === "building") payload = { buildings: { [d.id]: { x: d.curX, y: d.curY } } };
-  else if (d.kind === "publicFarm") payload = { publicFarm: { x0: d.curX, y0: d.curY } };
-  else if (d.kind === "land") payload = { lands: { [d.id]: { x0: d.curX, y0: d.curY } } };
+  if (d.kind === "building") {
+    const b = BUILDINGS.find((item) => item.id === d.id);
+    if (b) {
+      b.x = d.curX;
+      b.y = d.curY;
+      b.front = { x: d.curX + Math.floor(b.w / 2) + 0.5, y: d.curY + b.h + 0.6 };
+    }
+    payload = { buildings: { [d.id]: { x: d.curX, y: d.curY } } };
+  } else if (d.kind === "publicFarm") {
+    PUBLIC_FARM.x0 = d.curX;
+    PUBLIC_FARM.y0 = d.curY;
+    payload = { publicFarm: { x0: d.curX, y0: d.curY } };
+  } else if (d.kind === "land") {
+    const l = LAND_META.find((item) => item.id === d.id);
+    if (l) {
+      l.x0 = d.curX;
+      l.y0 = d.curY;
+      l.gateTiles = [d.curX + 2, d.curX + 3];
+      l.sign = { x: d.curX + 3, y: d.curY - 0.6 };
+    }
+    payload = { lands: { [d.id]: { x0: d.curX, y0: d.curY } } };
+  }
 
   if (payload) {
-    await adminUpdateMap(payload);
+    const ok = await adminUpdateMap(payload);
+    if (!ok) {
+      if (d.kind === "building") {
+        const b = BUILDINGS.find((item) => item.id === d.id);
+        if (b) {
+          b.x = d.origX;
+          b.y = d.origY;
+          b.front = { x: d.origX + Math.floor(b.w / 2) + 0.5, y: d.origY + b.h + 0.6 };
+        }
+      } else if (d.kind === "publicFarm") {
+        PUBLIC_FARM.x0 = d.origX;
+        PUBLIC_FARM.y0 = d.origY;
+      } else if (d.kind === "land") {
+        const l = LAND_META.find((item) => item.id === d.id);
+        if (l) {
+          l.x0 = d.origX;
+          l.y0 = d.origY;
+          l.gateTiles = [d.origX + 2, d.origX + 3];
+          l.sign = { x: d.origX + 3, y: d.origY - 0.6 };
+        }
+      }
+    }
   }
   return true;
 }

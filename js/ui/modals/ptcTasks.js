@@ -1,5 +1,5 @@
 // PTC Task Wall modal (inside Posto de Trabalho): complete AdsLab PTC tasks for bronze coins,
-// persist progress across mobile tab switches/reloads, and display completed & withdrawn status.
+// verify actual completion with AdsLab before allowing withdrawal, and persist across tab switches.
 import { bal } from "../../state.js";
 import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
@@ -7,6 +7,7 @@ import { money } from "../../data/currencies.js";
 import {
   fetchPtcTasks,
   startPtcTask,
+  verifyPtcTask,
   claimPtcTask,
   getActivePtcSession,
   getPtcHistory,
@@ -39,10 +40,12 @@ export function openPtcTasksModal() {
   let loaded = false;
   let loading = false;
   let busy = false;
+  let verifying = false;
   let result = null;
   let activeTab = "tasks";
   let tickTimer = null;
-  let lastReadyState = null;
+  let lastBannerPhase = null;
+  let lastAutoVerifyAt = 0;
   let resumeCleanup = null;
 
   installPtcRefreshGuard();
@@ -53,7 +56,7 @@ export function openPtcTasksModal() {
     events: ["save", "lang", "ptcUpdated"],
     shouldRepaint(evt) {
       if (evt === "lang") return true;
-      if (busy) return false;
+      if (busy || verifying) return false;
       return true;
     },
     onClose() {
@@ -89,36 +92,68 @@ export function openPtcTasksModal() {
       }
 
       function computeActiveProgress(sess) {
-        if (!sess) return { elapsedSec: 0, remaining: 0, pct: 0, ready: false };
+        if (!sess) return { elapsedSec: 0, remaining: 0, pct: 0, timeDone: false, verified: false, phase: "none" };
         const elapsedSec = Math.max(0, Math.floor((Date.now() - (Number(sess.startedAtMs) || 0)) / 1000));
         const dur = Math.max(1, Number(sess.durationSec) || 10);
         const remaining = Math.max(0, dur - elapsedSec);
         const pct = Math.min(100, Math.round((elapsedSec / dur) * 100));
-        return { elapsedSec, remaining, pct, ready: remaining <= 0 };
+        const timeDone = remaining <= 0;
+        const verified = Boolean(sess.verified && sess.verifiedToken);
+        const phase = !timeDone ? "counting" : (verified ? "verified" : "unverified");
+        return { elapsedSec, remaining, pct, timeDone, verified, phase };
       }
 
       function renderActiveBanner() {
         activeSession = getActivePtcSession();
         if (!activeSession) {
-          lastReadyState = null;
+          lastBannerPhase = null;
           return "";
         }
-        const { remaining, pct, ready } = computeActiveProgress(activeSession);
-        lastReadyState = ready;
+        const { remaining, pct, verified, phase } = computeActiveProgress(activeSession);
+        lastBannerPhase = phase;
+        const safeSessUrl = isSafeHttpUrl(activeSession.url) ? activeSession.url : "";
+
+        const statusIcon = phase === "verified" ? "✅" : phase === "unverified" ? "🔍" : "⏳";
+        const statusText = phase === "verified"
+          ? t("ptc.readyLabel")
+          : phase === "unverified"
+            ? (verifying ? t("ptc.verifying") : t("ptc.awaitingAdsLab"))
+            : `${remaining}s`;
+
+        let actionHtml = "";
+        if (phase === "verified") {
+          actionHtml = `
+            <button id="ptc-claim-active-btn" type="button" class="btn good small" ${busy ? "disabled" : ""}>
+              🪙 ${esc(t("ptc.claimBtn", { n: activeSession.bronzeReward }))}
+            </button>
+          `;
+        } else if (phase === "unverified") {
+          actionHtml = `
+            ${safeSessUrl ? `<a class="btn alt small" href="${esc(safeSessUrl)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(t("ptc.reopenBtn"))}</a>` : ""}
+            <button id="ptc-verify-active-btn" type="button" class="btn gold small" ${busy || verifying ? "disabled" : ""}>
+              🔍 ${esc(verifying ? t("ptc.verifying") : t("ptc.verifyBtn"))}
+            </button>
+          `;
+        } else {
+          actionHtml = `
+            ${safeSessUrl ? `<a class="btn alt small" href="${esc(safeSessUrl)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(t("ptc.reopenBtn"))}</a>` : ""}
+            <button type="button" class="btn alt small" disabled>
+              ⏳ ${esc(t("ptc.verifyBtn"))}
+            </button>
+          `;
+        }
 
         return `
-          <div id="ptc-active-box" class="ptc-active-box ${ready ? "ready" : ""}">
+          <div id="ptc-active-box" class="ptc-active-box ${phase === "verified" ? "ready" : ""}">
             <div class="ptc-active-head">
-              <strong>${ready ? "✅" : "⏳"} ${esc(activeSession.title || t("ptc.activeTask"))}</strong>
-              <span id="ptc-active-timer" class="ptc-active-timer">${ready ? esc(t("ptc.readyLabel")) : `${remaining}s`}</span>
+              <strong>${statusIcon} ${esc(activeSession.title || t("ptc.activeTask"))}</strong>
+              <span id="ptc-active-timer" class="ptc-active-timer">${esc(statusText)}</span>
             </div>
             <div class="ad-progress-bar">
               <div id="ptc-active-fill" class="ad-progress-fill" style="width: ${pct}%;"></div>
             </div>
-            <div class="ptc-active-actions">
-              <button id="ptc-claim-active-btn" type="button" class="btn ${ready ? "good" : "alt"} small" ${ready && !busy ? "" : "disabled"}>
-                🪙 ${esc(t("ptc.claimBtn", { n: activeSession.bronzeReward }))}
-              </button>
+            <div class="ptc-active-actions" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+              ${actionHtml}
             </div>
           </div>
         `;
@@ -215,7 +250,9 @@ export function openPtcTasksModal() {
           const canWithdrawSession = !isWithdrawn && item.sessionToken && now - (item.startedAt || 0) <= 20 * 60 * 1000;
           const elapsedSec = Math.max(0, Math.floor((now - (item.startedAt || 0)) / 1000));
           const remSec = Math.max(0, (item.durationSec || 10) - elapsedSec);
-          const readyToClaim = canWithdrawSession && remSec <= 0;
+          const isVerified = Boolean(item.verified && item.verifiedToken);
+          const readyToClaim = canWithdrawSession && remSec <= 0 && isVerified;
+          const awaitingVerify = canWithdrawSession && remSec <= 0 && !isVerified;
 
           let badgeHtml = "";
           if (isWithdrawn) {
@@ -224,8 +261,16 @@ export function openPtcTasksModal() {
             badgeHtml = `
               <div style="display:flex;align-items:center;gap:6px;">
                 <span class="ptc-badge ready">🪙 ${esc(t("ptc.statusPendingWithdraw"))}</span>
-                <button type="button" class="btn good small" data-ptc-claim-token="${esc(item.sessionToken)}" ${busy ? "disabled" : ""}>
+                <button type="button" class="btn good small" data-ptc-claim-token="${esc(item.sessionToken)}" data-ptc-verified-token="${esc(item.verifiedToken)}" ${busy ? "disabled" : ""}>
                   ${esc(t("ptc.claimShortBtn", { n: item.bronzeReward }))}
+                </button>
+              </div>`;
+          } else if (awaitingVerify) {
+            badgeHtml = `
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="ptc-badge">🔍 ${esc(t("ptc.statusUnverified"))}</span>
+                <button type="button" class="btn gold small" data-ptc-verify-token="${esc(item.sessionToken)}" ${busy || verifying ? "disabled" : ""}>
+                  ${esc(t("ptc.verifyShortBtn"))}
                 </button>
               </div>`;
           } else if (canWithdrawSession) {
@@ -247,6 +292,33 @@ export function openPtcTasksModal() {
             </div>
           `;
         }).join("");
+      }
+
+      async function handleVerifyToken(token, { silent = false } = {}) {
+        if (busy || verifying || !token) return null;
+        verifying = true;
+        paintView();
+        try {
+          return await verifyPtcTask(token, { silent });
+        } finally {
+          verifying = false;
+          paintView();
+        }
+      }
+
+      async function handleClaimToken(token, verifiedToken = "") {
+        if (busy || verifying || !token) return;
+        busy = true;
+        paintView();
+        try {
+          const claimRes = await claimPtcTask(token, verifiedToken);
+          if (claimRes?.allowed) {
+            await loadTasks();
+          }
+        } finally {
+          busy = false;
+          paintView();
+        }
       }
 
       function paintView() {
@@ -273,7 +345,7 @@ export function openPtcTasksModal() {
                 <span>${esc(t("gm.balance"))}</span>
                 ${money(bal("bronze"), "bronze")}
               </div>
-              <button id="ptc-refresh-btn" type="button" class="btn alt small" ${loading || busy ? "disabled" : ""}>
+              <button id="ptc-refresh-btn" type="button" class="btn alt small" ${loading || busy || verifying ? "disabled" : ""}>
                 🔄 ${esc(t("ptc.refresh"))}
               </button>
             </div>
@@ -316,35 +388,29 @@ export function openPtcTasksModal() {
         const refreshBtn = body.querySelector("#ptc-refresh-btn");
         if (refreshBtn) {
           refreshBtn.onclick = async () => {
-            if (loading || busy) return;
+            if (loading || busy || verifying) return;
             refreshBtn.disabled = true;
             await loadTasks();
             paintView();
           };
         }
 
-        async function handleClaimToken(token) {
-          if (busy || !token) return;
-          busy = true;
-          paintView();
-          try {
-            const claimRes = await claimPtcTask(token);
-            if (claimRes?.allowed) {
-              await loadTasks();
-            }
-          } finally {
-            busy = false;
-            paintView();
-          }
+        const verifyActiveBtn = body.querySelector("#ptc-verify-active-btn");
+        if (verifyActiveBtn && activeSession) {
+          verifyActiveBtn.onclick = () => handleVerifyToken(activeSession.sessionToken, { silent: false });
         }
 
         const claimActiveBtn = body.querySelector("#ptc-claim-active-btn");
         if (claimActiveBtn && activeSession) {
-          claimActiveBtn.onclick = () => handleClaimToken(activeSession.sessionToken);
+          claimActiveBtn.onclick = () => handleClaimToken(activeSession.sessionToken, activeSession.verifiedToken || "");
         }
 
+        body.querySelectorAll("[data-ptc-verify-token]").forEach((btn) => {
+          btn.onclick = () => handleVerifyToken(btn.dataset.ptcVerifyToken, { silent: false });
+        });
+
         body.querySelectorAll("[data-ptc-claim-token]").forEach((btn) => {
-          btn.onclick = () => handleClaimToken(btn.dataset.ptcClaimToken);
+          btn.onclick = () => handleClaimToken(btn.dataset.ptcClaimToken, btn.dataset.ptcVerifiedToken || "");
         });
 
         body.querySelectorAll(".ptc-task-icon img").forEach((imgEl) => {
@@ -375,17 +441,32 @@ export function openPtcTasksModal() {
 
       paintView();
 
+      function maybeAutoVerifyActiveSession() {
+        if (busy || verifying) return;
+        const now = Date.now();
+        if (now - lastAutoVerifyAt < 3500) return;
+        const sess = getActivePtcSession();
+        if (!sess) return;
+        const { timeDone, verified } = computeActiveProgress(sess);
+        if (timeDone && !verified) {
+          lastAutoVerifyAt = now;
+          handleVerifyToken(sess.sessionToken, { silent: true });
+        }
+      }
+
       function updateTimersInPlace() {
         if (!body.isConnected) return;
         const sess = getActivePtcSession();
         if (sess) {
-          const { remaining, pct, ready } = computeActiveProgress(sess);
-          if (lastReadyState !== ready) {
+          const { remaining, pct, phase } = computeActiveProgress(sess);
+          if (lastBannerPhase !== phase) {
             paintView();
             return;
           }
-          const timerEl = body.querySelector("#ptc-active-timer");
-          if (timerEl) timerEl.textContent = ready ? t("ptc.readyLabel") : `${remaining}s`;
+          if (phase === "counting") {
+            const timerEl = body.querySelector("#ptc-active-timer");
+            if (timerEl) timerEl.textContent = `${remaining}s`;
+          }
           const fillEl = body.querySelector("#ptc-active-fill");
           if (fillEl) fillEl.style.width = `${pct}%`;
         }
@@ -422,13 +503,16 @@ export function openPtcTasksModal() {
       const onResume = () => {
         if (body.isConnected && document.visibilityState !== "hidden") {
           updateTimersInPlace();
+          maybeAutoVerifyActiveSession();
         }
       };
       document.addEventListener("visibilitychange", onResume);
       window.addEventListener("pageshow", onResume);
+      window.addEventListener("focus", onResume);
       resumeCleanup = () => {
         document.removeEventListener("visibilitychange", onResume);
         window.removeEventListener("pageshow", onResume);
+        window.removeEventListener("focus", onResume);
       };
     }
   });

@@ -1,7 +1,34 @@
 import { Router } from "express";
-import { dbState, saveDb, isAdminEmail, createDefaultCityMap } from "../db.js";
+import { dbState, saveDb, createDefaultCityMap, normalizeGovState } from "../db.js";
+import {
+  authorizeAdminRequest,
+  extractBearerToken,
+  fetchGovStateFromRtdb,
+  pushGovStateToRtdb
+} from "../services/firebaseGovSync.js";
 
 const router = Router();
+
+const BUILDING_DIMS = {
+  workstation: { w: 6, h: 4 },
+  government:  { w: 6, h: 4 },
+  gameMarket:  { w: 5, h: 4 },
+  bazaar:      { w: 7, h: 4 },
+  casino:      { w: 6, h: 4 },
+  mines:       { w: 6, h: 4 },
+  postOffice:  { w: 6, h: 4 },
+  dungeon:     { w: 4, h: 4 },
+  restaurant:  { w: 5, h: 4 }
+};
+
+let lastRtdbSyncMs = 0;
+
+function nextGovTimestamp() {
+  const cur = Number(dbState.govState.updatedAt) || 0;
+  const next = Math.max(Date.now(), cur + 1);
+  dbState.govState.updatedAt = next;
+  return next;
+}
 
 function resolveValidCityId(preferredId, uid, preferPlayerCity = false) {
   const cities = dbState.govState.cities || [];
@@ -51,7 +78,28 @@ function syncLegacyPrimaryMap(targetId, cityMap) {
   }
 }
 
-router.get("/state", (req, res) => {
+async function maybeHydrateFromRtdb(req) {
+  const now = Date.now();
+  const curUpdatedAt = Number(dbState.govState.updatedAt) || 0;
+  // Avoid hammering RTDB on every 5s poll once hydrated, unless server is still at default/initial state
+  if (curUpdatedAt > 1 && now - lastRtdbSyncMs < 15_000) return;
+  lastRtdbSyncMs = now;
+
+  const idToken = extractBearerToken(req);
+  const adminUid = req.query?.uid || req.body?.uid || "";
+  const rtdbGov = await fetchGovStateFromRtdb({ idToken, adminUid });
+  if (!rtdbGov || typeof rtdbGov !== "object") return;
+
+  const rtdbUpdatedAt = Number(rtdbGov.updatedAt) || 0;
+  if (rtdbUpdatedAt > curUpdatedAt) {
+    dbState.govState = normalizeGovState(rtdbGov, dbState.govState);
+    ensureAllCityMaps();
+    saveDb();
+  }
+}
+
+router.get("/state", async (req, res) => {
+  await maybeHydrateFromRtdb(req);
   ensureAllCityMaps();
   const activeCityId = resolveValidCityId(req.query?.cityId, req.query?.uid, true);
   const { cityMap } = ensureCityMap(activeCityId);
@@ -64,12 +112,50 @@ router.get("/state", (req, res) => {
   });
 });
 
-router.post("/admin/update-map", (req, res) => {
-  const { adminEmail, cityId, uid, width, height, publicFarm, buildings, lands } = req.body || {};
-  if (!isAdminEmail(adminEmail)) {
-    return res.status(403).json({ error: "Unauthorized admin" });
+router.post("/admin/restore-map", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ error: auth.error || "Unauthorized admin" });
+  }
+  const incoming = req.body?.govState;
+  if (!incoming || typeof incoming !== "object") {
+    return res.status(400).json({ error: "Invalid govState payload" });
   }
 
+  const normalized = normalizeGovState(incoming, dbState.govState);
+  const curUpdatedAt = Number(dbState.govState.updatedAt) || 0;
+  const incUpdatedAt = Number(normalized.updatedAt) || 0;
+
+  if (incUpdatedAt >= curUpdatedAt) {
+    dbState.govState = normalized;
+    ensureAllCityMaps();
+    saveDb();
+    await pushGovStateToRtdb(dbState.govState, {
+      idToken: auth.idToken,
+      adminUid: auth.uid || req.body?.uid
+    });
+  }
+
+  const activeCityId = resolveValidCityId(req.body?.cityId, req.body?.uid, true);
+  const { cityMap } = ensureCityMap(activeCityId);
+  res.json({
+    success: true,
+    restored: incUpdatedAt >= curUpdatedAt,
+    ...dbState.govState,
+    activeCityId,
+    cityId: activeCityId,
+    mapConfig: cityMap,
+    customLands: cityMap.customLands || []
+  });
+});
+
+router.post("/admin/update-map", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ error: auth.error || "Unauthorized admin" });
+  }
+
+  const { cityId, uid, width, height, publicFarm, buildings, lands } = req.body || {};
   const targetId = resolveValidCityId(cityId, uid, false);
   const { cityMap: cfg } = ensureCityMap(targetId);
 
@@ -79,32 +165,42 @@ router.post("/admin/update-map", (req, res) => {
   if (height !== undefined && Number.isFinite(Number(height))) {
     cfg.height = Math.max(20, Math.min(200, Math.round(Number(height))));
   }
+
   if (publicFarm && typeof publicFarm === "object") {
     const x0 = Number(publicFarm.x0);
     const y0 = Number(publicFarm.y0);
     if (Number.isFinite(x0) && Number.isFinite(y0)) {
+      const maxX = Math.max(2, cfg.width - 2 - 7);
+      const maxY = Math.max(2, cfg.height - 2 - 6);
       cfg.publicFarm = {
-        x0: Math.max(2, Math.round(x0)),
-        y0: Math.max(2, Math.round(y0))
+        x0: Math.max(2, Math.min(maxX, Math.round(x0))),
+        y0: Math.max(2, Math.min(maxY, Math.round(y0)))
       };
     }
   }
+
   if (buildings && typeof buildings === "object") {
     for (const [id, pos] of Object.entries(buildings)) {
       if (pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))) {
+        const dims = BUILDING_DIMS[id] || { w: 6, h: 4 };
+        const maxX = Math.max(2, cfg.width - 2 - dims.w);
+        const maxY = Math.max(2, cfg.height - 3 - dims.h);
         cfg.buildings[id] = {
-          x: Math.max(2, Math.round(Number(pos.x))),
-          y: Math.max(2, Math.round(Number(pos.y)))
+          x: Math.max(2, Math.min(maxX, Math.round(Number(pos.x)))),
+          y: Math.max(2, Math.min(maxY, Math.round(Number(pos.y))))
         };
       }
     }
   }
+
   if (lands && typeof lands === "object") {
     for (const [id, pos] of Object.entries(lands)) {
       if (pos && Number.isFinite(Number(pos.x0)) && Number.isFinite(Number(pos.y0))) {
+        const maxX = Math.max(2, cfg.width - 2 - 6);
+        const maxY = Math.max(2, cfg.height - 2 - 6);
         const cleanPos = {
-          x0: Math.max(2, Math.round(Number(pos.x0))),
-          y0: Math.max(2, Math.round(Number(pos.y0)))
+          x0: Math.max(2, Math.min(maxX, Math.round(Number(pos.x0)))),
+          y0: Math.max(2, Math.min(maxY, Math.round(Number(pos.y0))))
         };
         cfg.lands[id] = cleanPos;
         const custom = cfg.customLands.find((l) => l.id === id);
@@ -116,16 +212,26 @@ router.post("/admin/update-map", (req, res) => {
     }
   }
 
+  const ts = nextGovTimestamp();
+  cfg.updatedAt = ts;
   syncLegacyPrimaryMap(targetId, cfg);
   saveDb();
+  await pushGovStateToRtdb(dbState.govState, {
+    idToken: auth.idToken,
+    adminUid: auth.uid || uid
+  });
+
   res.json({
     success: true,
     cityId: targetId,
+    activeCityId: targetId,
+    updatedAt: ts,
     cities: dbState.govState.cities,
     playerCities: dbState.govState.playerCities,
     cityMaps: dbState.govState.cityMaps,
     mapConfig: cfg,
-    customLands: cfg.customLands || []
+    customLands: cfg.customLands || [],
+    govState: dbState.govState
   });
 });
 
@@ -135,6 +241,7 @@ router.post("/candidate", (req, res) => {
 
   if (!dbState.govState.candidates.some((c) => c.uid === uid)) {
     dbState.govState.candidates.push({ uid: String(uid), name: String(name).slice(0, 16), votes: 0 });
+    nextGovTimestamp();
     saveDb();
   }
   res.json({ success: true, candidates: dbState.govState.candidates });
@@ -164,6 +271,7 @@ router.post("/vote", (req, res) => {
     };
   }
 
+  nextGovTimestamp();
   saveDb();
   res.json({
     success: true,
@@ -181,10 +289,13 @@ router.post("/city", (req, res) => {
   const cleanCityId = String(cityId);
   dbState.govState.playerCities[String(uid)] = cleanCityId;
   const { cityMap } = ensureCityMap(cleanCityId);
+  const ts = nextGovTimestamp();
   saveDb();
   res.json({
     success: true,
     cityId: cleanCityId,
+    activeCityId: cleanCityId,
+    updatedAt: ts,
     cities: dbState.govState.cities,
     playerCities: dbState.govState.playerCities,
     cityMaps: dbState.govState.cityMaps,
@@ -193,12 +304,12 @@ router.post("/city", (req, res) => {
   });
 });
 
-router.post("/admin/city/create", (req, res) => {
-  const { adminEmail, name } = req.body || {};
-  if (!isAdminEmail(adminEmail)) {
-    return res.status(403).json({ error: "Unauthorized admin" });
+router.post("/admin/city/create", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ error: auth.error || "Unauthorized admin" });
   }
-  const cleanName = String(name || "").trim().slice(0, 32);
+  const cleanName = String(req.body?.name || "").trim().slice(0, 32);
   if (!cleanName) return res.status(400).json({ error: "City name required" });
 
   const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "city";
@@ -207,45 +318,61 @@ router.post("/admin/city/create", (req, res) => {
   while (dbState.govState.cities.some((c) => c.id === id)) {
     id = `${slug}_${n++}`;
   }
+  const ts = nextGovTimestamp();
   const createdCity = { id, name: cleanName, createdAt: Date.now() };
   dbState.govState.cities.push(createdCity);
   if (!dbState.govState.cityMaps || typeof dbState.govState.cityMaps !== "object") {
     dbState.govState.cityMaps = {};
   }
-  dbState.govState.cityMaps[id] = createDefaultCityMap();
+  dbState.govState.cityMaps[id] = { ...createDefaultCityMap(), updatedAt: ts };
   saveDb();
+  await pushGovStateToRtdb(dbState.govState, {
+    idToken: auth.idToken,
+    adminUid: auth.uid || req.body?.uid
+  });
   res.json({
     success: true,
+    updatedAt: ts,
     createdCity,
     cities: dbState.govState.cities,
-    cityMaps: dbState.govState.cityMaps
+    cityMaps: dbState.govState.cityMaps,
+    govState: dbState.govState
   });
 });
 
-router.post("/admin/city/rename", (req, res) => {
-  const { adminEmail, cityId, name } = req.body || {};
-  if (!isAdminEmail(adminEmail)) {
-    return res.status(403).json({ error: "Unauthorized admin" });
+router.post("/admin/city/rename", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ error: auth.error || "Unauthorized admin" });
   }
+  const { cityId, name } = req.body || {};
   const cleanName = String(name || "").trim().slice(0, 32);
   if (!cleanName) return res.status(400).json({ error: "City name required" });
 
   const city = dbState.govState.cities.find((c) => c.id === cityId);
   if (!city) return res.status(404).json({ error: "City not found" });
   city.name = cleanName;
+  const ts = nextGovTimestamp();
   saveDb();
+  await pushGovStateToRtdb(dbState.govState, {
+    idToken: auth.idToken,
+    adminUid: auth.uid || req.body?.uid
+  });
   res.json({
     success: true,
+    updatedAt: ts,
     cities: dbState.govState.cities,
-    cityMaps: dbState.govState.cityMaps
+    cityMaps: dbState.govState.cityMaps,
+    govState: dbState.govState
   });
 });
 
-router.post("/admin/city/delete", (req, res) => {
-  const { adminEmail, cityId } = req.body || {};
-  if (!isAdminEmail(adminEmail)) {
-    return res.status(403).json({ error: "Unauthorized admin" });
+router.post("/admin/city/delete", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ error: auth.error || "Unauthorized admin" });
   }
+  const { cityId } = req.body || {};
   if (dbState.govState.cities.length <= 1) {
     return res.status(400).json({ error: "At least one city must exist" });
   }
@@ -263,15 +390,22 @@ router.post("/admin/city/delete", (req, res) => {
   }
   const { cityMap: fallbackMap } = ensureCityMap(fallbackId);
   syncLegacyPrimaryMap(fallbackId, fallbackMap);
+  const ts = nextGovTimestamp();
   saveDb();
+  await pushGovStateToRtdb(dbState.govState, {
+    idToken: auth.idToken,
+    adminUid: auth.uid || req.body?.uid
+  });
   res.json({
     success: true,
+    updatedAt: ts,
     cities: dbState.govState.cities,
     playerCities: dbState.govState.playerCities,
     cityDecrees: dbState.govState.cityDecrees,
     cityMaps: dbState.govState.cityMaps,
     mapConfig: fallbackMap,
-    customLands: fallbackMap.customLands || []
+    customLands: fallbackMap.customLands || [],
+    govState: dbState.govState
   });
 });
 
@@ -294,15 +428,17 @@ router.post("/president/decree", (req, res) => {
     byName: dbState.govState.president.name,
     updatedAt: Date.now()
   };
+  nextGovTimestamp();
   saveDb();
   res.json({ success: true, cityDecrees: dbState.govState.cityDecrees });
 });
 
-router.post("/admin/add-land", (req, res) => {
-  const { adminEmail, cityId, uid, landData } = req.body || {};
-  if (!isAdminEmail(adminEmail)) {
-    return res.status(403).json({ error: "Unauthorized admin" });
+router.post("/admin/add-land", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ error: auth.error || "Unauthorized admin" });
   }
+  const { cityId, uid, landData } = req.body || {};
   if (!landData || !landData.id) {
     return res.status(400).json({ error: "Invalid land data" });
   }
@@ -310,14 +446,19 @@ router.post("/admin/add-land", (req, res) => {
   const targetId = resolveValidCityId(cityId, uid, false);
   const { cityMap } = ensureCityMap(targetId);
 
-  const cleanId = String(landData.id).trim().slice(0, 12);
+  const cleanId = String(landData.id).trim().replace(/[.#$\[\]/]/g, "_").slice(0, 12);
+  if (!cleanId) {
+    return res.status(400).json({ error: "Invalid land ID" });
+  }
   const rawX = Number(landData.x0);
   const rawY = Number(landData.y0);
   if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) {
     return res.status(400).json({ error: "Invalid coordinates" });
   }
-  const x0 = Math.max(2, Math.round(rawX));
-  const y0 = Math.max(2, Math.round(rawY));
+  const maxX = Math.max(2, cityMap.width - 2 - 6);
+  const maxY = Math.max(2, cityMap.height - 2 - 6);
+  const x0 = Math.max(2, Math.min(maxX, Math.round(rawX)));
+  const y0 = Math.max(2, Math.min(maxY, Math.round(rawY)));
 
   const existing = cityMap.customLands.find((l) => l.id === cleanId);
   if (existing) {
@@ -332,16 +473,25 @@ router.post("/admin/add-land", (req, res) => {
     });
   }
   cityMap.lands[cleanId] = { x0, y0 };
+  const ts = nextGovTimestamp();
+  cityMap.updatedAt = ts;
   syncLegacyPrimaryMap(targetId, cityMap);
   saveDb();
+  await pushGovStateToRtdb(dbState.govState, {
+    idToken: auth.idToken,
+    adminUid: auth.uid || uid
+  });
   res.json({
     success: true,
     cityId: targetId,
+    activeCityId: targetId,
+    updatedAt: ts,
     cities: dbState.govState.cities,
     playerCities: dbState.govState.playerCities,
     cityMaps: dbState.govState.cityMaps,
     customLands: cityMap.customLands,
-    mapConfig: cityMap
+    mapConfig: cityMap,
+    govState: dbState.govState
   });
 });
 

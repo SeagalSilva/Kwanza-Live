@@ -68,6 +68,11 @@
             ".validate": "!newData.exists() || (newData.hasChildren(['crop', 'by', 'at', 'ttl']) && newData.child('at').val() === now && newData.child('ttl').isNumber())"
           }
         }
+      },
+
+      "govState": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email === 'seagalsilva@gmail.com'"
       }
     },
 

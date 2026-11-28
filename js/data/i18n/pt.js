@@ -556,5 +556,14 @@ export default {
   "ptc.refreshBlocked": "Não atualizes a página enquanto tens uma tarefa PTC pendente para sacar!",
   "ptc.pendingRecovered": "🪙 Tens uma tarefa PTC por sacar! A restaurar o mural para não perderes os teus BCs.",
   "ptc.tooEarly": "Ainda faltam {s}s para completar o tempo mínimo da tarefa!",
+  "ptc.awaitingAdsLab": "Completa no AdsLab",
+  "ptc.verifyBtn": "Verificar Conclusão",
+  "ptc.verifyShortBtn": "Verificar",
+  "ptc.verifying": "A verificar no AdsLab...",
+  "ptc.reopenBtn": "Reabrir Tarefa",
+  "ptc.statusUnverified": "Pendente no AdsLab",
+  "ptc.notCompletedOnAdsLab": "O AdsLab indica que esta tarefa ainda não foi concluída. Abre a tarefa, aguarda o contador e conclui a verificação no AdsLab primeiro!",
+  "ptc.verifiedReady": "✅ Conclusão confirmada pelo AdsLab! Já podes sacar a recompensa.",
+  "ptc.adslabVerifyUnavailable": "Não foi possível confirmar com o AdsLab agora. Tenta novamente em instantes.",
   "ptc.rewardSuccess": "🪙 Saque concluído! Recebeste +{n} moedas de bronze na carteira!"
 };

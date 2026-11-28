@@ -252,10 +252,22 @@ export function tickPending() {
   if (!p) return;
   let px, py, range;
   if (p.kind === "tile") { px = p.tx + 0.5; py = p.ty + 0.5; range = 1.5; }
-  else if (p.kind === "building") { const b = BUILDINGS.find((x) => x.id === p.id); px = b.front.x; py = b.front.y; range = 0.9; }
-  else if (p.kind === "adSign") { const s = AD_SIGNS.find((x) => x.id === p.id); px = s.x + 0.5; py = s.y + 0.5; range = 1.8; }
+  else if (p.kind === "building") {
+    const b = BUILDINGS.find((x) => x.id === p.id);
+    if (!b) { me.pending = null; return; }
+    px = b.front.x; py = b.front.y; range = 0.9;
+  }
+  else if (p.kind === "adSign") {
+    const s = AD_SIGNS.find((x) => x.id === p.id);
+    if (!s) { me.pending = null; return; }
+    px = s.x + 0.5; py = s.y + 0.5; range = 1.8;
+  }
   else if (p.kind === "forestExit") { const fe = getForestExit(); px = fe.portalX; py = fe.portalY; range = 1.1; }
-  else { const l = LAND_META.find((x) => x.id === p.id); px = l.sign.x; py = l.sign.y; range = 1.6; }
+  else {
+    const l = LAND_META.find((x) => x.id === p.id);
+    if (!l) { me.pending = null; return; }
+    px = l.sign.x; py = l.sign.y; range = 1.6;
+  }
   if (Math.hypot(me.x - px, me.y - py) <= range) {
     me.pending = null; me.target = null;
     perform(p);

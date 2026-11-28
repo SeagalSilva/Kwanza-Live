@@ -1,5 +1,5 @@
 // AdsLab PTC Task Wall client system.
-// Persists active & completed/withdrawn tasks across mobile tab switches and reloads
+// Persists active, AdsLab-verified, & withdrawn tasks across mobile tab switches and reloads
 // via Firebase Realtime Database + localStorage + server-signed HMAC tokens.
 import { S } from "../state.js";
 import { increment } from "../firebase.js";
@@ -54,6 +54,9 @@ function sanitizeHistoryEntry(entry) {
   if (!entry || typeof entry !== "object") return null;
   const id = String(entry.id || entry.sessionToken || "").trim();
   if (!id) return null;
+  const isWithdrawn = entry.status === "withdrawn" || Number(entry.claimedAt) > 0;
+  const verifiedToken = isWithdrawn ? "" : (entry.verifiedToken ? String(entry.verifiedToken) : "");
+  const verified = isWithdrawn || (Boolean(entry.verified) && Boolean(verifiedToken));
   return {
     id,
     taskId: String(entry.taskId || ""),
@@ -62,8 +65,11 @@ function sanitizeHistoryEntry(entry) {
     durationSec: Math.max(5, Math.floor(Number(entry.durationSec) || 10)),
     startedAt: Number(entry.startedAt) || 0,
     claimedAt: Number(entry.claimedAt) || 0,
-    status: entry.status === "withdrawn" || Number(entry.claimedAt) > 0 ? "withdrawn" : "pending",
-    sessionToken: entry.sessionToken ? String(entry.sessionToken) : ""
+    verified,
+    verifiedAt: Number(entry.verifiedAt) || 0,
+    verifiedToken,
+    status: isWithdrawn ? "withdrawn" : "pending",
+    sessionToken: isWithdrawn ? "" : (entry.sessionToken ? String(entry.sessionToken) : "")
   };
 }
 
@@ -79,11 +85,16 @@ function mergeHistoryLists(...lists) {
         byId.set(item.id, item);
       } else {
         const isWithdrawn = existing.status === "withdrawn" || item.status === "withdrawn";
+        const verifiedToken = isWithdrawn ? "" : (item.verifiedToken || existing.verifiedToken || "");
+        const isVerified = isWithdrawn || (Boolean(existing.verified || item.verified) && Boolean(verifiedToken));
         byId.set(item.id, {
           ...existing,
           ...item,
           status: isWithdrawn ? "withdrawn" : "pending",
           claimedAt: Math.max(existing.claimedAt || 0, item.claimedAt || 0),
+          verified: isVerified,
+          verifiedAt: Math.max(existing.verifiedAt || 0, item.verifiedAt || 0),
+          verifiedToken,
           sessionToken: isWithdrawn ? "" : (item.sessionToken || existing.sessionToken || "")
         });
       }
@@ -114,7 +125,14 @@ export function getActivePtcSession() {
       (h) => (h.id && h.id === sess.sessionId) || (h.sessionToken && h.sessionToken === sess.sessionToken)
     );
     if (histMatch && histMatch.status === "withdrawn") continue;
-    return sess;
+    const verifiedToken = (sess.verifiedToken || histMatch?.verifiedToken || "");
+    const verified = Boolean((sess.verified || histMatch?.verified) && verifiedToken);
+    return {
+      ...sess,
+      verified,
+      verifiedAt: Math.max(Number(sess.verifiedAt) || 0, Number(histMatch?.verifiedAt) || 0),
+      verifiedToken
+    };
   }
 
   // Also check if there's an unwithdrawn pending item in history within TTL
@@ -128,7 +146,10 @@ export function getActivePtcSession() {
         url: "",
         durationSec: h.durationSec,
         bronzeReward: h.bronzeReward,
-        startedAtMs: h.startedAt
+        startedAtMs: h.startedAt,
+        verified: Boolean(h.verified && h.verifiedToken),
+        verifiedAt: Number(h.verifiedAt) || 0,
+        verifiedToken: h.verifiedToken || ""
       };
     }
   }
@@ -308,7 +329,10 @@ export async function startPtcTask(taskId, taskToken = "", taskMeta = null) {
       url: data.url || "",
       durationSec: Number(data.durationSec) || 10,
       bronzeReward: Number(data.bronzeReward) || 5,
-      startedAtMs
+      startedAtMs,
+      verified: false,
+      verifiedAt: 0,
+      verifiedToken: ""
     };
 
     const nextHistory = mergeHistoryLists(
@@ -321,6 +345,9 @@ export async function startPtcTask(taskId, taskToken = "", taskMeta = null) {
           durationSec: session.durationSec,
           startedAt: startedAtMs,
           claimedAt: 0,
+          verified: false,
+          verifiedAt: 0,
+          verifiedToken: "",
           status: "pending",
           sessionToken: session.sessionToken
         }
@@ -338,35 +365,101 @@ export async function startPtcTask(taskId, taskToken = "", taskMeta = null) {
   }
 }
 
-export async function claimPtcTask(sessionToken) {
+export async function verifyPtcTask(sessionToken, { silent = false } = {}) {
   if (!S.uid || !sessionToken) return null;
   try {
-    const res = await fetch("/api/ptc/claim", {
+    const res = await fetch("/api/ptc/verify", {
       method: "POST",
       keepalive: true,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, sessionToken })
     });
     const data = await res.json().catch(() => ({}));
+
+    if (!data.verified) {
+      if (data.errorCode === "SESSION_INVALID") {
+        const curActive = getActivePtcSession();
+        if (curActive && curActive.sessionToken === sessionToken) {
+          await persistPtcState({ activeSession: null, history: getPtcHistory() });
+        }
+        if (!silent) toast(t("ptc.sessionInvalid"), "bad");
+      } else if (data.errorCode === "TOO_EARLY") {
+        if (!silent) toast(t("ptc.tooEarly", { s: data.remainingSec || 1 }), "bad");
+      } else if (data.errorCode === "NOT_COMPLETED_ON_ADSLAB") {
+        if (!silent) toast(t("ptc.notCompletedOnAdsLab"), "bad", 5000);
+      } else if (!silent) {
+        toast(t("ptc.adslabVerifyUnavailable"), "bad");
+      }
+      return data;
+    }
+
+    const verifiedAt = Number(data.verifiedAt) || Date.now();
+    const verifiedToken = String(data.verifiedToken || "");
+    const curActive = getActivePtcSession();
+    const nextActive = curActive && (curActive.sessionToken === sessionToken || curActive.sessionId === data.sessionId)
+      ? { ...curActive, verified: true, verifiedAt, verifiedToken }
+      : curActive;
+
+    const updatedHistory = getPtcHistory().map((item) => {
+      const match =
+        (data.sessionId && item.id === data.sessionId) ||
+        (item.sessionToken && item.sessionToken === sessionToken);
+      if (!match) return item;
+      return {
+        ...item,
+        verified: true,
+        verifiedAt,
+        verifiedToken
+      };
+    });
+
+    await persistPtcState({ activeSession: nextActive, history: updatedHistory });
+    if (!silent) toast(t("ptc.verifiedReady"), "good", 4500);
+    emit("ptcUpdated");
+    return data;
+  } catch (err) {
+    console.warn("[ptc verify]", err);
+    if (!silent) toast(t("ptc.adslabVerifyUnavailable"), "bad");
+    return null;
+  }
+}
+
+export async function claimPtcTask(sessionToken, verifiedTokenOverride = "") {
+  if (!S.uid || !sessionToken) return null;
+  try {
+    const curActive = getActivePtcSession();
+    const histMatch = getPtcHistory().find((h) => h.sessionToken === sessionToken);
+    const verifiedToken =
+      verifiedTokenOverride ||
+      (curActive && curActive.sessionToken === sessionToken ? curActive.verifiedToken : "") ||
+      histMatch?.verifiedToken ||
+      "";
+
+    const res = await fetch("/api/ptc/claim", {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: S.uid, sessionToken, verifiedToken })
+    });
+    const data = await res.json().catch(() => ({}));
     if (!data.allowed) {
       if (data.errorCode === "TOO_EARLY") {
         toast(t("ptc.tooEarly", { s: data.remainingSec || 1 }), "bad");
+      } else if (data.errorCode === "NOT_COMPLETED_ON_ADSLAB") {
+        toast(t("ptc.notCompletedOnAdsLab"), "bad", 5000);
       } else if (data.errorCode === "SESSION_INVALID") {
-        // Clear stale local pending session if already invalid/claimed
-        const curActive = getActivePtcSession();
         if (curActive && curActive.sessionToken === sessionToken) {
           await persistPtcState({ activeSession: null, history: getPtcHistory() });
         }
         toast(t("ptc.sessionInvalid"), "bad");
       } else {
-        toast(t("msg.error"), "bad");
+        toast(data.error || t("msg.error"), "bad");
       }
       return data;
     }
 
     const reward = Math.max(1, Math.floor(Number(data.bronzeReward) || 0));
     const claimedAt = Number(data.claimedAt) || Date.now();
-    const curActive = getActivePtcSession();
     const nextActive = curActive && curActive.sessionToken === sessionToken ? null : curActive;
 
     const updatedHistory = getPtcHistory().map((item) => {
@@ -378,6 +471,8 @@ export async function claimPtcTask(sessionToken) {
         ...item,
         status: "withdrawn",
         claimedAt,
+        verified: true,
+        verifiedToken: "",
         sessionToken: ""
       };
     });
@@ -391,6 +486,9 @@ export async function claimPtcTask(sessionToken) {
         durationSec: curActive?.durationSec || 10,
         startedAt: curActive?.startedAtMs || claimedAt,
         claimedAt,
+        verified: true,
+        verifiedAt: claimedAt,
+        verifiedToken: "",
         status: "withdrawn",
         sessionToken: ""
       });

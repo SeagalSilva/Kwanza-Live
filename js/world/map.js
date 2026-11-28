@@ -10,16 +10,22 @@ export const mapSize = { w: MAP_W, h: MAP_H };
 export const PUBLIC_FARM = { x0: 12, y0: 12, w: 7, h: 6 };
 export const SPAWN = { x: 24, y: 22.5 };
 
-export const getForestExit = () => ({
-  tx0: mapSize.w - 2,
-  tx1: mapSize.w - 1,
-  ty0: 20,
-  ty1: 21,
-  portalX: mapSize.w - 1.15,
-  portalY: 21.0,
-  returnX: mapSize.w - 2.75,
-  returnY: 21.0
-});
+export const getMainRoadY = () => (mapSize.h <= 23 ? Math.max(4, mapSize.h - 4) : 20);
+export const getMainRoadX = () => (mapSize.w <= 27 ? Math.max(2, Math.floor(mapSize.w / 2) - 1) : 23);
+
+export const getForestExit = () => {
+  const ry = getMainRoadY();
+  return {
+    tx0: mapSize.w - 2,
+    tx1: mapSize.w - 1,
+    ty0: ry,
+    ty1: ry + 1,
+    portalX: mapSize.w - 1.15,
+    portalY: ry + 1.0,
+    returnX: mapSize.w - 2.75,
+    returnY: ry + 1.0
+  };
+};
 
 export const isForestExitTile = (tx, ty) => {
   const ex = getForestExit();
@@ -82,9 +88,12 @@ function rebuildGrid() {
   fenceIndex.clear();
   gateIndex.clear();
 
+  const roadY = getMainRoadY();
+  const roadX = getMainRoadX();
+
   // Roads
-  fill(2, 20, W - 4, 2, T.PATH); reserve(2, 20, W - 4, 2);
-  fill(23, 2, 2, H - 4, T.PATH); reserve(23, 2, 2, H - 4);
+  fill(2, roadY, W - 4, 2, T.PATH); reserve(2, roadY, W - 4, 2);
+  fill(roadX, 2, 2, H - 4, T.PATH); reserve(roadX, 2, 2, H - 4);
 
   // Public farm
   {
@@ -97,20 +106,21 @@ function rebuildGrid() {
     }
     reserve(f.x0, f.y0, f.w, f.h, 2);
     const pathX = f.x0 + Math.floor(f.w / 2);
-    if (f.y0 + f.h <= 20) {
-      fill(pathX, f.y0 + f.h, 2, 20 - (f.y0 + f.h), T.PATH);
-    } else if (f.y0 >= 22) {
-      fill(pathX, 22, 2, f.y0 - 22, T.PATH);
+    if (f.y0 + f.h <= roadY) {
+      fill(pathX, f.y0 + f.h, 2, roadY - (f.y0 + f.h), T.PATH);
+    } else if (f.y0 >= roadY + 2) {
+      fill(pathX, roadY + 2, 2, f.y0 - (roadY + 2), T.PATH);
     }
   }
 
   // Buildings + path to the main road (paths drawn first so buildings stay intact)
   for (const b of BUILDINGS) {
     const col = b.x + Math.floor(b.w / 2);
-    if (b.y + b.h <= 20) {
-      fill(col, b.y + b.h, 1, 20 - (b.y + b.h), T.PATH);
-    } else if (b.y >= 22) {
-      fill(col, b.y - 1, 1, 1, T.PATH);
+    if (b.y + b.h <= roadY) {
+      fill(col, b.y + b.h, 1, roadY - (b.y + b.h), T.PATH);
+    } else if (b.y >= roadY + 2) {
+      fill(col, roadY + 2, 1, b.y - (roadY + 2), T.PATH);
+      fill(col, b.y + b.h, 1, 1, T.PATH);
     }
   }
   for (const b of BUILDINGS) {
@@ -139,7 +149,7 @@ function rebuildGrid() {
     }
     reserve(x0, y0, LAND_SIZE, LAND_SIZE, 1);
     fill(l.gateTiles[0], y0 - 1, 2, 1, T.PATH);
-    if (y0 === 24) fill(l.gateTiles[0], 22, 2, 2, T.PATH);
+    if (y0 === roadY + 4) fill(l.gateTiles[0], roadY + 2, 2, 2, T.PATH);
   }
 
   // Pond
@@ -164,27 +174,31 @@ function rebuildGrid() {
     else if (GRID[y][x] === T.GRASS && !reserved[y][x] && hash2(x, y) < 0.05) GRID[y][x] = T.TREE;
   }
 
-  // Eastern road gateway to the Forest (y = 20..21, x = W-2..W-1)
-  fill(W - 2, 20, 2, 2, T.PATH);
-  reserve(W - 2, 19, 2, 4, 0);
+  // Eastern road gateway to the Forest (y = roadY..roadY+1, x = W-2..W-1)
+  fill(W - 2, roadY, 2, 2, T.PATH);
+  reserve(W - 2, roadY - 1, 2, 4, 0);
 }
 
 export function applyMapConfig(mapConfig = null, customLands = []) {
-  mapSize.w = Math.max(20, Math.min(200, Number(mapConfig?.width) || MAP_W));
-  mapSize.h = Math.max(20, Math.min(200, Number(mapConfig?.height) || MAP_H));
+  mapSize.w = Math.max(20, Math.min(200, Math.round(Number(mapConfig?.width)) || MAP_W));
+  mapSize.h = Math.max(20, Math.min(200, Math.round(Number(mapConfig?.height)) || MAP_H));
 
-  if (mapConfig?.publicFarm) {
-    PUBLIC_FARM.x0 = Number(mapConfig.publicFarm.x0 ?? 12);
-    PUBLIC_FARM.y0 = Number(mapConfig.publicFarm.y0 ?? 12);
+  const clampCoord = (val, min, max) => Math.max(min, Math.min(Math.max(min, max), Math.round(val)));
+
+  if (mapConfig?.publicFarm && Number.isFinite(Number(mapConfig.publicFarm.x0)) && Number.isFinite(Number(mapConfig.publicFarm.y0))) {
+    PUBLIC_FARM.x0 = clampCoord(Number(mapConfig.publicFarm.x0), 2, mapSize.w - 2 - PUBLIC_FARM.w);
+    PUBLIC_FARM.y0 = clampCoord(Number(mapConfig.publicFarm.y0), 2, mapSize.h - 2 - PUBLIC_FARM.h);
   } else {
-    PUBLIC_FARM.x0 = 12;
-    PUBLIC_FARM.y0 = 12;
+    PUBLIC_FARM.x0 = clampCoord(12, 2, mapSize.w - 2 - PUBLIC_FARM.w);
+    PUBLIC_FARM.y0 = clampCoord(12, 2, mapSize.h - 2 - PUBLIC_FARM.h);
   }
 
   const nextBuildings = BASE_BUILDINGS.map((b) => {
     const ov = mapConfig?.buildings?.[b.id];
-    const x = ov && typeof ov.x === "number" ? ov.x : b.x;
-    const y = ov && typeof ov.y === "number" ? ov.y : b.y;
+    const rawX = ov && Number.isFinite(Number(ov.x)) ? Number(ov.x) : b.x;
+    const rawY = ov && Number.isFinite(Number(ov.y)) ? Number(ov.y) : b.y;
+    const x = clampCoord(rawX, 2, mapSize.w - 2 - b.w);
+    const y = clampCoord(rawY, 2, mapSize.h - 3 - b.h);
     return {
       ...b,
       x,
@@ -212,8 +226,10 @@ export function applyMapConfig(mapConfig = null, customLands = []) {
 
   const nextLands = combinedLands.map((l) => {
     const ov = mapConfig?.lands?.[l.id];
-    const x0 = ov && typeof ov.x0 === "number" ? ov.x0 : l.x0;
-    const y0 = ov && typeof ov.y0 === "number" ? ov.y0 : l.y0;
+    const rawX = ov && Number.isFinite(Number(ov.x0)) ? Number(ov.x0) : l.x0;
+    const rawY = ov && Number.isFinite(Number(ov.y0)) ? Number(ov.y0) : l.y0;
+    const x0 = clampCoord(rawX, 2, mapSize.w - 2 - LAND_SIZE);
+    const y0 = clampCoord(rawY, 2, mapSize.h - 2 - LAND_SIZE);
     return {
       ...l,
       x0,

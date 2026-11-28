@@ -40,6 +40,12 @@ export function normalizeMarketConfig(loaded) {
   return out;
 }
 
+function toList(val) {
+  if (Array.isArray(val)) return val.filter((x) => x !== null && x !== undefined);
+  if (val && typeof val === "object") return Object.values(val).filter((x) => x !== null && x !== undefined);
+  return [];
+}
+
 export function createDefaultCityMap(base = null, fallbackCustomLands = []) {
   const defBuildings = {
     workstation: { x: 6, y: 12 },
@@ -53,20 +59,57 @@ export function createDefaultCityMap(base = null, fallbackCustomLands = []) {
     restaurant: { x: 13, y: 4 }
   };
   const src = base && typeof base === "object" ? base : {};
+  const width = Math.max(20, Math.min(200, Math.round(Number(src.width)) || 48));
+  const height = Math.max(20, Math.min(200, Math.round(Number(src.height)) || 40));
+
+  const buildings = { ...defBuildings };
+  if (src.buildings && typeof src.buildings === "object") {
+    for (const [id, pos] of Object.entries(src.buildings)) {
+      if (pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))) {
+        buildings[id] = {
+          x: Math.max(2, Math.round(Number(pos.x))),
+          y: Math.max(2, Math.round(Number(pos.y)))
+        };
+      }
+    }
+  }
+
+  const lands = {};
+  if (src.lands && typeof src.lands === "object") {
+    for (const [id, pos] of Object.entries(src.lands)) {
+      if (pos && Number.isFinite(Number(pos.x0)) && Number.isFinite(Number(pos.y0))) {
+        lands[id] = {
+          x0: Math.max(2, Math.round(Number(pos.x0))),
+          y0: Math.max(2, Math.round(Number(pos.y0)))
+        };
+      }
+    }
+  }
+
+  const rawCustomLands = src.customLands !== undefined ? toList(src.customLands) : toList(fallbackCustomLands);
+  const customLands = rawCustomLands
+    .filter((l) => l && l.id)
+    .map((l) => ({
+      id: String(l.id).trim().slice(0, 12),
+      x0: Math.max(2, Math.round(Number(l.x0) || 20)),
+      y0: Math.max(2, Math.round(Number(l.y0) || 20)),
+      priceGold: Number(l.priceGold) || 10
+    }));
+
+  const pfX = Number(src.publicFarm?.x0);
+  const pfY = Number(src.publicFarm?.y0);
+
   return {
-    width: Math.max(20, Math.min(200, Number(src.width) || 48)),
-    height: Math.max(20, Math.min(200, Number(src.height) || 40)),
-    publicFarm: src.publicFarm && typeof src.publicFarm === "object"
-      ? { x0: Number(src.publicFarm.x0 ?? 12), y0: Number(src.publicFarm.y0 ?? 12) }
-      : { x0: 12, y0: 12 },
-    buildings: {
-      ...defBuildings,
-      ...(src.buildings && typeof src.buildings === "object" ? JSON.parse(JSON.stringify(src.buildings)) : {})
+    width,
+    height,
+    publicFarm: {
+      x0: Number.isFinite(pfX) ? Math.max(2, Math.round(pfX)) : 12,
+      y0: Number.isFinite(pfY) ? Math.max(2, Math.round(pfY)) : 12
     },
-    lands: src.lands && typeof src.lands === "object" ? JSON.parse(JSON.stringify(src.lands)) : {},
-    customLands: Array.isArray(src.customLands)
-      ? JSON.parse(JSON.stringify(src.customLands))
-      : JSON.parse(JSON.stringify(fallbackCustomLands || []))
+    buildings,
+    lands,
+    customLands,
+    updatedAt: Number(src.updatedAt) || 0
   };
 }
 
@@ -93,7 +136,8 @@ function createDefaultData() {
       playerCities: {},
       cityDecrees: {},
       cityMaps,
-      mapConfig: createDefaultCityMap()
+      mapConfig: createDefaultCityMap(),
+      updatedAt: 0
     },
     landOperations: {},
     freeSeedVisits: {},
@@ -124,7 +168,11 @@ function createDefaultData() {
       users: {},
       sessions: {},
       pendingClaims: {},
-      taskCache: {}
+      taskCache: {},
+      claimedJtis: {},
+      verifiedJtis: {},
+      postbackCompletions: {},
+      processedPostbackTxs: {}
     },
     restaurant: {
       playerBreadClaims: {},
@@ -147,14 +195,12 @@ function resolveDbPath() {
 
 const DB_PATH = resolveDbPath();
 
-function mergeDefaults(loaded) {
-  const def = createDefaultData();
-  if (!loaded || typeof loaded !== "object") return def;
-
-  const gov = loaded.govState && typeof loaded.govState === "object" ? loaded.govState : {};
+export function normalizeGovState(loadedGov, defGov = createDefaultData().govState) {
+  const gov = loadedGov && typeof loadedGov === "object" ? loadedGov : {};
   const mapCfg = gov.mapConfig && typeof gov.mapConfig === "object" ? gov.mapConfig : {};
-  const legacyCustomLands = Array.isArray(gov.customLands) ? gov.customLands : [];
-  const cities = Array.isArray(gov.cities) && gov.cities.length > 0 ? gov.cities : def.govState.cities;
+  const legacyCustomLands = toList(gov.customLands);
+  const rawCities = toList(gov.cities).filter((c) => c && c.id);
+  const cities = rawCities.length > 0 ? rawCities : defGov.cities;
   const normalizedLegacyMap = createDefaultCityMap(mapCfg, legacyCustomLands);
 
   const loadedCityMaps = gov.cityMaps && typeof gov.cityMaps === "object" ? gov.cityMaps : {};
@@ -162,11 +208,39 @@ function mergeDefaults(loaded) {
   for (const c of cities) {
     if (!c || !c.id) continue;
     if (loadedCityMaps[c.id] && typeof loadedCityMaps[c.id] === "object") {
-      cityMaps[c.id] = createDefaultCityMap(loadedCityMaps[c.id], legacyCustomLands);
+      cityMaps[c.id] = createDefaultCityMap(loadedCityMaps[c.id], []);
     } else {
       cityMaps[c.id] = createDefaultCityMap(normalizedLegacyMap, legacyCustomLands);
     }
   }
+
+  const primaryId = cities[0]?.id || "kwanza_central";
+  const primaryMap = cityMaps[primaryId] || normalizedLegacyMap;
+
+  const explicitUpdatedAt = Number(gov.updatedAt);
+  const inferredUpdatedAt = Number.isFinite(explicitUpdatedAt) && explicitUpdatedAt > 0
+    ? explicitUpdatedAt
+    : (Object.keys(loadedCityMaps).length > 0 || Object.keys(mapCfg).length > 0 ? 1 : 0);
+
+  return {
+    president: gov.president || null,
+    candidates: toList(gov.candidates),
+    votedUids: toList(gov.votedUids),
+    customLands: primaryMap.customLands || legacyCustomLands,
+    cities,
+    playerCities: gov.playerCities && typeof gov.playerCities === "object" ? gov.playerCities : {},
+    cityDecrees: gov.cityDecrees && typeof gov.cityDecrees === "object" ? gov.cityDecrees : {},
+    cityMaps,
+    mapConfig: primaryMap,
+    updatedAt: inferredUpdatedAt
+  };
+}
+
+function mergeDefaults(loaded) {
+  const def = createDefaultData();
+  if (!loaded || typeof loaded !== "object") return def;
+
+  const normalizedGov = normalizeGovState(loaded.govState, def.govState);
 
   const dp = loaded.dailyPool && typeof loaded.dailyPool === "object" ? loaded.dailyPool : {};
   const cas = loaded.casino && typeof loaded.casino === "object" ? loaded.casino : {};
@@ -175,17 +249,7 @@ function mergeDefaults(loaded) {
     chatMessages: Array.isArray(loaded.chatMessages) ? loaded.chatMessages : def.chatMessages,
     nextMsgId: Number(loaded.nextMsgId) || def.nextMsgId,
     workstationUsers: loaded.workstationUsers && typeof loaded.workstationUsers === "object" ? loaded.workstationUsers : {},
-    govState: {
-      president: gov.president || null,
-      candidates: Array.isArray(gov.candidates) ? gov.candidates : [],
-      votedUids: Array.isArray(gov.votedUids) ? gov.votedUids : [],
-      customLands: legacyCustomLands,
-      cities,
-      playerCities: gov.playerCities && typeof gov.playerCities === "object" ? gov.playerCities : {},
-      cityDecrees: gov.cityDecrees && typeof gov.cityDecrees === "object" ? gov.cityDecrees : {},
-      cityMaps,
-      mapConfig: normalizedLegacyMap
-    },
+    govState: normalizedGov,
     landOperations: loaded.landOperations && typeof loaded.landOperations === "object" ? loaded.landOperations : {},
     freeSeedVisits: loaded.freeSeedVisits && typeof loaded.freeSeedVisits === "object" ? loaded.freeSeedVisits : {},
     marketConfig: normalizeMarketConfig(loaded.marketConfig),
@@ -211,7 +275,11 @@ function mergeDefaults(loaded) {
       users: loaded.ptcState?.users && typeof loaded.ptcState.users === "object" ? loaded.ptcState.users : {},
       sessions: loaded.ptcState?.sessions && typeof loaded.ptcState.sessions === "object" ? loaded.ptcState.sessions : {},
       pendingClaims: loaded.ptcState?.pendingClaims && typeof loaded.ptcState.pendingClaims === "object" ? loaded.ptcState.pendingClaims : {},
-      taskCache: loaded.ptcState?.taskCache && typeof loaded.ptcState.taskCache === "object" ? loaded.ptcState.taskCache : {}
+      taskCache: loaded.ptcState?.taskCache && typeof loaded.ptcState.taskCache === "object" ? loaded.ptcState.taskCache : {},
+      claimedJtis: loaded.ptcState?.claimedJtis && typeof loaded.ptcState.claimedJtis === "object" ? loaded.ptcState.claimedJtis : {},
+      verifiedJtis: loaded.ptcState?.verifiedJtis && typeof loaded.ptcState.verifiedJtis === "object" ? loaded.ptcState.verifiedJtis : {},
+      postbackCompletions: loaded.ptcState?.postbackCompletions && typeof loaded.ptcState.postbackCompletions === "object" ? loaded.ptcState.postbackCompletions : {},
+      processedPostbackTxs: loaded.ptcState?.processedPostbackTxs && typeof loaded.ptcState.processedPostbackTxs === "object" ? loaded.ptcState.processedPostbackTxs : {}
     },
     restaurant: loaded.restaurant && typeof loaded.restaurant === "object" ? loaded.restaurant : { playerBreadClaims: {}, playerStock: {} },
     usedCaptchaTokens: loaded.usedCaptchaTokens && typeof loaded.usedCaptchaTokens === "object" ? loaded.usedCaptchaTokens : {}

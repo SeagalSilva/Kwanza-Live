@@ -1,26 +1,169 @@
 // Governo (Government Center) & City Hall system
 // Admin: seagalsilva@gmail.com can resize map, add lands, and move map items via drag-and-drop.
 // President: Elected by players via voting system. Can issue civic decisions/decrees for the city.
+import { db, ref, get, set } from "../firebase.js";
 import { S } from "../state.js";
 import { emit } from "../bus.js";
 import { t } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 import { applyMapConfig } from "../world/map.js";
+import { isDraggingMapItem } from "../world/editor.js";
 import { syncLandsFromServer } from "./lands.js";
 import { syncMarketConfigFromServer } from "./economy.js";
 
 const ADMIN_EMAIL = "seagalsilva@gmail.com";
 
 let lastMapHash = "";
+let lastGovUpdatedAt = 0;
+let pendingAdminWrites = 0;
 let mapSyncTimer = null;
 
 export function isAdmin() {
   return S.user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 }
 
-export function applyServerMapIfChanged(state) {
-  if (!state) return;
-  const cities = Array.isArray(state.cities) && state.cities.length > 0 ? state.cities : null;
+async function getAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  try {
+    if (S.user && typeof S.user.getIdToken === "function") {
+      const token = await S.user.getIdToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (_) {}
+  return headers;
+}
+
+function toSafeRtdbArray(val) {
+  if (Array.isArray(val)) return val.filter(Boolean);
+  if (val && typeof val === "object") return Object.values(val).filter(Boolean);
+  return [];
+}
+
+function sanitizeRtdbGovState(state) {
+  if (!state || typeof state !== "object") return null;
+  return JSON.parse(JSON.stringify({
+    president: state.president || null,
+    candidates: toSafeRtdbArray(state.candidates),
+    votedUids: toSafeRtdbArray(state.votedUids),
+    customLands: toSafeRtdbArray(state.customLands),
+    cities: toSafeRtdbArray(state.cities),
+    playerCities: state.playerCities && typeof state.playerCities === "object" ? state.playerCities : {},
+    cityDecrees: state.cityDecrees && typeof state.cityDecrees === "object" ? state.cityDecrees : {},
+    cityMaps: state.cityMaps && typeof state.cityMaps === "object" ? state.cityMaps : {},
+    mapConfig: state.mapConfig && typeof state.mapConfig === "object" ? state.mapConfig : null,
+    updatedAt: Number(state.updatedAt) || Date.now()
+  }));
+}
+
+async function mirrorGovStateToRtdb(govState) {
+  if (!S.uid || !isAdmin() || !govState || typeof govState !== "object") return false;
+  const snapshot = sanitizeRtdbGovState(govState);
+  if (!snapshot) return false;
+
+  let ok = false;
+  try {
+    await set(ref(db, "world/govState"), snapshot);
+    ok = true;
+  } catch (_) {}
+
+  try {
+    await set(ref(db, `users/${S.uid}/save/adminGovState`), snapshot);
+    ok = true;
+  } catch (_) {}
+
+  return ok;
+}
+
+async function readBestRtdbGovState() {
+  if (!S.uid) return null;
+  let worldSnap = null;
+  let adminSnap = null;
+
+  try {
+    const s = await get(ref(db, "world/govState"));
+    if (s.exists()) worldSnap = s.val();
+  } catch (_) {}
+
+  if (isAdmin()) {
+    try {
+      const s = await get(ref(db, `users/${S.uid}/save/adminGovState`));
+      if (s.exists()) adminSnap = s.val();
+    } catch (_) {}
+  }
+
+  const wTime = Number(worldSnap?.updatedAt) || 0;
+  const aTime = Number(adminSnap?.updatedAt) || 0;
+  if (aTime > wTime && adminSnap && typeof adminSnap === "object") return adminSnap;
+  if (worldSnap && typeof worldSnap === "object") return worldSnap;
+  if (adminSnap && typeof adminSnap === "object") return adminSnap;
+  return null;
+}
+
+async function reconcileGovStateWithRtdb(serverData) {
+  if (!S.uid || !serverData || typeof serverData !== "object") return serverData;
+  const rtdbSnap = await readBestRtdbGovState();
+  const serverUpdatedAt = Number(serverData.updatedAt) || 0;
+  const rtdbUpdatedAt = Number(rtdbSnap?.updatedAt) || 0;
+
+  if (rtdbSnap && rtdbUpdatedAt > serverUpdatedAt && (rtdbSnap.cityMaps || rtdbSnap.mapConfig)) {
+    const merged = {
+      ...serverData,
+      ...rtdbSnap,
+      cities: toSafeRtdbArray(rtdbSnap.cities).length > 0 ? toSafeRtdbArray(rtdbSnap.cities) : serverData.cities,
+      candidates: toSafeRtdbArray(rtdbSnap.candidates),
+      votedUids: toSafeRtdbArray(rtdbSnap.votedUids),
+      customLands: toSafeRtdbArray(rtdbSnap.customLands)
+    };
+    const activeCityId =
+      (S.uid && merged.playerCities && merged.playerCities[S.uid]) ||
+      S.currentCity ||
+      merged.cities?.[0]?.id ||
+      "kwanza_central";
+    const activeMap = (merged.cityMaps && merged.cityMaps[activeCityId]) || merged.mapConfig || null;
+    merged.activeCityId = activeCityId;
+    if (activeMap) {
+      merged.mapConfig = activeMap;
+      merged.customLands = toSafeRtdbArray(activeMap.customLands);
+    }
+
+    if (isAdmin()) {
+      try {
+        const headers = await getAuthHeaders({ "Content-Type": "application/json" });
+        await fetch("/api/government/admin/restore-map", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            adminEmail: S.user?.email,
+            uid: S.uid,
+            cityId: activeCityId,
+            govState: rtdbSnap
+          })
+        });
+      } catch (_) {}
+    }
+
+    return merged;
+  }
+
+  if (isAdmin() && serverUpdatedAt > rtdbUpdatedAt && serverUpdatedAt > 1) {
+    mirrorGovStateToRtdb(serverData).catch(() => {});
+  }
+
+  return serverData;
+}
+
+export function applyServerMapIfChanged(state, { force = false } = {}) {
+  if (!state || typeof state !== "object") return;
+  const incomingUpdatedAt = Number(state.updatedAt) || 0;
+  if (!force && incomingUpdatedAt > 0 && lastGovUpdatedAt > 0 && incomingUpdatedAt < lastGovUpdatedAt) {
+    return;
+  }
+  if (incomingUpdatedAt > lastGovUpdatedAt) {
+    lastGovUpdatedAt = incomingUpdatedAt;
+  }
+
+  const rawCities = toSafeRtdbArray(state.cities);
+  const cities = rawCities.length > 0 ? rawCities : null;
   let targetCityId =
     (S.uid && state.playerCities && state.playerCities[S.uid]) ||
     state.cityId ||
@@ -35,33 +178,36 @@ export function applyServerMapIfChanged(state) {
   S.currentCity = targetCityId;
 
   const activeMap = (state.cityMaps && state.cityMaps[targetCityId]) || state.mapConfig || null;
-  const activeCustomLands =
-    (activeMap && Array.isArray(activeMap.customLands) ? activeMap.customLands : null) ||
-    state.customLands ||
-    [];
+  const rawCustomLands = activeMap && activeMap.customLands != null
+    ? toSafeRtdbArray(activeMap.customLands)
+    : toSafeRtdbArray(state.customLands);
 
   const hash = JSON.stringify({
     cityId: targetCityId,
     mapConfig: activeMap,
-    customLands: activeCustomLands
+    customLands: rawCustomLands
   });
-  if (hash !== lastMapHash) {
+  if (force || hash !== lastMapHash) {
     lastMapHash = hash;
-    applyMapConfig(activeMap, activeCustomLands);
+    applyMapConfig(activeMap, rawCustomLands);
   }
 }
 
-export async function getGovernmentState() {
+export async function getGovernmentState({ skipSyncGuard = false } = {}) {
   try {
     const params = new URLSearchParams();
     if (S.uid) params.set("uid", S.uid);
     if (S.currentCity) params.set("cityId", S.currentCity);
     const qs = params.toString();
-    const res = await fetch(`/api/government/state${qs ? `?${qs}` : ""}`);
+    const headers = await getAuthHeaders();
+    const res = await fetch(`/api/government/state${qs ? `?${qs}` : ""}`, { headers });
     if (!res.ok) throw new Error("HTTP error " + res.status);
     const data = await res.json();
-    applyServerMapIfChanged(data);
-    return data;
+    const finalData = await reconcileGovStateWithRtdb(data);
+    if (skipSyncGuard || (!isDraggingMapItem() && pendingAdminWrites === 0)) {
+      applyServerMapIfChanged(finalData);
+    }
+    return finalData;
   } catch (err) {
     console.warn("[government]", err);
     return {
@@ -82,6 +228,7 @@ export async function getGovernmentState() {
 }
 
 export async function syncMapFromServer() {
+  if (pendingAdminWrites > 0 || isDraggingMapItem()) return null;
   return await getGovernmentState();
 }
 
@@ -100,6 +247,8 @@ export function stopMapSync() {
     mapSyncTimer = null;
   }
   lastMapHash = "";
+  lastGovUpdatedAt = 0;
+  pendingAdminWrites = 0;
 }
 
 export async function voteForCandidate(candidateUid) {
@@ -109,12 +258,12 @@ export async function voteForCandidate(candidateUid) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ voterUid: S.uid, candidateUid })
     });
-    if (!res.ok) throw new Error("Vote failed");
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Vote failed");
     toast(t("gov.voted"), "good");
     return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
   }
 }
@@ -127,11 +276,12 @@ export async function registerCandidate() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, name: S.profile.username })
     });
-    if (!res.ok) throw new Error("Register failed");
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Register failed");
     toast(t("gov.registered"), "good");
-    return await res.json();
+    return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
   }
 }
@@ -144,15 +294,15 @@ export async function chooseCity(cityId) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, cityId })
     });
-    if (!res.ok) throw new Error("City change failed");
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "City change failed");
     S.currentCity = data.cityId;
-    applyServerMapIfChanged(data);
+    applyServerMapIfChanged(data, { force: true });
     emit("save");
     toast(t("gov.cityChanged"), "good");
     return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
   }
 }
@@ -164,11 +314,12 @@ export async function issuePresidentDecree(cityId, title, message) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, cityId, title, message })
     });
-    if (!res.ok) throw new Error("Decree failed");
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Decree failed");
     toast(t("gov.decreePublished"), "good");
-    return await res.json();
+    return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
   }
 }
@@ -178,10 +329,12 @@ export async function adminAddLand(landData, cityId = S.currentCity) {
     toast(t("gov.adminOnly"), "bad");
     return false;
   }
+  pendingAdminWrites++;
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/government/admin/add-land", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         adminEmail: S.user.email,
         cityId: cityId || S.currentCity,
@@ -189,14 +342,17 @@ export async function adminAddLand(landData, cityId = S.currentCity) {
         landData
       })
     });
-    if (!res.ok) throw new Error("Admin action failed");
-    const data = await res.json();
-    applyServerMapIfChanged(data);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Admin action failed");
+    applyServerMapIfChanged(data, { force: true });
+    await mirrorGovStateToRtdb(data.govState || data);
     toast(t("gov.landAdded"), "good");
     return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
+  } finally {
+    pendingAdminWrites = Math.max(0, pendingAdminWrites - 1);
   }
 }
 
@@ -205,10 +361,12 @@ export async function adminUpdateMap(payload) {
     toast(t("gov.adminOnly"), "bad");
     return false;
   }
+  pendingAdminWrites++;
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/government/admin/update-map", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         adminEmail: S.user.email,
         cityId: payload?.cityId || S.currentCity,
@@ -216,71 +374,91 @@ export async function adminUpdateMap(payload) {
         ...payload
       })
     });
-    if (!res.ok) throw new Error("Admin map update failed");
-    const data = await res.json();
-    applyServerMapIfChanged(data);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Admin map update failed");
+    applyServerMapIfChanged(data, { force: true });
+    await mirrorGovStateToRtdb(data.govState || data);
     toast(t("gov.mapUpdated"), "good");
     return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
+  } finally {
+    pendingAdminWrites = Math.max(0, pendingAdminWrites - 1);
   }
 }
 
 export async function adminCreateCity(name) {
   if (!isAdmin()) { toast(t("gov.adminOnly"), "bad"); return false; }
+  pendingAdminWrites++;
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/government/admin/city/create", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminEmail: S.user.email, name })
+      headers,
+      body: JSON.stringify({ adminEmail: S.user.email, uid: S.uid, name })
     });
-    if (!res.ok) throw new Error("Create city failed");
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Create city failed");
+    await mirrorGovStateToRtdb(data.govState || data);
     toast(t("gov.cityCreated"), "good");
-    return await res.json();
+    return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
+  } finally {
+    pendingAdminWrites = Math.max(0, pendingAdminWrites - 1);
   }
 }
 
 export async function adminRenameCity(cityId, name) {
   if (!isAdmin()) { toast(t("gov.adminOnly"), "bad"); return false; }
+  pendingAdminWrites++;
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/government/admin/city/rename", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminEmail: S.user.email, cityId, name })
+      headers,
+      body: JSON.stringify({ adminEmail: S.user.email, uid: S.uid, cityId, name })
     });
-    if (!res.ok) throw new Error("Rename city failed");
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Rename city failed");
+    await mirrorGovStateToRtdb(data.govState || data);
     toast(t("gov.cityRenamed"), "good");
-    return await res.json();
+    return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
+  } finally {
+    pendingAdminWrites = Math.max(0, pendingAdminWrites - 1);
   }
 }
 
 export async function adminDeleteCity(cityId) {
   if (!isAdmin()) { toast(t("gov.adminOnly"), "bad"); return false; }
+  pendingAdminWrites++;
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/government/admin/city/delete", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminEmail: S.user.email, cityId })
+      headers,
+      body: JSON.stringify({ adminEmail: S.user.email, uid: S.uid, cityId })
     });
-    if (!res.ok) throw new Error("Delete city failed");
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Delete city failed");
     if (S.uid && data.playerCities && data.playerCities[S.uid]) {
       S.currentCity = data.playerCities[S.uid];
     } else if (S.currentCity === cityId && Array.isArray(data.cities) && data.cities[0]?.id) {
       S.currentCity = data.cities[0].id;
     }
-    applyServerMapIfChanged(data);
+    applyServerMapIfChanged(data, { force: true });
+    await mirrorGovStateToRtdb(data.govState || data);
     toast(t("gov.cityDeleted"), "good");
     return data;
   } catch (err) {
-    toast(t("msg.error"), "bad");
+    toast(err?.message || t("msg.error"), "bad");
     return false;
+  } finally {
+    pendingAdminWrites = Math.max(0, pendingAdminWrites - 1);
   }
 }

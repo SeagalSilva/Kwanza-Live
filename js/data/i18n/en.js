@@ -556,5 +556,14 @@ export default {
   "ptc.refreshBlocked": "Do not refresh the page while you have a pending PTC task to withdraw!",
   "ptc.pendingRecovered": "🪙 You have a pending PTC reward to withdraw! Reopening the Task Wall so you don't lose your BCs.",
   "ptc.tooEarly": "{s}s remaining before you can withdraw this task!",
+  "ptc.awaitingAdsLab": "Complete on AdsLab",
+  "ptc.verifyBtn": "Verify Completion",
+  "ptc.verifyShortBtn": "Verify",
+  "ptc.verifying": "Verifying with AdsLab...",
+  "ptc.reopenBtn": "Reopen Task",
+  "ptc.statusUnverified": "Pending on AdsLab",
+  "ptc.notCompletedOnAdsLab": "AdsLab indicates this task hasn't been completed yet. Open the task, wait for the timer, and finish verification on AdsLab first!",
+  "ptc.verifiedReady": "✅ Completion confirmed by AdsLab! You can now withdraw your reward.",
+  "ptc.adslabVerifyUnavailable": "Could not verify with AdsLab right now. Please try again shortly.",
   "ptc.rewardSuccess": "🪙 Withdrawn! Received +{n} bronze coins in your wallet!"
 };
