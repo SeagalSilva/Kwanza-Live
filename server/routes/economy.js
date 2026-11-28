@@ -3,8 +3,20 @@ import crypto from "crypto";
 import { dbState, saveDb, isAdminEmail, MIN_SEED_PACK, normalizeMarketConfig } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { verifyAdsLabToken } from "./captcha.js";
+import { extractBearerToken, verifyFirebaseIdToken } from "../services/firebaseGovSync.js";
+import {
+  GOLD_PER_USDC,
+  MIN_WITHDRAW_GOLD,
+  MAX_WITHDRAW_GOLD,
+  isFaucetPayConfigured,
+  validateFaucetPayDestination,
+  maskDestination,
+  atomicAdjustUserGold,
+  sendFaucetPayUsdc
+} from "../services/faucetpay.js";
 
 const router = Router();
+const inFlightWithdraws = new Set();
 
 function ensureMarketConfig() {
   dbState.marketConfig = normalizeMarketConfig(dbState.marketConfig);
@@ -12,10 +24,10 @@ function ensureMarketConfig() {
 }
 
 const EXCHANGES = [
-  { from: "bronze", to: "silver", cost: 150, gain: 1 },
-  { from: "silver", to: "bronze", cost: 1,   gain: 120 },
-  { from: "silver", to: "gold",   cost: 115, gain: 1 },
-  { from: "gold",   to: "silver", cost: 1,   gain: 95 }
+  { from: "bronze", to: "silver", cost: 1150, gain: 1 },
+  { from: "silver", to: "bronze", cost: 1,    gain: 1000 },
+  { from: "silver", to: "gold",   cost: 150,  gain: 1 },
+  { from: "gold",   to: "silver", cost: 1,    gain: 120 }
 ];
 
 const FREE_SEED_STAY_MS = 5000;
@@ -197,21 +209,174 @@ router.post("/confirm-sell-crops", (req, res) => {
   res.json({ success: true, gain: tx.gain, dailyPoints: updated?.points || tx.gain });
 });
 
-// Validate coin exchange
+// Validate coin exchange (Captcha required)
 router.post("/validate-exchange", async (req, res) => {
   const { uid, from, to, balance, captchaToken } = req.body || {};
-  if (captchaToken) {
-    const captchaCheck = await verifyAdsLabToken(captchaToken);
-    if (!captchaCheck.valid) {
-      return res.status(403).json({ allowed: false, error: captchaCheck.error || "Captcha não resolvido" });
-    }
-  }
   const rule = EXCHANGES.find((x) => x.from === from && x.to === to);
   const bal = Math.floor(Number(balance));
   if (!uid || !rule || isNaN(bal) || bal < rule.cost) {
     return res.status(400).json({ allowed: false, error: "Exchange not possible" });
   }
+  if (!captchaToken) {
+    return res.status(403).json({ allowed: false, error: "Verificação Captcha obrigatória" });
+  }
+  const captchaCheck = await verifyAdsLabToken(captchaToken);
+  if (!captchaCheck.valid) {
+    return res.status(403).json({ allowed: false, error: captchaCheck.error || "Captcha não resolvido" });
+  }
   res.json({ allowed: true, cost: rule.cost, gain: rule.gain });
+});
+
+function extractWithdrawIp(req) {
+  const raw =
+    req.headers["cf-connecting-ip"] ||
+    req.headers["x-real-ip"] ||
+    req.headers["x-vercel-forwarded-for"] ||
+    req.headers["x-forwarded-for"] ||
+    req.socket?.remoteAddress ||
+    "";
+  const first = String(raw).split(",")[0].trim().replace(/^::ffff:/, "");
+  return /^[a-fA-F0-9:.]+$/.test(first) ? first : "";
+}
+
+router.get("/withdraw/history", async (req, res) => {
+  const idToken = extractBearerToken(req);
+  const verified = idToken ? await verifyFirebaseIdToken(idToken) : null;
+  const uid = verified?.uid || "";
+  const all = Array.isArray(dbState.withdrawals) ? dbState.withdrawals : [];
+  const history = uid
+    ? all.filter((w) => w && w.uid === uid).slice(0, 20)
+    : [];
+
+  res.json({
+    success: true,
+    faucetPayConfigured: isFaucetPayConfigured(),
+    rateGoldToUsdc: GOLD_PER_USDC,
+    minGold: MIN_WITHDRAW_GOLD,
+    maxGold: MAX_WITHDRAW_GOLD,
+    history
+  });
+});
+
+router.post("/withdraw/faucetpay", async (req, res) => {
+  const idToken = extractBearerToken(req);
+  const verified = await verifyFirebaseIdToken(idToken);
+  if (!verified || !verified.uid) {
+    return res.status(401).json({ allowed: false, error: "Sessão inválida. Inicia sessão novamente." });
+  }
+
+  const uid = verified.uid;
+  const { uid: bodyUid, to, amountGold, captchaToken } = req.body || {};
+  if (bodyUid && String(bodyUid) !== uid) {
+    return res.status(403).json({ allowed: false, error: "UID mismatch" });
+  }
+
+  if (inFlightWithdraws.has(uid)) {
+    return res.status(429).json({ allowed: false, error: "Outro saque já está em processamento." });
+  }
+
+  const cleanTo = validateFaucetPayDestination(to);
+  if (!cleanTo) {
+    return res.status(400).json({ allowed: false, error: "Indica um e-mail ou endereço FaucetPay válido." });
+  }
+
+  const goldInt = Math.floor(Number(amountGold));
+  if (!Number.isFinite(goldInt) || goldInt < MIN_WITHDRAW_GOLD || goldInt > MAX_WITHDRAW_GOLD || goldInt !== Number(amountGold)) {
+    return res.status(400).json({
+      allowed: false,
+      error: `Quantidade inválida (mín. ${MIN_WITHDRAW_GOLD} e máx. ${MAX_WITHDRAW_GOLD} Ouro).`
+    });
+  }
+
+  if (!captchaToken) {
+    return res.status(403).json({ allowed: false, error: "Verificação Captcha obrigatória." });
+  }
+  const captchaCheck = await verifyAdsLabToken(String(captchaToken));
+  if (!captchaCheck.valid) {
+    return res.status(403).json({ allowed: false, error: captchaCheck.error || "Captcha não resolvido." });
+  }
+
+  if (!isFaucetPayConfigured()) {
+    return res.status(503).json({
+      allowed: false,
+      errorCode: "FAUCETPAY_NOT_CONFIGURED",
+      error: "A chave da API FaucetPay (FAUCETPAY_API_KEY) ainda não está configurada no servidor."
+    });
+  }
+
+  inFlightWithdraws.add(uid);
+  try {
+    const deductRes = await atomicAdjustUserGold(uid, idToken, -goldInt);
+    if (!deductRes.ok) {
+      return res.status(deductRes.errorCode === "INSUFFICIENT_GOLD" ? 400 : 502).json({
+        allowed: false,
+        errorCode: deductRes.errorCode,
+        error: deductRes.error || "Saldo de ouro insuficiente."
+      });
+    }
+
+    const usdcAmount = goldInt * GOLD_PER_USDC;
+    const fpRes = await sendFaucetPayUsdc({
+      to: cleanTo,
+      goldAmount: goldInt,
+      ipAddress: extractWithdrawIp(req)
+    });
+
+    if (!Array.isArray(dbState.withdrawals)) dbState.withdrawals = [];
+    const entry = {
+      id: crypto.randomUUID(),
+      uid,
+      to: maskDestination(cleanTo),
+      goldAmount: goldInt,
+      usdcAmount,
+      currency: "USDC",
+      provider: "faucetpay",
+      payoutId: fpRes.payoutId || "",
+      status: fpRes.ok ? "paid" : "pending_review",
+      error: fpRes.ok ? "" : (fpRes.error || ""),
+      createdAt: Date.now()
+    };
+
+    if (fpRes.ok) {
+      dbState.withdrawals.unshift(entry);
+      if (dbState.withdrawals.length > 500) dbState.withdrawals.length = 500;
+      saveDb();
+      return res.json({
+        allowed: true,
+        success: true,
+        goldAmount: goldInt,
+        usdcAmount,
+        newGold: deductRes.newGold,
+        payoutId: fpRes.payoutId,
+        withdrawal: entry
+      });
+    }
+
+    if (fpRes.definitiveFailure) {
+      const refundRes = await atomicAdjustUserGold(uid, idToken, goldInt);
+      entry.status = refundRes.ok ? "refunded" : "refund_pending";
+      dbState.withdrawals.unshift(entry);
+      if (dbState.withdrawals.length > 500) dbState.withdrawals.length = 500;
+      saveDb();
+      return res.status(400).json({
+        allowed: false,
+        errorCode: fpRes.errorCode || "FAUCETPAY_REJECTED",
+        error: fpRes.error || "FaucetPay recusou o envio.",
+        refunded: refundRes.ok
+      });
+    }
+
+    dbState.withdrawals.unshift(entry);
+    if (dbState.withdrawals.length > 500) dbState.withdrawals.length = 500;
+    saveDb();
+    return res.status(502).json({
+      allowed: false,
+      errorCode: fpRes.errorCode || "FAUCETPAY_TIMEOUT",
+      error: fpRes.error || "Tempo limite ao contactar o FaucetPay."
+    });
+  } finally {
+    inFlightWithdraws.delete(uid);
+  }
 });
 
 // Server-verified 5-second link stay for free seeds

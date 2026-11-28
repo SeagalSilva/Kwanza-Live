@@ -8,11 +8,12 @@ export function renderShiftTab(cachedStatus, remainingLocalMs) {
   const myPP = bal("pp");
   const readyClaim = cachedStatus.readyToClaimBronze || 0;
   const deposited = cachedStatus.depositedPP || 0;
-  const estBronze = cachedStatus.estimatedBronze ?? Math.floor(deposited * 0.05);
+  const estBronze = cachedStatus.estimatedBronze ?? (deposited >= 10 ? Math.max(1, Math.floor(deposited * 0.05)) : 0);
   const sp = cachedStatus.shiftPool || {};
   const shiftParticipants = sp.participantsCount || 0;
   const shiftTotalPP = sp.totalDepositedPP || 0;
   const shiftLb = Array.isArray(sp.leaderboard) ? sp.leaderboard : [];
+  const shiftPoolBronze = sp.poolBronze ?? shiftLb.reduce((s, r) => s + (r.estimatedBronze || 0), 0);
   const history = Array.isArray(cachedStatus.history) ? cachedStatus.history.slice(0, 6) : [];
 
   const shiftRowsHtml = shiftLb.map((row) => {
@@ -62,9 +63,13 @@ export function renderShiftTab(cachedStatus, remainingLocalMs) {
           <span class="muted">👥 ${esc(t("ws.shiftParticipants"))}:</span>
           <strong>${shiftParticipants}</strong>
         </div>
-        <div class="ws-kv sep">
+        <div class="ws-kv">
           <span class="muted">📦 ${esc(t("ws.shiftTotalDeposited"))}:</span>
           <span class="money">${money(shiftTotalPP, "pp")}</span>
+        </div>
+        <div class="ws-kv sep">
+          <span class="muted">🥉 ${esc(t("ws.shiftPoolTotal"))}:</span>
+          <span class="money">${money(shiftPoolBronze, "bronze")}</span>
         </div>
         <div class="ws-kv">
           <span class="muted">🌾 ${esc(t("ws.yourPP"))}:</span>

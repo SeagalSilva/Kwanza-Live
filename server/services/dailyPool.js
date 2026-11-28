@@ -254,11 +254,26 @@ export function calculateDailyPoolDistribution(dayObj) {
   }
 
   if (participantsCount < 11) {
+    const exactShares = list.map((p, idx) => {
+      const exact = p.points * 0.04;
+      const base = Math.floor(exact);
+      return { idx, base, rem: exact - base };
+    });
+    const baseSum = exactShares.reduce((s, x) => s + x.base, 0);
+    let left = Math.max(0, poolBronze - baseSum);
+    const rewards = exactShares.map((x) => x.base);
+    const byRem = [...exactShares].sort((a, b) => (b.rem !== a.rem ? b.rem - a.rem : a.idx - b.idx));
+    for (const item of byRem) {
+      if (left <= 0) break;
+      rewards[item.idx] += 1;
+      left -= 1;
+    }
+
     const entries = list.map((p, idx) => ({
       ...p,
       rank: idx + 1,
       inTop: true,
-      rewardBronze: Math.floor(p.points * 0.04)
+      rewardBronze: rewards[idx]
     }));
     return {
       participantsCount,
@@ -273,11 +288,15 @@ export function calculateDailyPoolDistribution(dayObj) {
   const ruleTier = participantsCount <= 100 ? "top10" : "top10pct";
   const topCount = participantsCount <= 100 ? 10 : Math.ceil(participantsCount / 100) * 10;
 
-  // Give every Top-N player a 1% base floor (mathematically <= poolBronze since 0.01*topSum <= 0.04*total),
-  // then distribute remaining pool surplus strictly descending by rank weights so #1 >= #2 >= ... >= #topCount >= 1%.
+  // Non-top players receive 1% of their points from the 4% pool; Top-N share the remaining pool pot
+  // weighted by rank with a guaranteed 1% floor so Top-N >= Rest and sum(all rewards) === poolBronze.
+  const restRewards = list.slice(topCount).map((p) => Math.floor(p.points * 0.01));
+  const restSum = restRewards.reduce((s, r) => s + r, 0);
+  const topPoolPot = Math.max(0, poolBronze - restSum);
+
   const baseFloors = list.slice(0, topCount).map((p) => Math.floor(p.points * 0.01));
   const baseSum = baseFloors.reduce((s, b) => s + b, 0);
-  const surplus = Math.max(0, poolBronze - baseSum);
+  const surplus = Math.max(0, topPoolPot - baseSum);
 
   const baseLift = Math.ceil(topCount / 2);
   const weights = [];
@@ -303,7 +322,7 @@ export function calculateDailyPoolDistribution(dayObj) {
 
   const entries = list.map((p, idx) => {
     const inTop = idx < topCount;
-    const rewardBronze = inTop ? topRewards[idx] : Math.floor(p.points * 0.01);
+    const rewardBronze = inTop ? topRewards[idx] : restRewards[idx - topCount];
     return {
       ...p,
       rank: idx + 1,
@@ -356,7 +375,15 @@ export function settlePastDailyPools(nowMs = Date.now()) {
           claimedAt: alreadyClaimedTs || (noPayout ? nowMs : null)
         });
         user.dailyHistory.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-        if (user.dailyHistory.length > 30) user.dailyHistory.length = 30;
+        if (user.dailyHistory.length > 30) {
+          const kept = [];
+          for (const row of user.dailyHistory) {
+            if (kept.length < 30 || (row && !row.claimed && (row.bronzeEarned || 0) > 0)) {
+              kept.push(row);
+            }
+          }
+          user.dailyHistory = kept;
+        }
       }
       syncUserDailyClaimable(user);
     }
@@ -422,7 +449,8 @@ function reconcilePrePatchWorkstationDepositsToday(uid, nowMs = Date.now()) {
     depositedToday += Math.floor(Number(wsUser.depositedPP) || 0);
   }
   for (const h of wsUser.history || []) {
-    if (h && (h.completedAt || 0) >= dayStartMs && (h.depositedPP || 0) > 0) {
+    const cycleStartMs = Number.isFinite(Number(h?.cycleId)) ? Number(h.cycleId) * (30 * 60 * 1000) : (h?.completedAt || 0);
+    if (h && cycleStartMs >= dayStartMs && (h.depositedPP || 0) > 0) {
       depositedToday += Math.floor(Number(h.depositedPP) || 0);
     }
   }

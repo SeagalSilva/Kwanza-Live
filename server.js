@@ -13,8 +13,10 @@ import forestRoutes from "./server/routes/forest.js";
 import mailRoutes from "./server/routes/mail.js";
 import dungeonRoutes from "./server/routes/dungeon.js";
 import ptcRoutes from "./server/routes/ptc.js";
-import captchaRoutes from "./server/routes/captcha.js";
+import captchaRoutes, { handleFaucetReturn } from "./server/routes/captcha.js";
 import restaurantRoutes from "./server/routes/restaurant.js";
+import { settleAllExpiredWorkstationShifts } from "./server/services/workstationShift.js";
+import { settlePastDailyPools } from "./server/services/dailyPool.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,6 +40,9 @@ app.use("/api/dungeon", dungeonRoutes);
 app.use("/api/ptc", ptcRoutes);
 app.use("/api/captcha", captchaRoutes);
 app.use("/api/restaurant", restaurantRoutes);
+
+// Lightweight AdsLab captcha return page (avoids reloading full game)
+app.get(["/faucet", "/faucet/"], handleFaucetReturn);
 
 // Expose runtime Firebase configuration dynamically
 app.get("/api/config.js", (req, res) => {
@@ -66,6 +71,18 @@ app.get("*", (req, res) => {
 });
 
 if (process.env.VERCEL !== "1") {
+  const runScheduledPoolSettlement = () => {
+    try {
+      const now = Date.now();
+      settleAllExpiredWorkstationShifts(now);
+      settlePastDailyPools(now);
+    } catch (err) {
+      console.warn("[pools] Scheduled settlement error:", err?.message || err);
+    }
+  };
+  runScheduledPoolSettlement();
+  setInterval(runScheduledPoolSettlement, 15_000).unref();
+
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Kwanza Live dev server running at http://0.0.0.0:${PORT}`);
   });

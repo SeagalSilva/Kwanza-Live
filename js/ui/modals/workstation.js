@@ -23,6 +23,7 @@ export function openWorkstation() {
   let dailyResetLocalMs = 0;
   let lastFetchTime = Date.now();
   let lastBoundaryRefreshAt = 0;
+  let lastAutoSyncAt = Date.now();
   let activeTab = "shift";
   let isBusyAction = false;
   let isRefreshing = false;
@@ -43,9 +44,10 @@ export function openWorkstation() {
         isRefreshing = true;
         try {
           cachedStatus = await getWorkstationStatus();
-          remainingLocalMs = Math.max(1000, cachedStatus.cycleRemainingMs || 0);
-          dailyResetLocalMs = Math.max(1000, cachedStatus.dailyPool?.nextResetMs || 0);
+          remainingLocalMs = Math.max(0, cachedStatus.cycleRemainingMs || 0);
+          dailyResetLocalMs = Math.max(0, cachedStatus.dailyPool?.nextResetMs || 0);
           lastFetchTime = Date.now();
+          lastAutoSyncAt = lastFetchTime;
         } finally {
           isRefreshing = false;
         }
@@ -181,8 +183,11 @@ export function openWorkstation() {
         if (dailyTimerEl) dailyTimerEl.textContent = formatMs(dailyResetLocalMs);
 
         const boundaryHit = remainingLocalMs <= 0 || dailyResetLocalMs <= 0;
-        if (!isRefreshing && !isBusyAction && boundaryHit && nowMs - lastBoundaryRefreshAt >= BOUNDARY_REFRESH_COOLDOWN_MS) {
-          lastBoundaryRefreshAt = nowMs;
+        const boundaryCooldown = boundaryHit && remainingLocalMs > 0 ? 1000 : BOUNDARY_REFRESH_COOLDOWN_MS;
+        const periodicSyncDue = nowMs - lastAutoSyncAt >= 10_000 && document.activeElement?.id !== "ws-deposit-input";
+
+        if (!isRefreshing && !isBusyAction && ((boundaryHit && nowMs - lastBoundaryRefreshAt >= boundaryCooldown) || periodicSyncDue)) {
+          if (boundaryHit) lastBoundaryRefreshAt = nowMs;
           await refreshStatus();
           updateView();
         }

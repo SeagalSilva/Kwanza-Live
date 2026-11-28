@@ -178,7 +178,8 @@ function createDefaultData() {
       playerBreadClaims: {},
       playerStock: {}
     },
-    usedCaptchaTokens: {}
+    usedCaptchaTokens: {},
+    withdrawals: []
   };
 }
 
@@ -282,7 +283,8 @@ function mergeDefaults(loaded) {
       processedPostbackTxs: loaded.ptcState?.processedPostbackTxs && typeof loaded.ptcState.processedPostbackTxs === "object" ? loaded.ptcState.processedPostbackTxs : {}
     },
     restaurant: loaded.restaurant && typeof loaded.restaurant === "object" ? loaded.restaurant : { playerBreadClaims: {}, playerStock: {} },
-    usedCaptchaTokens: loaded.usedCaptchaTokens && typeof loaded.usedCaptchaTokens === "object" ? loaded.usedCaptchaTokens : {}
+    usedCaptchaTokens: loaded.usedCaptchaTokens && typeof loaded.usedCaptchaTokens === "object" ? loaded.usedCaptchaTokens : {},
+    withdrawals: Array.isArray(loaded.withdrawals) ? loaded.withdrawals : []
   };
 }
 

@@ -316,7 +316,10 @@ export async function exchange(from, to) {
       toast(valData.error || t("msg.notEnough"), "bad");
       return false;
     }
-  } catch (_) {}
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
+  }
 
   const ok = await commit({
     [savePath(S.uid, `wallet/${from}`)]: increment(-rule.cost),
@@ -324,4 +327,79 @@ export async function exchange(from, to) {
   });
   if (ok) toast(t("msg.exchanged"), "good");
   return ok;
+}
+
+async function getAuthHeaders(includeJson = true) {
+  const headers = includeJson ? { "Content-Type": "application/json" } : {};
+  try {
+    const token = await S.user?.getIdToken?.();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch (_) {}
+  return headers;
+}
+
+export async function fetchFaucetPayWithdrawState() {
+  if (!S.uid) return null;
+  try {
+    const headers = await getAuthHeaders(false);
+    const res = await fetch("/api/economy/withdraw/history", { headers });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function withdrawUsdcFaucetPay(to, amountGold) {
+  const cleanTo = String(to || "").trim();
+  if (!S.uid) return false;
+  if (cleanTo.length < 3 || cleanTo.length > 160 || /[\s\r\n\0<>'"]/.test(cleanTo)) {
+    toast(t("wal.fpInvalidTo"), "bad");
+    return false;
+  }
+
+  const goldInt = Math.floor(Number(amountGold));
+  if (!Number.isFinite(goldInt) || goldInt < 1 || goldInt > 100 || goldInt !== Number(amountGold)) {
+    toast(t("wal.fpInvalidAmount"), "bad");
+    return false;
+  }
+
+  if (bal("gold") < goldInt) {
+    toast(t("msg.notEnough"), "bad");
+    return false;
+  }
+
+  const captchaToken = await requestCaptchaVerification();
+  if (!captchaToken) return false;
+
+  try {
+    const headers = await getAuthHeaders(true);
+    const res = await fetch("/api/economy/withdraw/faucetpay", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        uid: S.uid,
+        to: cleanTo,
+        amountGold: goldInt,
+        captchaToken
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.allowed) {
+      toast(data.error || t("msg.error"), "bad", 5000);
+      return false;
+    }
+
+    if (!S.save.wallet) S.save.wallet = {};
+    S.save.wallet.gold = Number.isFinite(Number(data.newGold))
+      ? Number(data.newGold)
+      : Math.max(0, bal("gold") - goldInt);
+    emit("save");
+
+    toast(t("wal.fpSuccess", { gold: goldInt, usdc: data.usdcAmount || goldInt }), "good", 5000);
+    return data;
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
+  }
 }

@@ -76,6 +76,10 @@ export function renderDailyTab(cachedStatus, dailyResetLocalMs) {
           <span class="muted">👥 ${esc(t("ws.dailyParticipants"))}:</span>
           <strong>${participants}</strong>
         </div>
+        <div class="ws-kv">
+          <span class="muted">📦 ${esc(t("ws.dailyTotalPoints"))}:</span>
+          <span class="money">${money(dp.totalPoints || 0, "pp")}</span>
+        </div>
         <div class="ws-kv sep">
           <span class="muted">🏆 ${esc(t("ws.dailyPoolTotal"))}:</span>
           <span class="money">${money(dp.poolBronze || 0, "bronze")}</span>

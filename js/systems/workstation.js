@@ -46,6 +46,7 @@ const emptyShiftPool = () => ({
   cycleRemainingMs: (30 * 60 * 1000) - (Date.now() % (30 * 60 * 1000)),
   participantsCount: 0,
   totalDepositedPP: 0,
+  poolBronze: 0,
   myRank: null,
   myDepositedPP: 0,
   myEstimatedBronze: 0,

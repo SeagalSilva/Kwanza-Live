@@ -3,17 +3,17 @@
   "nextMsgId": 2,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997715,
+      "cycleId": 997720,
       "depositedPP": 0,
-      "readyToClaimBronze": 1,
+      "readyToClaimBronze": 0,
       "history": [
         {
           "cycleId": 997714,
           "depositedPP": 15,
           "bronzeEarned": 1,
           "completedAt": 1795888436529,
-          "claimed": false,
-          "claimedAt": null
+          "claimed": true,
+          "claimedAt": 1795891765618
         },
         {
           "cycleId": 997713,
@@ -66,7 +66,9 @@
       "claimedShiftCycles": {
         "997608": 1795707146177,
         "997613": 1795707146177,
-        "997713": 1795885208636
+        "997713": 1795885208636,
+        "997714": 1795891765618,
+        "997718": 1795896718669
       },
       "pendingShiftClaims": {
         "3bcd4a6c-2deb-49c5-bcdd-6b7565783fd5": {
@@ -102,7 +104,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997715,
+      "cycleId": 997720,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -138,7 +140,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997715,
+      "cycleId": 997720,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -174,7 +176,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997715,
+      "cycleId": 997720,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1528,11 +1530,16 @@
         "canStart": true,
         "cachedAt": 1795885403498
       }
-    }
+    },
+    "claimedJtis": {},
+    "verifiedJtis": {},
+    "postbackCompletions": {},
+    "processedPostbackTxs": {}
   },
   "restaurant": {
     "playerBreadClaims": {},
     "playerStock": {}
   },
-  "usedCaptchaTokens": {}
+  "usedCaptchaTokens": {},
+  "withdrawals": []
 }

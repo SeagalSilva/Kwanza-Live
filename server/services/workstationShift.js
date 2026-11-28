@@ -214,15 +214,24 @@ export function settleAllExpiredWorkstationShifts(now = Date.now()) {
           const bronzeEarned = calcShiftBronze(u.depositedPP);
           const alreadyClaimedTs = u.claimedShiftCycles?.[cKey] || null;
           const noPayout = bronzeEarned <= 0;
+          const cycleEndedAt = (u.cycleId + 1) * CYCLE_DURATION_MS;
           u.history.unshift({
             cycleId: u.cycleId,
             depositedPP: u.depositedPP,
             bronzeEarned,
-            completedAt: now,
+            completedAt: Math.min(now, cycleEndedAt),
             claimed: Boolean(alreadyClaimedTs || noPayout),
             claimedAt: alreadyClaimedTs || (noPayout ? now : null)
           });
-          if (u.history.length > 20) u.history.length = 20;
+          if (u.history.length > 20) {
+            const kept = [];
+            for (const row of u.history) {
+              if (kept.length < 20 || (row && !row.claimed && (row.bronzeEarned || 0) > 0)) {
+                kept.push(row);
+              }
+            }
+            u.history = kept;
+          }
           syncUserShiftClaimable(u);
         }
       }
@@ -288,6 +297,7 @@ export function getShiftPoolView(uid, now = Date.now()) {
   });
 
   const totalDepositedPP = list.reduce((sum, item) => sum + item.depositedPP, 0);
+  const poolBronze = list.reduce((sum, item) => sum + item.estimatedBronze, 0);
   const participantsCount = list.length;
   const leaderboard = list.slice(0, 25).map((item, idx) => ({
     uid: item.uid,
@@ -306,6 +316,7 @@ export function getShiftPoolView(uid, now = Date.now()) {
     cycleRemainingMs,
     participantsCount,
     totalDepositedPP,
+    poolBronze,
     myRank: myIndex >= 0 ? myIndex + 1 : null,
     myDepositedPP: myEntry ? myEntry.depositedPP : 0,
     myEstimatedBronze: myEntry ? myEntry.estimatedBronze : 0,

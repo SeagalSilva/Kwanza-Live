@@ -73,8 +73,8 @@ export function getLandModeCooldown(op) {
 
 export const ownedLandsCount = () => Object.values(S.lands).filter((l) => l.owner === S.uid).length;
 
-const SILVER_IN_BRONZE = 150;
-const GOLD_IN_BRONZE = 115 * SILVER_IN_BRONZE; // 17,250
+const SILVER_IN_BRONZE = 1150;
+const GOLD_IN_BRONZE = 150 * SILVER_IN_BRONZE; // 172,500
 
 export const totalCoinsInBronze = () =>
   (bal("gold") || 0) * GOLD_IN_BRONZE + (bal("silver") || 0) * SILVER_IN_BRONZE + (bal("bronze") || 0);
