@@ -2,7 +2,8 @@
 //  Correio (Post Office / Mailbox) System
 //  - Keeps track of unclaimed 30-min shift rewards
 //  - Keeps track of Daily Pool rewards (synced 1x per UTC date with Firebase)
-//  - Uses in-flight locking + atomic confirm / rollback so rewards are never duplicated
+//  - Sends Firebase Bearer ID token so server hydrates & persists pool ledgers
+//  - Notifies player when offline pool rewards are ready to claim
 // ─────────────────────────────────────────────────────────────
 import { S } from "../state.js";
 import { commit, savePath } from "./db.js";
@@ -15,13 +16,31 @@ let mailState = {
   mails: [],
   unreadCount: 0,
   totalClaimableBronze: 0,
+  shiftClaimableBronze: 0,
+  dailyClaimableBronze: 0,
   loading: false,
   claiming: false
 };
 
 let syncTimer = null;
+let lastNotifiedUid = null;
+let lastNotifiedPoolTotal = 0;
 
 export const getMailState = () => mailState;
+
+async function getAuthHeaders(includeJson = false) {
+  const headers = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  try {
+    if (S.user && typeof S.user.getIdToken === "function") {
+      const token = await S.user.getIdToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+  } catch (err) {
+    console.warn("[mail] Failed to get ID token:", err);
+  }
+  return headers;
+}
 
 function getClaimedDailyDatesMap() {
   const src = S.save?.workstation?.claimedDailyDates;
@@ -33,23 +52,46 @@ function getClaimedShiftCyclesMap() {
   return src && typeof src === "object" ? src : {};
 }
 
+function getRecentKeys(mapObj, limit = 60) {
+  return Object.keys(mapObj)
+    .filter((k) => mapObj[k])
+    .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+    .slice(0, limit);
+}
+
 export async function fetchInbox() {
   if (!S.uid) return mailState;
   mailState.loading = true;
   try {
     const params = new URLSearchParams();
-    const dKeys = Object.keys(getClaimedDailyDatesMap()).filter((d) => getClaimedDailyDatesMap()[d]);
-    const sKeys = Object.keys(getClaimedShiftCyclesMap()).filter((c) => getClaimedShiftCyclesMap()[c]);
+    const dKeys = getRecentKeys(getClaimedDailyDatesMap(), 60);
+    const sKeys = getRecentKeys(getClaimedShiftCyclesMap(), 60);
     if (dKeys.length > 0) params.set("claimedDates", dKeys.join(","));
     if (sKeys.length > 0) params.set("claimedShifts", sKeys.join(","));
     const qs = params.toString();
 
-    const res = await fetch(`/api/mail/inbox/${encodeURIComponent(S.uid)}${qs ? `?${qs}` : ""}`);
+    const headers = await getAuthHeaders(false);
+    const res = await fetch(`/api/mail/inbox/${encodeURIComponent(S.uid)}${qs ? `?${qs}` : ""}`, { headers });
     if (res.ok) {
       const data = await res.json();
       mailState.mails = data.mails || [];
       mailState.unreadCount = data.unreadCount || 0;
       mailState.totalClaimableBronze = data.totalClaimableBronze || 0;
+      mailState.shiftClaimableBronze = data.shiftClaimableBronze || 0;
+      mailState.dailyClaimableBronze = data.dailyClaimableBronze || 0;
+
+      const poolReadyTotal = mailState.shiftClaimableBronze + mailState.dailyClaimableBronze;
+      if (lastNotifiedUid !== S.uid) {
+        lastNotifiedUid = S.uid;
+        lastNotifiedPoolTotal = 0;
+      }
+      if (poolReadyTotal > lastNotifiedPoolTotal && poolReadyTotal > 0) {
+        lastNotifiedPoolTotal = poolReadyTotal;
+        toast(t("mail.poolReadyToast", { n: poolReadyTotal }), "good", 6000);
+      } else if (poolReadyTotal === 0) {
+        lastNotifiedPoolTotal = 0;
+      }
+
       emit("mail", mailState);
     }
   } catch (err) {
@@ -65,9 +107,10 @@ async function processClaimRequest(payload, successMsgKey) {
   mailState.claiming = true;
   emit("mail", mailState);
   try {
+    const headers = await getAuthHeaders(true);
     const res = await fetch("/api/mail/claim", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         uid: S.uid,
         claimedDailyDates: getClaimedDailyDatesMap(),
@@ -112,13 +155,16 @@ async function processClaimRequest(payload, successMsgKey) {
       if (!S.save.workstation || typeof S.save.workstation !== "object") {
         S.save.workstation = { claimedDailyDates: {}, claimedShiftCycles: {} };
       }
+      if (!S.save.workstation.claimedDailyDates) S.save.workstation.claimedDailyDates = {};
+      if (!S.save.workstation.claimedShiftCycles) S.save.workstation.claimedShiftCycles = {};
       for (const d of claimedDates) S.save.workstation.claimedDailyDates[d] = nowTs;
       for (const c of claimedShiftCycles) S.save.workstation.claimedShiftCycles[String(c)] = nowTs;
 
       if (data.claimId) {
+        const confirmHeaders = await getAuthHeaders(true);
         await fetch("/api/mail/claim-confirm", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: confirmHeaders,
           body: JSON.stringify({ uid: S.uid, claimId: data.claimId })
         }).catch(() => {});
       }
@@ -135,9 +181,10 @@ async function processClaimRequest(payload, successMsgKey) {
     }
 
     if (data.claimId) {
+      const rbHeaders = await getAuthHeaders(true);
       await fetch("/api/mail/claim-rollback", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: rbHeaders,
         body: JSON.stringify({ uid: S.uid, claimId: data.claimId })
       }).catch(() => {});
     }
@@ -187,4 +234,15 @@ export function stopMailSync() {
     clearInterval(syncTimer);
     syncTimer = null;
   }
+  lastNotifiedUid = null;
+  lastNotifiedPoolTotal = 0;
+  mailState = {
+    mails: [],
+    unreadCount: 0,
+    totalClaimableBronze: 0,
+    shiftClaimableBronze: 0,
+    dailyClaimableBronze: 0,
+    loading: false,
+    claiming: false
+  };
 }

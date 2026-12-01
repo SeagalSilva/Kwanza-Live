@@ -333,6 +333,11 @@ export default {
   "ws.npcPool2": "Any unclaimed shift or daily rewards are also safely delivered to the Post Office!",
   "ws.npcPtc1": "Want extra bronze coins? I have AdsLab PTC tasks ready for you!",
   "ws.npcPtc2": "Open a task link, wait the required seconds, and claim bronze coins right away!",
+  "ws.syncWarning": "Reconnecting to server — showing last saved values.",
+  "ws.loadError": "Could not load pool data. Please try again.",
+  "ws.retryBtn": "Retry",
+  "ws.otherTabDailyReady": "You also have +{n} 🥉 ready in the Daily Pool tab!",
+  "ws.otherTabShiftReady": "You also have +{n} 🥉 ready in the 30m Shift tab!",
 
   // Betting House (Casino)
   "cas.welcomeRoom": "Welcome to the Betting House! Chat with staff, play Roulette, or claim a Slot Machine.",
@@ -502,6 +507,7 @@ export default {
   "mail.claimedSuccess": "Claimed +{n} bronze coins from Post Office!",
   "mail.claimAllSuccess": "Claimed all rewards (+{n} bronze coins)!",
   "mail.nothingToClaim": "No pending rewards to claim right now.",
+  "mail.poolReadyToast": "🎁 You have +{n} 🥉 from the Pool ready to claim at the Job Center or Post Office!",
 
   // Dungeon
   "dun.introDesc": "Explore multi-phase themed dungeons and defeat floor guardians to earn Pool Points and seeds!",

@@ -1,8 +1,9 @@
 // Posto de Trabalho (Job Center) client system.
-// Server-authoritative & persistent: syncs Firebase claimed ledgers with server DB,
-// guards against concurrent claims, and commits reward + claimed-date keys atomically.
+// Server-authoritative & persistent: syncs Firebase claimed ledgers + signed serverLedger with server DB,
+// authenticates via Firebase Bearer ID token, preserves UI state on transient errors, and updates wallet immediately.
 import { S, bal } from "../state.js";
 import { increment } from "../firebase.js";
+import { emit } from "../bus.js";
 import { commit, savePath } from "./db.js";
 import { toast } from "../ui/toast.js";
 import { t } from "../i18n.js";
@@ -11,6 +12,20 @@ import { fetchInbox } from "./mail.js";
 let depositBusy = false;
 let shiftClaimBusy = false;
 let dailyClaimBusy = false;
+
+async function getAuthHeaders(includeJson = false) {
+  const headers = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  try {
+    if (S.user && typeof S.user.getIdToken === "function") {
+      const token = await S.user.getIdToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+  } catch (err) {
+    console.warn("[workstation] Failed to get ID token:", err);
+  }
+  return headers;
+}
 
 function getClaimedDailyDatesMap() {
   const src = S.save?.workstation?.claimedDailyDates;
@@ -22,10 +37,23 @@ function getClaimedShiftCyclesMap() {
   return src && typeof src === "object" ? src : {};
 }
 
+function getRecentKeys(mapObj, limit = 60) {
+  return Object.keys(mapObj)
+    .filter((k) => mapObj[k])
+    .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+    .slice(0, limit);
+}
+
 function recordLocalWorkstationClaims(claimedDates = [], claimedShiftCycles = [], ts = Date.now()) {
   if (!S.save) return;
   if (!S.save.workstation || typeof S.save.workstation !== "object") {
     S.save.workstation = { claimedDailyDates: {}, claimedShiftCycles: {} };
+  }
+  if (!S.save.workstation.claimedDailyDates || typeof S.save.workstation.claimedDailyDates !== "object") {
+    S.save.workstation.claimedDailyDates = {};
+  }
+  if (!S.save.workstation.claimedShiftCycles || typeof S.save.workstation.claimedShiftCycles !== "object") {
+    S.save.workstation.claimedShiftCycles = {};
   }
   for (const d of claimedDates) {
     if (d) S.save.workstation.claimedDailyDates[d] = ts;
@@ -35,83 +63,26 @@ function recordLocalWorkstationClaims(claimedDates = [], claimedShiftCycles = []
   }
 }
 
-function msUntilNextUtcDayLocal() {
-  const now = new Date();
-  return Math.max(1000, Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0) - now.getTime());
-}
-
-const emptyShiftPool = () => ({
-  cycleId: Math.floor(Date.now() / (30 * 60 * 1000)),
-  cycleDurationMs: 30 * 60 * 1000,
-  cycleRemainingMs: (30 * 60 * 1000) - (Date.now() % (30 * 60 * 1000)),
-  participantsCount: 0,
-  totalDepositedPP: 0,
-  poolBronze: 0,
-  myRank: null,
-  myDepositedPP: 0,
-  myEstimatedBronze: 0,
-  leaderboard: []
-});
-
-const emptyDailyPool = () => ({
-  utcDate: new Date().toISOString().slice(0, 10),
-  nextResetMs: msUntilNextUtcDayLocal(),
-  participantsCount: 0,
-  topCount: 0,
-  ruleTier: "under11",
-  totalPoints: 0,
-  poolBronze: 0,
-  myPoints: 0,
-  myRank: null,
-  myInTop: false,
-  myEstimatedBronze: 0,
-  dailyReadyToClaimBronze: 0,
-  unclaimedDates: [],
-  dailyHistory: [],
-  leaderboard: []
-});
-
 export async function getWorkstationStatus() {
-  const shiftFallback = emptyShiftPool();
   if (!S.uid) {
-    return {
-      cycleId: shiftFallback.cycleId,
-      cycleRemainingMs: shiftFallback.cycleRemainingMs,
-      cycleDurationMs: 30 * 60 * 1000,
-      depositedPP: 0,
-      estimatedBronze: 0,
-      readyToClaimBronze: 0,
-      ratePercent: 5,
-      history: [],
-      shiftPool: shiftFallback,
-      dailyPool: emptyDailyPool()
-    };
+    return { ok: false, _fetchError: true, error: "Not signed in" };
   }
   try {
     const params = new URLSearchParams({ uid: S.uid });
     if (S.profile?.username) params.set("name", S.profile.username);
-    const claimedDates = Object.keys(getClaimedDailyDatesMap()).filter((d) => getClaimedDailyDatesMap()[d]);
-    const claimedShifts = Object.keys(getClaimedShiftCyclesMap()).filter((c) => getClaimedShiftCyclesMap()[c]);
+    const claimedDates = getRecentKeys(getClaimedDailyDatesMap(), 60);
+    const claimedShifts = getRecentKeys(getClaimedShiftCyclesMap(), 60);
     if (claimedDates.length > 0) params.set("claimedDates", claimedDates.join(","));
     if (claimedShifts.length > 0) params.set("claimedShifts", claimedShifts.join(","));
 
-    const res = await fetch(`/api/workstation/status?${params.toString()}`);
+    const headers = await getAuthHeaders(false);
+    const res = await fetch(`/api/workstation/status?${params.toString()}`, { headers });
     if (!res.ok) throw new Error("HTTP error " + res.status);
-    return await res.json();
+    const data = await res.json();
+    return { ok: true, ...data };
   } catch (err) {
     console.warn("[workstation]", err);
-    return {
-      cycleId: shiftFallback.cycleId,
-      cycleRemainingMs: shiftFallback.cycleRemainingMs,
-      cycleDurationMs: 30 * 60 * 1000,
-      depositedPP: 0,
-      estimatedBronze: 0,
-      readyToClaimBronze: 0,
-      ratePercent: 5,
-      history: [],
-      shiftPool: shiftFallback,
-      dailyPool: emptyDailyPool()
-    };
+    return { ok: false, _fetchError: true, error: err?.message || "network_error" };
   }
 }
 
@@ -131,10 +102,10 @@ export async function depositWorkstationPP(amount) {
   const playerName = S.profile?.username || "Jogador";
 
   try {
-    let txId = null;
+    const headers = await getAuthHeaders(true);
     const valRes = await fetch("/api/workstation/validate-deposit", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ uid: S.uid, name: playerName, amount: amt, clientBalancePP: bal("pp") })
     });
     const valData = await valRes.json();
@@ -142,7 +113,7 @@ export async function depositWorkstationPP(amount) {
       toast(t("msg.notEnough"), "bad");
       return false;
     }
-    txId = valData.txId;
+    const txId = valData.txId;
 
     const ok = await commit({
       [savePath(S.uid, "wallet/pp")]: increment(-amt)
@@ -150,13 +121,18 @@ export async function depositWorkstationPP(amount) {
     if (!ok) return false;
 
     try {
+      const depHeaders = await getAuthHeaders(true);
       const res = await fetch("/api/workstation/deposit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: depHeaders,
         body: JSON.stringify({ uid: S.uid, name: playerName, amount: amt, txId })
       });
       if (!res.ok) throw new Error("Server rejected deposit confirmation");
       const data = await res.json();
+      if (S.save?.wallet) {
+        S.save.wallet.pp = Math.max(0, (S.save.wallet.pp || 0) - amt);
+        emit("save");
+      }
       toast(t("ws.depositSuccess", { n: amt }), "good");
       return data;
     } catch (err) {
@@ -178,9 +154,10 @@ export async function claimWorkstationBronze() {
   if (!S.uid || shiftClaimBusy) return false;
   shiftClaimBusy = true;
   try {
+    const headers = await getAuthHeaders(true);
     const res = await fetch("/api/workstation/claim", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         uid: S.uid,
         claimedShiftCycles: getClaimedShiftCyclesMap()
@@ -206,19 +183,26 @@ export async function claimWorkstationBronze() {
     const ok = await commit(updates);
     if (ok) {
       recordLocalWorkstationClaims([], cycleIds, nowTs);
+      if (S.save?.wallet) {
+        S.save.wallet.bronze = (S.save.wallet.bronze || 0) + claimed;
+      }
+      const confirmHeaders = await getAuthHeaders(true);
       await fetch("/api/workstation/claim-confirm", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: confirmHeaders,
         body: JSON.stringify({ uid: S.uid, claimId: data.claimId })
       }).catch(() => {});
+      emit("save");
+      emit("coinsReceived", { bronze: claimed });
       toast(t("ws.claimSuccess", { n: claimed }), "good");
       fetchInbox();
       return data;
     }
 
+    const rbHeaders = await getAuthHeaders(true);
     await fetch("/api/workstation/claim-rollback", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: rbHeaders,
       body: JSON.stringify({ uid: S.uid, claimId: data.claimId })
     }).catch(() => {});
     return false;
@@ -235,9 +219,10 @@ export async function claimDailyPoolBronze() {
   if (!S.uid || dailyClaimBusy) return false;
   dailyClaimBusy = true;
   try {
+    const headers = await getAuthHeaders(true);
     const res = await fetch("/api/workstation/daily-claim", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         uid: S.uid,
         claimedDailyDates: getClaimedDailyDatesMap()
@@ -263,19 +248,26 @@ export async function claimDailyPoolBronze() {
     const ok = await commit(updates);
     if (ok) {
       recordLocalWorkstationClaims(claimedDates, [], nowTs);
+      if (S.save?.wallet) {
+        S.save.wallet.bronze = (S.save.wallet.bronze || 0) + claimed;
+      }
+      const confirmHeaders = await getAuthHeaders(true);
       await fetch("/api/workstation/daily-claim-confirm", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: confirmHeaders,
         body: JSON.stringify({ uid: S.uid, claimId: data.claimId })
       }).catch(() => {});
+      emit("save");
+      emit("coinsReceived", { bronze: claimed });
       toast(t("ws.dailyClaimSuccess", { n: claimed }), "good");
       fetchInbox();
       return data;
     }
 
+    const rbHeaders = await getAuthHeaders(true);
     await fetch("/api/workstation/daily-claim-rollback", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: rbHeaders,
       body: JSON.stringify({ uid: S.uid, claimId: data.claimId })
     }).catch(() => {});
     return false;

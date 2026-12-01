@@ -333,6 +333,11 @@ export default {
   "ws.npcPool2": "Os prémios não recolhidos também ficam guardados em segurança no Correio!",
   "ws.npcPtc1": "Queres ganhar moedas de bronze extra? Tenho tarefas PTC do AdsLab prontas para ti!",
   "ws.npcPtc2": "Abre o link da tarefa, aguarda os segundos pedidos e recebe bronze na hora!",
+  "ws.syncWarning": "Reconectando ao servidor — a mostrar últimos valores guardados.",
+  "ws.loadError": "Não foi possível carregar os dados da pool. Tenta novamente.",
+  "ws.retryBtn": "Tentar novamente",
+  "ws.otherTabDailyReady": "Também tens +{n} 🥉 prontos na aba Pool Diária!",
+  "ws.otherTabShiftReady": "Também tens +{n} 🥉 prontos na aba Turno 30 min!",
 
   // Casa de Apostas (Casino)
   "cas.welcomeRoom": "Entraste na Casa de Apostas! Conversa com a equipa, gira a Roleta ou ocupa uma Máquina de Slots.",
@@ -502,6 +507,7 @@ export default {
   "mail.claimedSuccess": "Recebeste +{n} moedas de bronze pelo Correio!",
   "mail.claimAllSuccess": "Recebeste todas as recompensas (+{n} moedas de bronze)!",
   "mail.nothingToClaim": "Não há recompensas pendentes para recolher.",
+  "mail.poolReadyToast": "🎁 Tens +{n} 🥉 da Pool prontos para levantar no Posto de Trabalho ou Correio!",
 
   // Dungeon
   "dun.introDesc": "Explora diversas fases temáticas e enfrenta os guardiões de cada andar para ganhar Pontos de Pool e sementes!",

@@ -63,16 +63,47 @@ function hasActivePendingShiftClaim(user, nowMs = Date.now()) {
 }
 
 function pruneShiftClaimRecords(user, nowMs = Date.now()) {
-  if (!user?.pendingShiftClaims || typeof user.pendingShiftClaims !== "object") return;
+  if (!user?.pendingShiftClaims || typeof user.pendingShiftClaims !== "object") return false;
+  let changed = false;
   for (const [cid, entry] of Object.entries(user.pendingShiftClaims)) {
-    if (!entry || (entry.status !== "pending" && nowMs - (entry.updatedAt || entry.createdAt || 0) > STALE_PENDING_RECORD_MS)) {
+    if (!entry) {
       delete user.pendingShiftClaims[cid];
+      changed = true;
+      continue;
+    }
+    if (entry.status === "pending" && nowMs - (entry.createdAt || 0) >= PENDING_LOCK_MS) {
+      const cycleSet = new Set((entry.cycleIds || []).map(String));
+      const allAlreadyClaimed = cycleSet.size > 0 && [...cycleSet].every((cKey) => Boolean(user.claimedShiftCycles?.[cKey]));
+      entry.status = allAlreadyClaimed ? "confirmed" : "expired_rollback";
+      entry.updatedAt = nowMs;
+      for (const row of user.history || []) {
+        const cKey = String(row?.cycleId);
+        if (row && (row.pendingClaimId === cid || (cycleSet.has(cKey) && !allAlreadyClaimed))) {
+          delete row.pendingClaimId;
+          row.claimed = Boolean(user.claimedShiftCycles?.[cKey]);
+          if (!row.claimed) row.claimedAt = null;
+        }
+      }
+      if (!allAlreadyClaimed && entry.legacySurplus > 0) {
+        user.legacyShiftSurplusBronze = (user.legacyShiftSurplusBronze || 0) + entry.legacySurplus;
+      }
+      if (user.pendingClaim && user.pendingClaim.claimId === cid) {
+        user.pendingClaim = null;
+      }
+      changed = true;
+      continue;
+    }
+    if (entry.status !== "pending" && nowMs - (entry.updatedAt || entry.createdAt || 0) > STALE_PENDING_RECORD_MS) {
+      delete user.pendingShiftClaims[cid];
+      changed = true;
     }
   }
+  return changed;
 }
 
-export function syncUserShiftClaimable(user) {
+export function syncUserShiftClaimable(user, nowMs = Date.now()) {
   if (!user) return 0;
+  pruneShiftClaimRecords(user, nowMs);
   const locked = getLockedShiftCyclesForUser(user);
   const claimedMap = user.claimedShiftCycles || {};
 
@@ -88,6 +119,12 @@ export function syncUserShiftClaimable(user) {
       if (!row.claimedAt) row.claimedAt = claimedMap[key];
       delete row.pendingClaimId;
       continue;
+    }
+    // Clear stale pendingClaimId if no active pending claim holds it
+    if (row.pendingClaimId && !locked.has(key)) {
+      delete row.pendingClaimId;
+      row.claimed = false;
+      row.claimedAt = null;
     }
     if (row.claimed || locked.has(key) || row.pendingClaimId) continue;
     const earned = Math.max(0, Math.floor(Number(row.bronzeEarned) || 0));
@@ -378,7 +415,6 @@ export function beginShiftClaim(uid, knownShiftCycles = null, nowMs = Date.now()
   const claimId = crypto.randomUUID();
   const cycleIds = targetRows.map((r) => String(r.cycleId));
   for (const row of targetRows) {
-    row.claimed = true;
     row.pendingClaimId = claimId;
   }
   state.legacyShiftSurplusBronze = 0;

@@ -17,21 +17,39 @@ import {
   confirmShiftClaim,
   rollbackShiftClaim
 } from "../services/workstationShift.js";
+import {
+  resolveOptionalFirebaseUid,
+  hydrateUserPoolFromFirebase,
+  persistUserPoolToFirebase
+} from "../services/firebasePoolSync.js";
 
 const router = Router();
 
 export { calcShiftBronze, getOrUpdateWorkstationUser, getShiftPoolView };
 
-router.get("/status", (req, res) => {
-  const uid = String(req.query.uid || "");
-  if (!uid) return res.status(400).json({ error: "UID is required" });
+router.get("/status", async (req, res) => {
+  const rawUid = String(req.query.uid || "");
+  if (!rawUid) return res.status(400).json({ error: "UID is required" });
+
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : rawUid;
   const name = req.query.name ? String(req.query.name) : null;
   const knownDailyDates = req.query.claimedDates ? String(req.query.claimedDates) : null;
   const knownShiftCycles = req.query.claimedShifts ? String(req.query.claimedShifts) : null;
 
+  if (auth.idToken) {
+    await hydrateUserPoolFromFirebase(uid, auth.idToken);
+  }
+
+  const prevCycleId = null;
   const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(uid, name, knownShiftCycles);
   const shiftPool = getShiftPoolView(uid);
   const dailyPool = getDailyPoolView(uid, Date.now(), knownDailyDates);
+
+  if (auth.idToken) {
+    // Persist settled snapshot in background so newly settled offline/boundary rewards are backed up
+    persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+  }
 
   res.json({
     cycleId: currentCycleId,
@@ -84,15 +102,22 @@ router.post("/validate-deposit", (req, res) => {
   });
 });
 
-// Step 2: Confirm deposit after wallet deduction & persist to server DB
-router.post("/deposit", (req, res) => {
-  const { uid, name, amount, txId } = req.body || {};
+// Step 2: Confirm deposit after wallet deduction & persist to server DB + Firebase RTDB
+router.post("/deposit", async (req, res) => {
+  const { uid: rawUid, name, amount, txId } = req.body || {};
   const depositAmt = Math.floor(Number(amount));
-  if (!uid || isNaN(depositAmt) || depositAmt <= 0) {
+  if (!rawUid || isNaN(depositAmt) || depositAmt <= 0) {
     return res.status(400).json({ error: "Valid amount is required" });
   }
 
-  const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(String(uid), name);
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid);
+
+  if (auth.idToken) {
+    await hydrateUserPoolFromFirebase(uid, auth.idToken);
+  }
+
+  const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(uid, name);
 
   if (txId) {
     const tx = state.pendingTx[txId];
@@ -108,10 +133,14 @@ router.post("/deposit", (req, res) => {
   state.updatedAt = now;
   saveDb();
 
-  recordDailyPoints(String(uid), name || state.name, depositAmt, now, "deposit");
+  recordDailyPoints(uid, name || state.name, depositAmt, now, "deposit");
 
-  const shiftPool = getShiftPoolView(String(uid), now);
-  const dailyPool = getDailyPoolView(String(uid), now);
+  if (auth.idToken) {
+    await persistUserPoolToFirebase(uid, auth.idToken);
+  }
+
+  const shiftPool = getShiftPoolView(uid, now);
+  const dailyPool = getDailyPoolView(uid, now);
   res.json({
     success: true,
     cycleId: currentCycleId,
@@ -119,56 +148,91 @@ router.post("/deposit", (req, res) => {
     depositedPP: state.depositedPP,
     estimatedBronze: calcShiftBronze(state.depositedPP),
     readyToClaimBronze: state.readyToClaimBronze,
+    ratePercent: RATE_PERCENT,
+    history: state.history,
     shiftPool,
-    dailyPool
+    dailyPool,
+    serverTimeUtc: now
   });
 });
 
 // Claim completed 30m shift bronze reward (idempotent confirm / rollback)
-router.post("/claim", (req, res) => {
-  const { uid, claimedShiftCycles } = req.body || {};
-  if (!uid) return res.status(400).json({ error: "UID is required" });
+router.post("/claim", async (req, res) => {
+  const { uid: rawUid, claimedShiftCycles } = req.body || {};
+  if (!rawUid) return res.status(400).json({ error: "UID is required" });
 
-  const result = beginShiftClaim(String(uid), claimedShiftCycles);
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid);
+  if (auth.idToken) {
+    await hydrateUserPoolFromFirebase(uid, auth.idToken);
+  }
+
+  const result = beginShiftClaim(uid, claimedShiftCycles);
   res.json({
     success: result.allowed,
     ...result
   });
 });
 
-router.post("/claim-confirm", (req, res) => {
-  const { uid, claimId } = req.body || {};
+router.post("/claim-confirm", async (req, res) => {
+  const { uid: rawUid, claimId } = req.body || {};
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid || "");
   confirmShiftClaim(uid, claimId);
+  if (uid && auth.idToken) {
+    await persistUserPoolToFirebase(uid, auth.idToken);
+  }
   res.json({ success: true });
 });
 
-router.post("/claim-rollback", (req, res) => {
-  const { uid, claimId } = req.body || {};
+router.post("/claim-rollback", async (req, res) => {
+  const { uid: rawUid, claimId } = req.body || {};
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid || "");
   rollbackShiftClaim(uid, claimId);
+  if (uid && auth.idToken) {
+    await persistUserPoolToFirebase(uid, auth.idToken);
+  }
   res.json({ success: true });
 });
 
 // Claim completed Daily Pool bronze reward (single-use per UTC date, idempotent confirm / rollback)
-router.post("/daily-claim", (req, res) => {
-  const { uid, claimedDailyDates } = req.body || {};
-  if (!uid) return res.status(400).json({ error: "UID is required" });
+router.post("/daily-claim", async (req, res) => {
+  const { uid: rawUid, claimedDailyDates } = req.body || {};
+  if (!rawUid) return res.status(400).json({ error: "UID is required" });
 
-  const result = beginDailyPoolClaim(String(uid), claimedDailyDates);
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid);
+  if (auth.idToken) {
+    await hydrateUserPoolFromFirebase(uid, auth.idToken);
+  }
+
+  const result = beginDailyPoolClaim(uid, claimedDailyDates);
   res.json({
     success: result.allowed,
     ...result
   });
 });
 
-router.post("/daily-claim-confirm", (req, res) => {
-  const { uid, claimId } = req.body || {};
+router.post("/daily-claim-confirm", async (req, res) => {
+  const { uid: rawUid, claimId } = req.body || {};
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid || "");
   confirmDailyPoolClaim(uid, claimId);
+  if (uid && auth.idToken) {
+    await persistUserPoolToFirebase(uid, auth.idToken);
+  }
   res.json({ success: true });
 });
 
-router.post("/daily-claim-rollback", (req, res) => {
-  const { uid, claimId } = req.body || {};
+router.post("/daily-claim-rollback", async (req, res) => {
+  const { uid: rawUid, claimId } = req.body || {};
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid || "");
   rollbackDailyPoolClaim(uid, claimId);
+  if (uid && auth.idToken) {
+    await persistUserPoolToFirebase(uid, auth.idToken);
+  }
   res.json({ success: true });
 });
 

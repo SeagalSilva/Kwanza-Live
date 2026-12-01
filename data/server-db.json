@@ -3,7 +3,7 @@
   "nextMsgId": 2,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997720,
+      "cycleId": 997730,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
@@ -34,8 +34,20 @@
       ],
       "pendingTx": {},
       "pendingClaim": null,
-      "dailyReadyToClaimBronze": 0,
+      "dailyReadyToClaimBronze": 1,
       "dailyHistory": [
+        {
+          "date": "2026-11-28",
+          "rank": 1,
+          "participantsCount": 1,
+          "points": 36,
+          "bronzeEarned": 1,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1795915079260,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "date": "2026-11-26",
           "rank": 1,
@@ -104,7 +116,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997720,
+      "cycleId": 997730,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -140,7 +152,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997720,
+      "cycleId": 997730,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -176,7 +188,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997720,
+      "cycleId": 997730,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -509,7 +521,7 @@
         }
       },
       "2026-11-28": {
-        "settled": false,
+        "settled": true,
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
@@ -520,6 +532,14 @@
             "firstEarnedAt": 1795885170448,
             "updatedAt": 1795885212129
           }
+        },
+        "settledAt": 1795915079260,
+        "summary": {
+          "participantsCount": 1,
+          "totalPoints": 36,
+          "poolBronze": 1,
+          "topCount": 1,
+          "ruleTier": "under11"
         }
       }
     },

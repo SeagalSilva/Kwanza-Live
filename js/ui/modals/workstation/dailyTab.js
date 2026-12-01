@@ -6,6 +6,7 @@ import { formatMs, rankBadge, statusBadge } from "./shared.js";
 
 export function renderDailyTab(cachedStatus, dailyResetLocalMs) {
   const dp = cachedStatus.dailyPool || {};
+  const shiftClaim = cachedStatus.readyToClaimBronze || 0;
   const dailyClaim = dp.dailyReadyToClaimBronze || 0;
   const participants = dp.participantsCount || 0;
   const topCount = dp.topCount || 0;
@@ -61,6 +62,12 @@ export function renderDailyTab(cachedStatus, dailyResetLocalMs) {
             ${esc(t("ws.btnClaimDaily"))}
           </button>
         </div>
+      ` : ""}
+
+      ${shiftClaim > 0 ? `
+        <button type="button" data-jump-tab="shift" class="ws-rule-banner" style="width: 100%; text-align: left; cursor: pointer; border-color: var(--ok); color: var(--ok);">
+          🎁 ${esc(t("ws.otherTabShiftReady", { n: shiftClaim }))}
+        </button>
       ` : ""}
 
       <div class="ws-rule-banner">⚖️ ${esc(ruleText)}</div>

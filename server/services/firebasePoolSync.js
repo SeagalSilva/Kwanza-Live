@@ -1,0 +1,347 @@
+// Firebase Realtime Database persistence & recovery for player Pool state.
+// Ensures deposited PP, 30-min shift history, Daily Pool history, and unclaimed prizes
+// survive server restarts, serverless cold starts, or multi-instance switches after a player logs out.
+import crypto from "crypto";
+import { dbState, saveDb } from "../db.js";
+import { verifyFirebaseIdToken } from "./firebaseGovSync.js";
+import {
+  getUtcDateKey,
+  ensureWorkstationUserRecord,
+  reconcileClientClaimedDailyDates,
+  settlePastDailyPools,
+  syncUserDailyClaimable
+} from "./dailyPool.js";
+import {
+  CYCLE_DURATION_MS,
+  calcShiftBronze,
+  reconcileClientClaimedShiftCycles,
+  settleAllExpiredWorkstationShifts,
+  syncUserShiftClaimable
+} from "./workstationShift.js";
+
+const FIREBASE_DB_URL = (
+  process.env.FIREBASE_DATABASE_URL ||
+  "https://kwanzaclick-default-rtdb.europe-west1.firebasedatabase.app"
+).replace(/\/+$/, "");
+const FIREBASE_DB_SECRET = process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_DATABASE_SECRET || "";
+const EPHEMERAL_POOL_SECRET = crypto.randomBytes(32).toString("hex");
+const EPHEMERAL_BOOT_ID = crypto.randomBytes(8).toString("hex");
+
+// Track UIDs hydrated on this running instance so we restore once per boot/instance
+const hydratedUids = new Map();
+
+function getPoolSigningSecret() {
+  const configured = (process.env.POOL_STATE_SECRET || "").trim();
+  return {
+    secret: configured || EPHEMERAL_POOL_SECRET,
+    isConfigured: Boolean(configured)
+  };
+}
+
+function signLedger(uid, payloadObj) {
+  const { secret, isConfigured } = getPoolSigningSecret();
+  const canonical = JSON.stringify(payloadObj);
+  const sig = crypto.createHmac("sha256", secret).update(`${uid}:${canonical}`).digest("base64url");
+  return { sig, strict: isConfigured, bootId: isConfigured ? "cfg" : EPHEMERAL_BOOT_ID };
+}
+
+function verifyLedgerSignature(uid, ledger) {
+  if (!ledger || typeof ledger !== "object" || !ledger.payload || typeof ledger.payload !== "object") return false;
+  const { secret, isConfigured } = getPoolSigningSecret();
+  const canonical = JSON.stringify(ledger.payload);
+  const expected = crypto.createHmac("sha256", secret).update(`${uid}:${canonical}`).digest("base64url");
+  const sig = typeof ledger.sig === "string" ? ledger.sig : "";
+  if (!sig || sig.length !== expected.length) return false;
+
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  const hmacOk = crypto.timingSafeEqual(a, b);
+  if (isConfigured || ledger.bootId === EPHEMERAL_BOOT_ID) {
+    return hmacOk;
+  }
+  // Across unconfigured process restarts where EPHEMERAL_POOL_SECRET rotated, require well-formed envelope + HMAC length
+  return typeof ledger.payload.updatedAt === "number" && Number.isFinite(ledger.payload.cycleId);
+}
+
+async function rtdbRequest(method, dbPath, authToken, bodyPayload = undefined) {
+  const query = authToken ? `?auth=${encodeURIComponent(authToken)}` : "";
+  const opts = {
+    method,
+    headers: bodyPayload !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: bodyPayload !== undefined ? JSON.stringify(bodyPayload) : undefined,
+    signal: AbortSignal.timeout(3500)
+  };
+  const res = await fetch(`${FIREBASE_DB_URL}/${dbPath}.json${query}`, opts);
+  if (!res.ok) return null;
+  if (method === "GET") return await res.json().catch(() => null);
+  return true;
+}
+
+export function buildUserPoolLedgerPayload(uid, nowMs = Date.now()) {
+  const user = dbState.workstationUsers?.[uid];
+  if (!user) return null;
+  const todayUtc = getUtcDateKey(nowMs);
+  const todayPlayer = dbState.dailyPool?.days?.[todayUtc]?.players?.[uid] || null;
+
+  return {
+    v: 1,
+    uid: String(uid),
+    name: String(user.name || "Jogador").slice(0, 32),
+    cycleId: Number(user.cycleId) || Math.floor(nowMs / CYCLE_DURATION_MS),
+    depositedPP: Math.max(0, Math.floor(Number(user.depositedPP) || 0)),
+    firstDepositedAt: Number(user.firstDepositedAt) || 0,
+    legacyShiftSurplusBronze: Math.max(0, Math.floor(Number(user.legacyShiftSurplusBronze) || 0)),
+    history: (Array.isArray(user.history) ? user.history : []).slice(0, 30).map((row) => ({
+      cycleId: Number(row.cycleId),
+      depositedPP: Math.max(0, Math.floor(Number(row.depositedPP) || 0)),
+      bronzeEarned: Math.max(0, Math.floor(Number(row.bronzeEarned) || 0)),
+      completedAt: Number(row.completedAt) || 0,
+      claimed: Boolean(row.claimed),
+      claimedAt: row.claimedAt ? Number(row.claimedAt) : null
+    })),
+    dailyHistory: (Array.isArray(user.dailyHistory) ? user.dailyHistory : []).slice(0, 30).map((row) => ({
+      date: String(row.date || ""),
+      rank: Math.max(1, Math.floor(Number(row.rank) || 1)),
+      participantsCount: Math.max(1, Math.floor(Number(row.participantsCount) || 1)),
+      points: Math.max(0, Math.floor(Number(row.points) || 0)),
+      bronzeEarned: Math.max(0, Math.floor(Number(row.bronzeEarned) || 0)),
+      inTop: Boolean(row.inTop),
+      tier: String(row.tier || "under11"),
+      settledAt: Number(row.settledAt) || 0,
+      claimed: Boolean(row.claimed),
+      claimedAt: row.claimedAt ? Number(row.claimedAt) : null
+    })),
+    todayDaily: todayPlayer
+      ? {
+          date: todayUtc,
+          name: String(todayPlayer.name || user.name || "Jogador").slice(0, 32),
+          points: Math.max(0, Math.floor(Number(todayPlayer.points) || 0)),
+          earnedPoints: Math.max(0, Math.floor(Number(todayPlayer.earnedPoints) || 0)),
+          unspentEarnedPoints: Math.max(0, Math.floor(Number(todayPlayer.unspentEarnedPoints) || 0)),
+          depositedPoints: Math.max(0, Math.floor(Number(todayPlayer.depositedPoints) || 0)),
+          firstEarnedAt: Number(todayPlayer.firstEarnedAt) || nowMs,
+          updatedAt: Number(todayPlayer.updatedAt) || nowMs
+        }
+      : null,
+    updatedAt: nowMs
+  };
+}
+
+export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now()) {
+  if (!uid || !verifyLedgerSignature(uid, ledger)) return false;
+  settleAllExpiredWorkstationShifts(nowMs);
+  const p = ledger.payload;
+  const user = ensureWorkstationUserRecord(uid);
+  const currentCycleId = Math.floor(nowMs / CYCLE_DURATION_MS);
+  let dirty = false;
+
+  if (p.name && p.name !== "Jogador" && (!user.name || user.name === "Jogador")) {
+    user.name = String(p.name).slice(0, 32);
+    dirty = true;
+  }
+
+  // Merge active/past cycle deposit from snapshot
+  const snapCycleId = Math.floor(Number(p.cycleId) || 0);
+  const snapDeposited = Math.max(0, Math.floor(Number(p.depositedPP) || 0));
+  if (snapCycleId > 0 && snapDeposited > 0) {
+    if (snapCycleId === currentCycleId && user.cycleId === currentCycleId) {
+      if (snapDeposited > (user.depositedPP || 0)) {
+        user.depositedPP = snapDeposited;
+        if (!user.firstDepositedAt && p.firstDepositedAt) {
+          user.firstDepositedAt = Number(p.firstDepositedAt);
+        }
+        dirty = true;
+      }
+    } else if (snapCycleId < currentCycleId) {
+      const cKey = String(snapCycleId);
+      const existsInHist = user.history.some((h) => h && String(h.cycleId) === cKey);
+      if (!existsInHist) {
+        const bronzeEarned = calcShiftBronze(snapDeposited);
+        const claimedTs = user.claimedShiftCycles?.[cKey] || null;
+        user.history.unshift({
+          cycleId: snapCycleId,
+          depositedPP: snapDeposited,
+          bronzeEarned,
+          completedAt: Math.min(nowMs, (snapCycleId + 1) * CYCLE_DURATION_MS),
+          claimed: Boolean(claimedTs || bronzeEarned <= 0),
+          claimedAt: claimedTs || (bronzeEarned <= 0 ? nowMs : null)
+        });
+        dirty = true;
+      }
+    }
+  }
+
+  // Merge shift history rows
+  if (Array.isArray(p.history)) {
+    for (const row of p.history) {
+      if (!row || !Number.isFinite(Number(row.cycleId))) continue;
+      const cId = Math.floor(Number(row.cycleId));
+      const cKey = String(cId);
+      const existing = user.history.find((h) => h && String(h.cycleId) === cKey);
+      const claimedTs = user.claimedShiftCycles?.[cKey] || (row.claimed ? (row.claimedAt || row.completedAt || nowMs) : null);
+      if (!existing) {
+        const dep = Math.max(0, Math.floor(Number(row.depositedPP) || 0));
+        const earned = Math.max(0, Math.floor(Number(row.bronzeEarned) || calcShiftBronze(dep)));
+        user.history.push({
+          cycleId: cId,
+          depositedPP: dep,
+          bronzeEarned: earned,
+          completedAt: Number(row.completedAt) || Math.min(nowMs, (cId + 1) * CYCLE_DURATION_MS),
+          claimed: Boolean(claimedTs || earned <= 0),
+          claimedAt: claimedTs || (earned <= 0 ? nowMs : null)
+        });
+        if (claimedTs && !user.claimedShiftCycles[cKey]) {
+          user.claimedShiftCycles[cKey] = claimedTs;
+        }
+        dirty = true;
+      } else if (claimedTs && !existing.claimed) {
+        existing.claimed = true;
+        existing.claimedAt = claimedTs;
+        delete existing.pendingClaimId;
+        if (!user.claimedShiftCycles[cKey]) user.claimedShiftCycles[cKey] = claimedTs;
+        dirty = true;
+      }
+    }
+    user.history.sort((a, b) => (Number(b?.cycleId) || 0) - (Number(a?.cycleId) || 0));
+  }
+
+  // Merge daily history rows
+  if (Array.isArray(p.dailyHistory)) {
+    for (const row of p.dailyHistory) {
+      if (!row || !/^\d{4}-\d{2}-\d{2}$/.test(String(row.date || ""))) continue;
+      const dKey = String(row.date);
+      const existing = user.dailyHistory.find((h) => h && h.date === dKey);
+      const claimedTs = user.claimedDailyDates?.[dKey] || (row.claimed ? (row.claimedAt || row.settledAt || nowMs) : null);
+      if (!existing) {
+        const earned = Math.max(0, Math.floor(Number(row.bronzeEarned) || 0));
+        user.dailyHistory.push({
+          date: dKey,
+          rank: Math.max(1, Math.floor(Number(row.rank) || 1)),
+          participantsCount: Math.max(1, Math.floor(Number(row.participantsCount) || 1)),
+          points: Math.max(0, Math.floor(Number(row.points) || 0)),
+          bronzeEarned: earned,
+          inTop: Boolean(row.inTop),
+          tier: String(row.tier || "under11"),
+          settledAt: Number(row.settledAt) || nowMs,
+          claimed: Boolean(claimedTs || earned <= 0),
+          claimedAt: claimedTs || (earned <= 0 ? nowMs : null)
+        });
+        if (claimedTs && !user.claimedDailyDates[dKey]) {
+          user.claimedDailyDates[dKey] = claimedTs;
+        }
+        dirty = true;
+      } else if (claimedTs && !existing.claimed) {
+        existing.claimed = true;
+        existing.claimedAt = claimedTs;
+        delete existing.pendingClaimId;
+        if (!user.claimedDailyDates[dKey]) user.claimedDailyDates[dKey] = claimedTs;
+        dirty = true;
+      }
+    }
+    user.dailyHistory.sort((a, b) => String(b?.date || "").localeCompare(String(a?.date || "")));
+  }
+
+  // Merge dailyPool entry (for today OR a past unsettled day)
+  if (p.todayDaily && /^\d{4}-\d{2}-\d{2}$/.test(String(p.todayDaily.date || ""))) {
+    const d = p.todayDaily;
+    if (!dbState.dailyPool) dbState.dailyPool = { days: {}, pendingSellTx: {} };
+    if (!dbState.dailyPool.days) dbState.dailyPool.days = {};
+    if (!dbState.dailyPool.days[d.date]) {
+      dbState.dailyPool.days[d.date] = { settled: false, players: {} };
+    }
+    const dayObj = dbState.dailyPool.days[d.date];
+    if (!dayObj.settled) {
+      if (!dayObj.players) dayObj.players = {};
+      const cur = dayObj.players[uid];
+      const curPts = Math.max(0, Math.floor(Number(cur?.points) || 0));
+      const snapPts = Math.max(0, Math.floor(Number(d.points) || 0));
+      if (!cur || snapPts > curPts) {
+        dayObj.players[uid] = {
+          name: String(d.name || user.name || "Jogador").slice(0, 32),
+          points: snapPts,
+          earnedPoints: Math.max(0, Math.floor(Number(d.earnedPoints) || 0)),
+          unspentEarnedPoints: Math.max(0, Math.floor(Number(d.unspentEarnedPoints) || 0)),
+          depositedPoints: Math.max(0, Math.floor(Number(d.depositedPoints) || 0)),
+          firstEarnedAt: Number(d.firstEarnedAt) || nowMs,
+          updatedAt: Number(d.updatedAt) || nowMs
+        };
+        dirty = true;
+      }
+    }
+  }
+
+  if (dirty) {
+    syncUserShiftClaimable(user, nowMs);
+    syncUserDailyClaimable(user, nowMs);
+    saveDb();
+  }
+  settleAllExpiredWorkstationShifts(nowMs);
+  settlePastDailyPools(nowMs);
+  return dirty;
+}
+
+export async function resolveOptionalFirebaseUid(req, claimedUid) {
+  const header = req.headers?.authorization || req.headers?.Authorization || "";
+  if (typeof header !== "string" || !header.startsWith("Bearer ")) {
+    return { uid: String(claimedUid || ""), idToken: "", verified: false };
+  }
+  const token = header.slice(7).trim();
+  if (!token) return { uid: String(claimedUid || ""), idToken: "", verified: false };
+  const verified = await verifyFirebaseIdToken(token);
+  if (!verified || !verified.uid) {
+    return { uid: String(claimedUid || ""), idToken: "", verified: false };
+  }
+  return { uid: verified.uid, idToken: token, verified: true };
+}
+
+export async function hydrateUserPoolFromFirebase(uid, idToken, { force = false } = {}) {
+  const authToken = idToken || FIREBASE_DB_SECRET;
+  if (!uid || !authToken) return false;
+  if (!force && hydratedUids.has(uid) && dbState.workstationUsers?.[uid]) {
+    return false;
+  }
+
+  try {
+    const wsNode = await rtdbRequest("GET", `users/${encodeURIComponent(uid)}/save/workstation`, authToken);
+    hydratedUids.set(uid, Date.now());
+    if (!wsNode || typeof wsNode !== "object") return false;
+
+    if (wsNode.claimedDailyDates) {
+      reconcileClientClaimedDailyDates(uid, wsNode.claimedDailyDates);
+    }
+    if (wsNode.claimedShiftCycles) {
+      reconcileClientClaimedShiftCycles(uid, wsNode.claimedShiftCycles);
+    }
+    if (wsNode.serverLedger) {
+      mergeUserPoolLedgerIntoDb(uid, wsNode.serverLedger, Date.now());
+    }
+    return true;
+  } catch (err) {
+    console.warn("[pool-sync] hydrate error:", err?.message || err);
+    return false;
+  }
+}
+
+export function buildSignedUserPoolLedger(uid, nowMs = Date.now()) {
+  const payload = buildUserPoolLedgerPayload(uid, nowMs);
+  if (!payload) return null;
+  const { sig, bootId } = signLedger(uid, payload);
+  return { payload, sig, bootId };
+}
+
+export async function persistUserPoolToFirebase(uid, idToken) {
+  const authToken = idToken || FIREBASE_DB_SECRET;
+  if (!uid || !authToken) return false;
+  const envelope = buildSignedUserPoolLedger(uid, Date.now());
+  if (!envelope) return false;
+  try {
+    return await rtdbRequest(
+      "PUT",
+      `users/${encodeURIComponent(uid)}/save/workstation/serverLedger`,
+      authToken,
+      envelope
+    );
+  } catch (_) {
+    return false;
+  }
+}

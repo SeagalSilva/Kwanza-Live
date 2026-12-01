@@ -7,6 +7,7 @@ import { formatMs, rankBadge, statusBadge } from "./shared.js";
 export function renderShiftTab(cachedStatus, remainingLocalMs) {
   const myPP = bal("pp");
   const readyClaim = cachedStatus.readyToClaimBronze || 0;
+  const dailyClaim = cachedStatus.dailyPool?.dailyReadyToClaimBronze || 0;
   const deposited = cachedStatus.depositedPP || 0;
   const estBronze = cachedStatus.estimatedBronze ?? (deposited >= 10 ? Math.max(1, Math.floor(deposited * 0.05)) : 0);
   const sp = cachedStatus.shiftPool || {};
@@ -46,6 +47,12 @@ export function renderShiftTab(cachedStatus, remainingLocalMs) {
         </div>
       ` : ""}
 
+      ${dailyClaim > 0 ? `
+        <button type="button" data-jump-tab="daily" class="ws-rule-banner" style="width: 100%; text-align: left; cursor: pointer; border-color: var(--ok); color: var(--ok);">
+          🎁 ${esc(t("ws.otherTabDailyReady", { n: dailyClaim }))}
+        </button>
+      ` : ""}
+
       <div class="ws-card">
         <div class="ws-kv sep">
           <span class="muted">🌐 ${esc(t("hud.utcNote"))}:</span>
@@ -73,7 +80,7 @@ export function renderShiftTab(cachedStatus, remainingLocalMs) {
         </div>
         <div class="ws-kv">
           <span class="muted">🌾 ${esc(t("ws.yourPP"))}:</span>
-          <span class="money">${money(myPP, "pp")}</span>
+          <span id="ws-my-pp" class="money">${money(myPP, "pp")}</span>
         </div>
         <div class="ws-kv">
           <span class="muted">📥 ${esc(t("ws.currentDeposited"))}:</span>

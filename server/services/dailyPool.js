@@ -64,16 +64,43 @@ function hasActivePendingDailyClaim(user, nowMs = Date.now()) {
 }
 
 function pruneDailyClaimRecords(user, nowMs = Date.now()) {
-  if (!user?.pendingDailyClaims || typeof user.pendingDailyClaims !== "object") return;
+  if (!user?.pendingDailyClaims || typeof user.pendingDailyClaims !== "object") return false;
+  let changed = false;
   for (const [cid, entry] of Object.entries(user.pendingDailyClaims)) {
-    if (!entry || (entry.status !== "pending" && nowMs - (entry.updatedAt || entry.createdAt || 0) > STALE_PENDING_RECORD_MS)) {
+    if (!entry) {
       delete user.pendingDailyClaims[cid];
+      changed = true;
+      continue;
+    }
+    if (entry.status === "pending" && nowMs - (entry.createdAt || 0) >= PENDING_LOCK_MS) {
+      const dateSet = new Set(entry.dates || []);
+      const allAlreadyClaimed = dateSet.size > 0 && [...dateSet].every((d) => Boolean(user.claimedDailyDates?.[d]));
+      entry.status = allAlreadyClaimed ? "confirmed" : "expired_rollback";
+      entry.updatedAt = nowMs;
+      for (const row of user.dailyHistory || []) {
+        if (row && (row.pendingClaimId === cid || (dateSet.has(row.date) && !allAlreadyClaimed))) {
+          delete row.pendingClaimId;
+          row.claimed = Boolean(user.claimedDailyDates?.[row.date]);
+          if (!row.claimed) row.claimedAt = null;
+        }
+      }
+      if (user.pendingDailyClaim && user.pendingDailyClaim.claimId === cid) {
+        user.pendingDailyClaim = null;
+      }
+      changed = true;
+      continue;
+    }
+    if (entry.status !== "pending" && nowMs - (entry.updatedAt || entry.createdAt || 0) > STALE_PENDING_RECORD_MS) {
+      delete user.pendingDailyClaims[cid];
+      changed = true;
     }
   }
+  return changed;
 }
 
-export function syncUserDailyClaimable(user) {
+export function syncUserDailyClaimable(user, nowMs = Date.now()) {
   if (!user) return 0;
+  pruneDailyClaimRecords(user, nowMs);
   const lockedDates = getLockedDatesForUser(user);
   const claimedMap = user.claimedDailyDates || {};
   let total = 0;
@@ -85,6 +112,11 @@ export function syncUserDailyClaimable(user) {
       if (!row.claimedAt) row.claimedAt = claimedMap[row.date];
       delete row.pendingClaimId;
       continue;
+    }
+    if (row.pendingClaimId && !lockedDates.has(row.date)) {
+      delete row.pendingClaimId;
+      row.claimed = false;
+      row.claimedAt = null;
     }
     if (row.claimed) continue;
     if (lockedDates.has(row.date) || row.pendingClaimId) continue;
@@ -608,7 +640,6 @@ export function beginDailyPoolClaim(uid, knownClaimedDates = null, nowMs = Date.
   const claimedDates = targetRows.map((r) => r.date);
 
   for (const row of targetRows) {
-    row.claimed = true;
     row.pendingClaimId = claimId;
   }
 

@@ -15,6 +15,11 @@ import {
   confirmShiftClaim,
   rollbackShiftClaim
 } from "../services/workstationShift.js";
+import {
+  resolveOptionalFirebaseUid,
+  hydrateUserPoolFromFirebase,
+  persistUserPoolToFirebase
+} from "../services/firebasePoolSync.js";
 
 const router = Router();
 
@@ -46,12 +51,19 @@ function ensurePendingMailClaims() {
   return dbState.pendingMailClaims;
 }
 
-router.get("/inbox/:uid", (req, res) => {
-  const uid = String(req.params.uid || "");
-  if (!uid) return res.status(400).json({ error: "UID is required" });
+router.get("/inbox/:uid", async (req, res) => {
+  const rawUid = String(req.params.uid || "");
+  if (!rawUid) return res.status(400).json({ error: "UID is required" });
+
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : rawUid;
 
   const knownDailyDates = req.query.claimedDates ? String(req.query.claimedDates) : null;
   const knownShiftCycles = req.query.claimedShifts ? String(req.query.claimedShifts) : null;
+
+  if (auth.idToken) {
+    await hydrateUserPoolFromFirebase(uid, auth.idToken);
+  }
 
   settlePastDailyPools();
   const { state: wsState } = getOrUpdateWorkstationUser(uid, null, knownShiftCycles);
@@ -146,18 +158,30 @@ router.get("/inbox/:uid", (req, res) => {
 
   const unreadCount = mails.filter((m) => !m.read || (m.reward && !m.claimed)).length;
 
+  if (auth.idToken) {
+    persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+  }
+
   res.json({
     mails,
     unreadCount,
     totalClaimableBronze,
+    shiftClaimableBronze: shiftBronze,
+    dailyClaimableBronze: dailyBronze,
     serverTimeUtc: now
   });
 });
 
-router.post("/claim", (req, res) => {
-  const { uid, mailId, claimAll, claimedDailyDates, claimedShiftCycles } = req.body || {};
-  if (!uid) return res.status(400).json({ error: "UID is required" });
-  const key = String(uid);
+router.post("/claim", async (req, res) => {
+  const { uid: rawUid, mailId, claimAll, claimedDailyDates, claimedShiftCycles } = req.body || {};
+  if (!rawUid) return res.status(400).json({ error: "UID is required" });
+
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const key = auth.verified ? auth.uid : String(rawUid);
+
+  if (auth.idToken) {
+    await hydrateUserPoolFromFirebase(key, auth.idToken);
+  }
 
   settlePastDailyPools();
   const { state: wsState } = getOrUpdateWorkstationUser(key, null, claimedShiftCycles);
@@ -250,9 +274,10 @@ router.post("/claim", (req, res) => {
   });
 });
 
-router.post("/claim-confirm", (req, res) => {
-  const { uid, claimId } = req.body || {};
-  const key = String(uid || "");
+router.post("/claim-confirm", async (req, res) => {
+  const { uid: rawUid, claimId } = req.body || {};
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const key = auth.verified ? auth.uid : String(rawUid || "");
   const pending = ensurePendingMailClaims();
   const entry = claimId && pending[claimId];
   if (entry && entry.uid === key && entry.status === "pending") {
@@ -263,12 +288,16 @@ router.post("/claim-confirm", (req, res) => {
     delete pending[claimId];
     saveDb();
   }
+  if (key && auth.idToken) {
+    await persistUserPoolToFirebase(key, auth.idToken);
+  }
   res.json({ success: true });
 });
 
-router.post("/claim-rollback", (req, res) => {
-  const { uid, claimId } = req.body || {};
-  const key = String(uid || "");
+router.post("/claim-rollback", async (req, res) => {
+  const { uid: rawUid, claimId } = req.body || {};
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const key = auth.verified ? auth.uid : String(rawUid || "");
   const pending = ensurePendingMailClaims();
   const entry = claimId && pending[claimId];
   if (entry && entry.uid === key && entry.status === "pending") {
@@ -288,6 +317,9 @@ router.post("/claim-rollback", (req, res) => {
     }
     delete pending[claimId];
     saveDb();
+  }
+  if (key && auth.idToken) {
+    await persistUserPoolToFirebase(key, auth.idToken);
   }
   res.json({ success: true });
 });
