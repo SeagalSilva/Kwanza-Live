@@ -89,12 +89,14 @@ test("getShiftPoolView returns all active shift participants without rank trunca
 test("getDailyPoolView returns all participants in both top10 and top10pct tiers with exact totals", () => {
   const now = Date.now();
   const todayKey = getUtcDateKey(now);
+  const prevUsers = JSON.parse(JSON.stringify(dbState.workstationUsers || {}));
   const prevDay = dbState.dailyPool.days[todayKey]
     ? JSON.parse(JSON.stringify(dbState.dailyPool.days[todayKey]))
     : null;
   const createdUids = [];
 
   try {
+    dbState.workstationUsers = {};
     dbState.dailyPool.days[todayKey] = { settled: false, players: {} };
 
     // 25 participants -> top10 tier (previously truncated at 15)
@@ -138,13 +140,11 @@ test("getDailyPoolView returns all participants in both top10 and top10pct tiers
     const sum105 = view105.leaderboard.reduce((s, r) => s + r.estimatedBronze, 0);
     assert.equal(sum105, view105.poolBronze, "Sum of all 105 daily estimated rewards must match poolBronze");
   } finally {
+    dbState.workstationUsers = prevUsers;
     if (prevDay) {
       dbState.dailyPool.days[todayKey] = prevDay;
     } else {
       delete dbState.dailyPool.days[todayKey];
-    }
-    for (const uid of createdUids) {
-      delete dbState.workstationUsers[uid];
     }
   }
 });

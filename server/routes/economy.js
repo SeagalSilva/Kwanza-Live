@@ -1,9 +1,19 @@
 import { Router } from "express";
 import crypto from "crypto";
-import { dbState, saveDb, isAdminEmail, MIN_SEED_PACK, normalizeMarketConfig } from "../db.js";
+import { dbState, saveDb, MIN_SEED_PACK, normalizeMarketConfig } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { verifyAdsLabToken } from "./captcha.js";
-import { extractBearerToken, verifyFirebaseIdToken } from "../services/firebaseGovSync.js";
+import {
+  authorizeAdminRequest,
+  extractBearerToken,
+  verifyFirebaseIdToken,
+  pushMarketConfigToRtdb,
+  fetchMarketConfigFromRtdb
+} from "../services/firebaseGovSync.js";
+import {
+  resolveOptionalFirebaseUid,
+  persistUserPoolToFirebase
+} from "../services/firebasePoolSync.js";
 import {
   GOLD_PER_USDC,
   MIN_WITHDRAW_GOLD,
@@ -18,9 +28,31 @@ import {
 const router = Router();
 const inFlightWithdraws = new Set();
 
+let lastMarketRtdbSyncMs = 0;
+
 function ensureMarketConfig() {
   dbState.marketConfig = normalizeMarketConfig(dbState.marketConfig);
   return dbState.marketConfig;
+}
+
+async function maybeHydrateMarketFromRtdb(req) {
+  const now = Date.now();
+  const curTs = Number(dbState.marketUpdatedAt) || 0;
+  if (curTs > 0 && now - lastMarketRtdbSyncMs < 5_000) return ensureMarketConfig();
+  lastMarketRtdbSyncMs = now;
+
+  const idToken = extractBearerToken(req);
+  const adminUid = req?.query?.uid || req?.body?.uid || "";
+  const rtdbRes = await fetchMarketConfigFromRtdb({ idToken, adminUid });
+  if (rtdbRes && rtdbRes.crops) {
+    const rtdbTs = Number(rtdbRes.updatedAt) || 0;
+    if (rtdbTs > curTs || (curTs === 0 && rtdbTs > 0)) {
+      dbState.marketConfig = normalizeMarketConfig(rtdbRes.crops);
+      dbState.marketUpdatedAt = rtdbTs;
+      saveDb();
+    }
+  }
+  return ensureMarketConfig();
 }
 
 const EXCHANGES = [
@@ -32,19 +64,22 @@ const EXCHANGES = [
 
 const FREE_SEED_STAY_MS = 5000;
 
-router.get("/market-config", (req, res) => {
+router.get("/market-config", async (req, res) => {
+  const crops = await maybeHydrateMarketFromRtdb(req);
   res.json({
     success: true,
     minPackSize: MIN_SEED_PACK,
-    crops: ensureMarketConfig()
+    updatedAt: Number(dbState.marketUpdatedAt) || 0,
+    crops
   });
 });
 
-router.post("/admin/update-market", (req, res) => {
-  const { adminEmail, crops } = req.body || {};
-  if (!isAdminEmail(adminEmail)) {
-    return res.status(403).json({ success: false, error: "Unauthorized admin" });
+router.post("/admin/update-market", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ success: false, error: auth.error || "Unauthorized admin" });
   }
+  const { crops } = req.body || {};
   if (!crops || typeof crops !== "object") {
     return res.status(400).json({ success: false, error: "Invalid crops payload" });
   }
@@ -84,19 +119,27 @@ router.post("/admin/update-market", (req, res) => {
     }
   }
 
+  const ts = Math.max(Date.now(), (Number(dbState.marketUpdatedAt) || 0) + 1);
   dbState.marketConfig = normalizeMarketConfig(current);
+  dbState.marketUpdatedAt = ts;
+  lastMarketRtdbSyncMs = Date.now();
   saveDb();
+  await pushMarketConfigToRtdb(dbState.marketConfig, ts, {
+    idToken: auth.idToken,
+    adminUid: auth.uid || req.body?.uid
+  });
   res.json({
     success: true,
     minPackSize: MIN_SEED_PACK,
+    updatedAt: ts,
     crops: dbState.marketConfig
   });
 });
 
 // Validate whether buying seed packs is permitted (minimum 5 seeds per pack)
-router.post("/validate-buy-seeds", (req, res) => {
+router.post("/validate-buy-seeds", async (req, res) => {
   const { uid, cropId, packs, qty, bronzeBalance } = req.body || {};
-  const cfg = ensureMarketConfig();
+  const cfg = await maybeHydrateMarketFromRtdb(req);
   const c = cfg[cropId];
   const bal = Math.floor(Number(bronzeBalance));
   if (!uid || !c || isNaN(bal)) {
@@ -157,9 +200,9 @@ const RESOURCE_SELL_PP = {
 };
 
 // Validate whether selling crops or gathered resources (ores/wood) for Pool Points is permitted and issue a confirmation token
-router.post("/validate-sell-crops", (req, res) => {
+router.post("/validate-sell-crops", async (req, res) => {
   const { uid, cropId, itemId, qty, ownedQty } = req.body || {};
-  const cfg = ensureMarketConfig();
+  const cfg = await maybeHydrateMarketFromRtdb(req);
   const c = cropId ? cfg[cropId] : null;
   const resSell = itemId ? RESOURCE_SELL_PP[itemId] : null;
   const unitSell = c ? c.sell : resSell;
@@ -194,18 +237,23 @@ router.post("/validate-sell-crops", (req, res) => {
 });
 
 // Record daily accumulated PP after crop sale commits in Firebase
-router.post("/confirm-sell-crops", (req, res) => {
-  const { uid, name, txId } = req.body || {};
-  if (!uid || !txId) {
+router.post("/confirm-sell-crops", async (req, res) => {
+  const { uid: rawUid, name, txId } = req.body || {};
+  if (!rawUid || !txId) {
     return res.status(400).json({ success: false, error: "UID and txId required" });
   }
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid);
   const pending = dbState.dailyPool?.pendingSellTx || {};
   const tx = pending[txId];
-  if (!tx || tx.uid !== String(uid)) {
+  if (!tx || tx.uid !== uid) {
     return res.status(400).json({ success: false, error: "Invalid or expired sell token" });
   }
   delete pending[txId];
-  const updated = recordDailyPoints(String(uid), name, tx.gain);
+  const updated = recordDailyPoints(uid, name, tx.gain);
+  if (auth.idToken) {
+    persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+  }
   res.json({ success: true, gain: tx.gain, dailyPoints: updated?.points || tx.gain });
 });
 

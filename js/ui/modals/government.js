@@ -130,11 +130,13 @@ export function openGovernment() {
 
               <div style="display: grid; gap: 8px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px;">
                 <label style="font-size: 12px; margin: 0;">${esc(t("gov.addLandLabel"))}</label>
+                <p class="muted" style="font-size: 11px; margin: 0; line-height: 1.35;">${esc(t("gov.addLandHint"))}</p>
                 <input id="admin-land-id" type="text" placeholder="${esc(t("gov.landIdPlaceholder"))}" />
                 <div style="display: flex; gap: 8px;">
-                  <input id="admin-land-x" type="number" placeholder="X" value="20" style="width: 50%;" />
-                  <input id="admin-land-y" type="number" placeholder="Y" value="20" style="width: 50%;" />
+                  <input id="admin-land-x" type="number" min="2" max="200" placeholder="X" style="width: 50%;" />
+                  <input id="admin-land-y" type="number" min="2" max="200" placeholder="Y" style="width: 50%;" />
                 </div>
+                <input id="admin-land-price" type="number" min="1" max="100000" placeholder="${esc(t("gov.landPricePlaceholder"))}" />
                 <button id="admin-add-land" class="btn gold" type="button">${esc(t("gov.btnAddLand"))}</button>
               </div>
 
@@ -239,18 +241,19 @@ export function openGovernment() {
           return;
         }
 
-        if (e.target.id === "admin-add-land") {
-          const id = body.querySelector("#admin-land-id").value.trim();
-          const xRaw = body.querySelector("#admin-land-x").value.trim();
-          const yRaw = body.querySelector("#admin-land-y").value.trim();
-          const priceRaw = body.querySelector("#admin-land-price").value.trim();
+        if (e.target.closest("#admin-add-land")) {
+          const id = body.querySelector("#admin-land-id")?.value.trim() || "";
+          const xRaw = body.querySelector("#admin-land-x")?.value.trim() || "";
+          const yRaw = body.querySelector("#admin-land-y")?.value.trim() || "";
+          const priceRaw = body.querySelector("#admin-land-price")?.value.trim() || "";
           // Only send what was typed: a price-only edit must not move the land.
           const landData = { id };
           if (xRaw) landData.x0 = parseInt(xRaw, 10);
           if (yRaw) landData.y0 = parseInt(yRaw, 10);
           if (priceRaw) landData.priceGold = parseInt(priceRaw, 10);
           const bad = !id || (!xRaw && !yRaw && !priceRaw)
-            || (xRaw && isNaN(landData.x0)) || (yRaw && isNaN(landData.y0)) || (priceRaw && isNaN(landData.priceGold));
+            || (xRaw && isNaN(landData.x0)) || (yRaw && isNaN(landData.y0))
+            || (priceRaw && (isNaN(landData.priceGold) || landData.priceGold < 1));
           if (bad) {
             toast(t("msg.badPrice"), "bad");
             return;

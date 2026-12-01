@@ -77,11 +77,18 @@ export function createDefaultCityMap(base = null, fallbackCustomLands = []) {
   const lands = {};
   if (src.lands && typeof src.lands === "object") {
     for (const [id, pos] of Object.entries(src.lands)) {
-      if (pos && Number.isFinite(Number(pos.x0)) && Number.isFinite(Number(pos.y0))) {
-        lands[id] = {
-          x0: Math.max(2, Math.round(Number(pos.x0))),
-          y0: Math.max(2, Math.round(Number(pos.y0)))
-        };
+      if (!pos || typeof pos !== "object") continue;
+      const entry = {};
+      if (Number.isFinite(Number(pos.x0)) && Number.isFinite(Number(pos.y0))) {
+        entry.x0 = Math.max(2, Math.round(Number(pos.x0)));
+        entry.y0 = Math.max(2, Math.round(Number(pos.y0)));
+      }
+      const pGold = Number(pos.priceGold);
+      if (Number.isFinite(pGold) && pGold >= 1) {
+        entry.priceGold = Math.min(100000, Math.round(pGold));
+      }
+      if (Object.keys(entry).length > 0) {
+        lands[id] = entry;
       }
     }
   }
@@ -142,6 +149,7 @@ function createDefaultData() {
     landOperations: {},
     freeSeedVisits: {},
     marketConfig: createDefaultMarketConfig(),
+    marketUpdatedAt: 0,
     dailyPool: {
       days: {},
       pendingSellTx: {}
@@ -254,6 +262,7 @@ function mergeDefaults(loaded) {
     landOperations: loaded.landOperations && typeof loaded.landOperations === "object" ? loaded.landOperations : {},
     freeSeedVisits: loaded.freeSeedVisits && typeof loaded.freeSeedVisits === "object" ? loaded.freeSeedVisits : {},
     marketConfig: normalizeMarketConfig(loaded.marketConfig),
+    marketUpdatedAt: Number(loaded.marketUpdatedAt) || 0,
     dailyPool: {
       days: dp.days && typeof dp.days === "object" ? dp.days : {},
       pendingSellTx: dp.pendingSellTx && typeof dp.pendingSellTx === "object" ? dp.pendingSellTx : {}

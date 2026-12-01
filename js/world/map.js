@@ -213,12 +213,14 @@ export function applyMapConfig(mapConfig = null, customLands = []) {
     for (const cl of customLands) {
       if (!cl || !cl.id) continue;
       if (!combinedLands.some((l) => l.id === cl.id)) {
+        const clPrice = Number(cl.priceGold);
+        const safeClPrice = Number.isFinite(clPrice) && clPrice >= 1 ? clPrice : LAND_PRICE_GOLD;
         combinedLands.push({
           id: cl.id,
           x0: Number(cl.x0) || 20,
           y0: Number(cl.y0) || 20,
-          priceGold: cl.priceGold || LAND_PRICE_GOLD,
-          price: cl.priceGold || LAND_PRICE_GOLD
+          priceGold: safeClPrice,
+          price: safeClPrice
         });
       }
     }
@@ -230,7 +232,8 @@ export function applyMapConfig(mapConfig = null, customLands = []) {
     const rawY = ov && Number.isFinite(Number(ov.y0)) ? Number(ov.y0) : l.y0;
     const x0 = clampCoord(rawX, 2, mapSize.w - 2 - LAND_SIZE);
     const y0 = clampCoord(rawY, 2, mapSize.h - 2 - LAND_SIZE);
-    const priceGold = ov && typeof ov.priceGold === "number" ? ov.priceGold : l.priceGold;
+    const ovPrice = Number(ov?.priceGold);
+    const priceGold = Number.isFinite(ovPrice) && ovPrice >= 1 ? ovPrice : l.priceGold;
     return {
       ...l,
       x0,

@@ -1,7 +1,7 @@
 // Governo (Government Center) & City Hall system
 // Admin: seagalsilva@gmail.com can resize map, add lands, and move map items via drag-and-drop.
 // President: Elected by players via voting system. Can issue civic decisions/decrees for the city.
-import { db, ref, get, set } from "../firebase.js";
+import { db, ref, get, update } from "../firebase.js";
 import { S } from "../state.js";
 import { emit } from "../bus.js";
 import { t } from "../i18n.js";
@@ -9,7 +9,7 @@ import { toast } from "../ui/toast.js";
 import { applyMapConfig } from "../world/map.js";
 import { isDraggingMapItem } from "../world/editor.js";
 import { syncLandsFromServer } from "./lands.js";
-import { syncMarketConfigFromServer } from "./economy.js";
+import { syncMarketConfigFromServer, applyServerMarketIfChanged } from "./economy.js";
 
 const ADMIN_EMAIL = "seagalsilva@gmail.com";
 
@@ -62,12 +62,12 @@ async function mirrorGovStateToRtdb(govState) {
 
   let ok = false;
   try {
-    await set(ref(db, "world/govState"), snapshot);
+    await update(ref(db, "world/govState"), snapshot);
     ok = true;
   } catch (_) {}
 
   try {
-    await set(ref(db, `users/${S.uid}/save/adminGovState`), snapshot);
+    await update(ref(db, `users/${S.uid}/save/adminGovState`), snapshot);
     ok = true;
   } catch (_) {}
 
@@ -102,6 +102,9 @@ async function readBestRtdbGovState() {
 async function reconcileGovStateWithRtdb(serverData) {
   if (!S.uid || !serverData || typeof serverData !== "object") return serverData;
   const rtdbSnap = await readBestRtdbGovState();
+  if (rtdbSnap?.marketConfig && typeof rtdbSnap.marketConfig === "object") {
+    applyServerMarketIfChanged(rtdbSnap.marketConfig, rtdbSnap.marketUpdatedAt);
+  }
   const serverUpdatedAt = Number(serverData.updatedAt) || 0;
   const rtdbUpdatedAt = Number(rtdbSnap?.updatedAt) || 0;
 

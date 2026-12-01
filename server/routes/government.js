@@ -94,6 +94,14 @@ async function maybeHydrateFromRtdb(req) {
   if (rtdbUpdatedAt > curUpdatedAt) {
     dbState.govState = normalizeGovState(rtdbGov, dbState.govState);
     ensureAllCityMaps();
+  }
+  const rtdbMarketTs = Number(rtdbGov.marketUpdatedAt) || 0;
+  if (rtdbGov.marketConfig && typeof rtdbGov.marketConfig === "object" && rtdbMarketTs > (Number(dbState.marketUpdatedAt) || 0)) {
+    const { normalizeMarketConfig } = await import("../db.js");
+    dbState.marketConfig = normalizeMarketConfig(rtdbGov.marketConfig);
+    dbState.marketUpdatedAt = rtdbMarketTs;
+  }
+  if (rtdbUpdatedAt > curUpdatedAt || (rtdbGov.marketConfig && rtdbMarketTs > (Number(dbState.marketUpdatedAt) || 0))) {
     saveDb();
   }
 }
@@ -202,7 +210,8 @@ router.post("/admin/update-map", async (req, res) => {
           x0: Math.max(2, Math.min(maxX, Math.round(Number(pos.x0)))),
           y0: Math.max(2, Math.min(maxY, Math.round(Number(pos.y0))))
         };
-        cfg.lands[id] = cleanPos;
+        const prevLand = cfg.lands[id] && typeof cfg.lands[id] === "object" ? cfg.lands[id] : {};
+        cfg.lands[id] = { ...prevLand, ...cleanPos };
         const custom = cfg.customLands.find((l) => l.id === id);
         if (custom) {
           custom.x0 = cleanPos.x0;

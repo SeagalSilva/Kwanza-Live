@@ -561,8 +561,8 @@ export function getDailyPoolView(uid, nowMs = Date.now(), knownClaimedDates = nu
   if (uid && knownClaimedDates) {
     reconcileClientClaimedDailyDates(uid, knownClaimedDates);
   }
-  if (uid) {
-    reconcilePrePatchWorkstationDepositsToday(uid, nowMs);
+  for (const wUid of Object.keys(dbState.workstationUsers || {})) {
+    reconcilePrePatchWorkstationDepositsToday(wUid, nowMs);
   }
   const todayUtc = getUtcDateKey(nowMs);
   const dayObj = dbState.dailyPool.days[todayUtc] || { settled: false, players: {} };

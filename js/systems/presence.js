@@ -9,24 +9,32 @@ let offs = [];
 let myRef = null;
 let lastSent = { x: 0, y: 0, d: "", t: 0 };
 
+const PRESENCE_FIELDS = ["name", "look", "x", "y", "d", "m", "room", "t", "chat"];
+
 export function startPresence(me) {
   stopPresence();
-  myRef = ref(db, `world/players/${S.uid}`);
+  const uid = S.uid;
+  myRef = ref(db, `world/players/${uid}`);
 
   // (Re)announce myself every time the connection is (re)established.
   offs.push(onValue(ref(db, ".info/connected"), (s) => {
     if (s.val() !== true) return;
-    onDisconnect(myRef).remove();
-    set(myRef, {
+    for (const f of ["x", "y", "d", "m", "room", "t", "chat"]) {
+      onDisconnect(ref(db, `world/players/${uid}/${f}`)).remove();
+    }
+    update(myRef, {
       name: S.profile.username, look: sanitizeLook(S.profile.look),
       x: round(me.x), y: round(me.y), d: me.dir, m: 0, room: S.room || "world", t: serverTimestamp()
-    });
+    }).catch(() => {});
   }));
 
   const upsert = (s) => {
     if (s.key === S.uid) return;
     const v = s.val();
-    if (!v || typeof v.x !== "number") return;
+    if (!v || typeof v.x !== "number") {
+      delete S.players[s.key];
+      return;
+    }
     const p = S.players[s.key];
     if (!p) S.players[s.key] = { ...v, look: sanitizeLook(v.look), dx: v.x, dy: v.y, phase: 0 };
     else Object.assign(p, v, { look: sanitizeLook(v.look) });
@@ -58,7 +66,16 @@ export const isFresh = (p) => !p.t || now() - p.t < STALE_MS;
 export function stopPresence() {
   offs.forEach((off) => { try { off(); } catch (_) {} });
   offs = [];
-  if (myRef) { onDisconnect(myRef).cancel().catch(() => {}); set(myRef, null).catch(() => {}); }
+  if (myRef) {
+    const basePath = myRef.toString ? null : null;
+    void basePath;
+    for (const f of ["x", "y", "d", "m", "room", "t", "chat"]) {
+      if (S.uid) onDisconnect(ref(db, `world/players/${S.uid}/${f}`)).cancel().catch(() => {});
+    }
+    const clearPatch = {};
+    for (const f of PRESENCE_FIELDS) clearPatch[f] = null;
+    update(myRef, clearPatch).catch(() => {});
+  }
   myRef = null;
   S.players = {};
 }

@@ -27,8 +27,11 @@ const FIREBASE_DB_SECRET = process.env.FIREBASE_DB_SECRET || process.env.FIREBAS
 const EPHEMERAL_POOL_SECRET = crypto.randomBytes(32).toString("hex");
 const EPHEMERAL_BOOT_ID = crypto.randomBytes(8).toString("hex");
 
-// Track UIDs hydrated on this running instance so we restore once per boot/instance
+// Track UIDs hydrated recently and last shared board sync timestamp
 const hydratedUids = new Map();
+let lastPublicBoardSyncMs = 0;
+const HYDRATE_TTL_MS = 8_000;
+const PUBLIC_BOARD_SYNC_TTL_MS = 4_000;
 
 function getPoolSigningSecret() {
   const configured = (process.env.POOL_STATE_SECRET || "").trim();
@@ -135,7 +138,7 @@ export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now()) {
   const currentCycleId = Math.floor(nowMs / CYCLE_DURATION_MS);
   let dirty = false;
 
-  if (p.name && p.name !== "Jogador" && (!user.name || user.name === "Jogador")) {
+  if (p.name && p.name !== "Jogador" && (!user.name || user.name === "Jogador" || (Number(p.updatedAt) || 0) > (Number(user.updatedAt) || 0))) {
     user.name = String(p.name).slice(0, 32);
     dirty = true;
   }
@@ -145,10 +148,15 @@ export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now()) {
   const snapDeposited = Math.max(0, Math.floor(Number(p.depositedPP) || 0));
   if (snapCycleId > 0 && snapDeposited > 0) {
     if (snapCycleId === currentCycleId && user.cycleId === currentCycleId) {
+      const incomingFirst = Number(p.firstDepositedAt) || 0;
+      if (incomingFirst > 0 && (!user.firstDepositedAt || incomingFirst < user.firstDepositedAt)) {
+        user.firstDepositedAt = incomingFirst;
+        dirty = true;
+      }
       if (snapDeposited > (user.depositedPP || 0)) {
         user.depositedPP = snapDeposited;
-        if (!user.firstDepositedAt && p.firstDepositedAt) {
-          user.firstDepositedAt = Number(p.firstDepositedAt);
+        if (!user.firstDepositedAt && incomingFirst > 0) {
+          user.firstDepositedAt = incomingFirst;
         }
         dirty = true;
       }
@@ -255,15 +263,21 @@ export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now()) {
       const cur = dayObj.players[uid];
       const curPts = Math.max(0, Math.floor(Number(cur?.points) || 0));
       const snapPts = Math.max(0, Math.floor(Number(d.points) || 0));
-      if (!cur || snapPts > curPts) {
+      const snapUpdated = Number(d.updatedAt) || 0;
+      const curUpdated = Number(cur?.updatedAt) || 0;
+      if (!cur || snapPts > curPts || (snapPts === curPts && snapUpdated > curUpdated)) {
+        const cleanName = String(d.name || cur?.name || user.name || "Jogador").slice(0, 32);
+        const curFirst = Number(cur?.firstEarnedAt) || 0;
+        const snapFirst = Number(d.firstEarnedAt) || 0;
+        const firstEarnedAt = curFirst && snapFirst ? Math.min(curFirst, snapFirst) : (curFirst || snapFirst || nowMs);
         dayObj.players[uid] = {
-          name: String(d.name || user.name || "Jogador").slice(0, 32),
+          name: cleanName,
           points: snapPts,
-          earnedPoints: Math.max(0, Math.floor(Number(d.earnedPoints) || 0)),
+          earnedPoints: Math.max(0, Math.floor(Number(d.earnedPoints) || 0), Number(cur?.earnedPoints) || 0),
           unspentEarnedPoints: Math.max(0, Math.floor(Number(d.unspentEarnedPoints) || 0)),
-          depositedPoints: Math.max(0, Math.floor(Number(d.depositedPoints) || 0)),
-          firstEarnedAt: Number(d.firstEarnedAt) || nowMs,
-          updatedAt: Number(d.updatedAt) || nowMs
+          depositedPoints: Math.max(0, Math.floor(Number(d.depositedPoints) || 0), Number(cur?.depositedPoints) || 0),
+          firstEarnedAt,
+          updatedAt: Math.max(curUpdated, snapUpdated, nowMs)
         };
         dirty = true;
       }
@@ -297,7 +311,8 @@ export async function resolveOptionalFirebaseUid(req, claimedUid) {
 export async function hydrateUserPoolFromFirebase(uid, idToken, { force = false } = {}) {
   const authToken = idToken || FIREBASE_DB_SECRET;
   if (!uid || !authToken) return false;
-  if (!force && hydratedUids.has(uid) && dbState.workstationUsers?.[uid]) {
+  const lastAt = hydratedUids.get(uid) || 0;
+  if (!force && lastAt > 0 && Date.now() - lastAt < HYDRATE_TTL_MS && dbState.workstationUsers?.[uid]) {
     return false;
   }
 
@@ -322,6 +337,76 @@ export async function hydrateUserPoolFromFirebase(uid, idToken, { force = false 
   }
 }
 
+export function buildPublicPoolBoardEnvelope(uid, nowMs = Date.now()) {
+  const user = dbState.workstationUsers?.[uid];
+  const todayUtc = getUtcDateKey(nowMs);
+  const todayPlayer = dbState.dailyPool?.days?.[todayUtc]?.players?.[uid] || null;
+  if (!user && !todayPlayer) return null;
+
+  const payload = {
+    v: 1,
+    uid: String(uid),
+    name: String((todayPlayer?.name && todayPlayer.name !== "Jogador" ? todayPlayer.name : user?.name) || "Jogador").slice(0, 32),
+    cycleId: Number(user?.cycleId) || Math.floor(nowMs / CYCLE_DURATION_MS),
+    depositedPP: Math.max(0, Math.floor(Number(user?.depositedPP) || 0)),
+    firstDepositedAt: Number(user?.firstDepositedAt) || 0,
+    todayDaily: todayPlayer
+      ? {
+          date: todayUtc,
+          name: String(todayPlayer.name || user?.name || "Jogador").slice(0, 32),
+          points: Math.max(0, Math.floor(Number(todayPlayer.points) || 0)),
+          earnedPoints: Math.max(0, Math.floor(Number(todayPlayer.earnedPoints) || 0)),
+          unspentEarnedPoints: Math.max(0, Math.floor(Number(todayPlayer.unspentEarnedPoints) || 0)),
+          depositedPoints: Math.max(0, Math.floor(Number(todayPlayer.depositedPoints) || 0)),
+          firstEarnedAt: Number(todayPlayer.firstEarnedAt) || nowMs,
+          updatedAt: Number(todayPlayer.updatedAt) || nowMs
+        }
+      : null,
+    updatedAt: nowMs
+  };
+  const { sig, bootId } = signLedger(uid, payload);
+  return { payload, sig, bootId };
+}
+
+export async function syncAllPlayersPoolFromFirebase(idToken, { force = false } = {}) {
+  const authToken = idToken || FIREBASE_DB_SECRET;
+  if (!authToken) return false;
+  const nowMs = Date.now();
+  if (!force && lastPublicBoardSyncMs > 0 && nowMs - lastPublicBoardSyncMs < PUBLIC_BOARD_SYNC_TTL_MS) {
+    return false;
+  }
+  lastPublicBoardSyncMs = nowMs;
+
+  try {
+    const [playersNode, boardNode] = await Promise.all([
+      rtdbRequest("GET", "world/players", authToken).catch(() => null),
+      rtdbRequest("GET", "world/poolBoard", authToken).catch(() => null)
+    ]);
+
+    let mergedAny = false;
+    if (playersNode && typeof playersNode === "object") {
+      for (const [pUid, pObj] of Object.entries(playersNode)) {
+        if (!pUid || !pObj || typeof pObj !== "object" || !pObj.pool) continue;
+        if (mergeUserPoolLedgerIntoDb(pUid, pObj.pool, nowMs)) {
+          mergedAny = true;
+        }
+      }
+    }
+    if (boardNode && typeof boardNode === "object") {
+      for (const [pUid, entry] of Object.entries(boardNode)) {
+        if (!pUid || !entry || typeof entry !== "object") continue;
+        if (mergeUserPoolLedgerIntoDb(pUid, entry, nowMs)) {
+          mergedAny = true;
+        }
+      }
+    }
+    return mergedAny;
+  } catch (err) {
+    console.warn("[pool-sync] shared board sync error:", err?.message || err);
+    return false;
+  }
+}
+
 export function buildSignedUserPoolLedger(uid, nowMs = Date.now()) {
   const payload = buildUserPoolLedgerPayload(uid, nowMs);
   if (!payload) return null;
@@ -332,15 +417,32 @@ export function buildSignedUserPoolLedger(uid, nowMs = Date.now()) {
 export async function persistUserPoolToFirebase(uid, idToken) {
   const authToken = idToken || FIREBASE_DB_SECRET;
   if (!uid || !authToken) return false;
-  const envelope = buildSignedUserPoolLedger(uid, Date.now());
-  if (!envelope) return false;
+  const nowMs = Date.now();
+  const envelope = buildSignedUserPoolLedger(uid, nowMs);
+  const publicEnvelope = buildPublicPoolBoardEnvelope(uid, nowMs);
+  let ok = false;
   try {
-    return await rtdbRequest(
-      "PUT",
-      `users/${encodeURIComponent(uid)}/save/workstation/serverLedger`,
-      authToken,
-      envelope
-    );
+    const tasks = [];
+    if (envelope) {
+      tasks.push(
+        rtdbRequest("PUT", `users/${encodeURIComponent(uid)}/save/workstation/serverLedger`, authToken, envelope)
+          .then((res) => { if (res) ok = true; })
+          .catch(() => {})
+      );
+    }
+    if (publicEnvelope) {
+      tasks.push(
+        rtdbRequest("PUT", `world/players/${encodeURIComponent(uid)}/pool`, authToken, publicEnvelope)
+          .then((res) => { if (res) ok = true; })
+          .catch(() => {})
+      );
+      tasks.push(
+        rtdbRequest("PUT", `world/poolBoard/${encodeURIComponent(uid)}`, authToken, publicEnvelope)
+          .catch(() => {})
+      );
+    }
+    await Promise.all(tasks);
+    return ok;
   } catch (_) {
     return false;
   }

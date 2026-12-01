@@ -77,9 +77,14 @@ export async function authorizeAdminRequest(req) {
   return { ok: false, error: "Unauthorized admin", idToken: "" };
 }
 
-export function buildRtdbGovSnapshot(govState) {
+import { dbState, normalizeMarketConfig } from "../db.js";
+
+export function buildRtdbGovSnapshot(govState, extra = {}) {
   if (!govState || typeof govState !== "object") return null;
-  return {
+  const dbHasMarket = (Number(dbState.marketUpdatedAt) || 0) > 0;
+  const rawMarket = extra.marketConfig || govState.marketConfig || (dbHasMarket ? dbState.marketConfig : null);
+  const rawMarketUpdatedAt = Number(extra.marketUpdatedAt ?? govState.marketUpdatedAt ?? (dbHasMarket ? dbState.marketUpdatedAt : 0)) || 0;
+  const snap = {
     president: govState.president || null,
     candidates: Array.isArray(govState.candidates) ? govState.candidates : [],
     votedUids: Array.isArray(govState.votedUids) ? govState.votedUids : [],
@@ -91,12 +96,28 @@ export function buildRtdbGovSnapshot(govState) {
     mapConfig: govState.mapConfig && typeof govState.mapConfig === "object" ? govState.mapConfig : null,
     updatedAt: Number(govState.updatedAt) || Date.now()
   };
+  if (rawMarket && typeof rawMarket === "object") {
+    snap.marketConfig = normalizeMarketConfig(rawMarket);
+    snap.marketUpdatedAt = rawMarketUpdatedAt;
+  }
+  return snap;
 }
 
 async function rtdbPut(dbPath, payload, authToken) {
   const query = authToken ? `?auth=${encodeURIComponent(authToken)}` : "";
   const res = await fetch(`${FIREBASE_DB_URL}/${dbPath}.json${query}`, {
     method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(5000)
+  });
+  return res.ok;
+}
+
+async function rtdbPatch(dbPath, payload, authToken) {
+  const query = authToken ? `?auth=${encodeURIComponent(authToken)}` : "";
+  const res = await fetch(`${FIREBASE_DB_URL}/${dbPath}.json${query}`, {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(5000)
@@ -114,23 +135,23 @@ async function rtdbGet(dbPath, authToken) {
   return await res.json();
 }
 
-export async function pushGovStateToRtdb(govState, { idToken = "", adminUid = "" } = {}) {
+export async function pushGovStateToRtdb(govState, { idToken = "", adminUid = "", marketConfig = null, marketUpdatedAt = undefined } = {}) {
   const auth = idToken || FIREBASE_DB_SECRET;
   if (!auth) return false;
 
-  const snapshot = buildRtdbGovSnapshot(govState);
+  const snapshot = buildRtdbGovSnapshot(govState, { marketConfig, marketUpdatedAt });
   if (!snapshot) return false;
 
   let persisted = false;
   try {
-    if (await rtdbPut("world/govState", snapshot, auth)) {
+    if (await rtdbPatch("world/govState", snapshot, auth)) {
       persisted = true;
     }
   } catch (_) {}
 
   if (adminUid && idToken) {
     try {
-      if (await rtdbPut(`users/${encodeURIComponent(adminUid)}/save/adminGovState`, snapshot, idToken)) {
+      if (await rtdbPatch(`users/${encodeURIComponent(adminUid)}/save/adminGovState`, snapshot, idToken)) {
         persisted = true;
       }
     } catch (_) {}
@@ -160,5 +181,66 @@ export async function fetchGovStateFromRtdb({ idToken = "", adminUid = "" } = {}
   if (aTime > wTime && adminSnap) return adminSnap;
   if (worldSnap && typeof worldSnap === "object") return worldSnap;
   if (adminSnap && typeof adminSnap === "object") return adminSnap;
+  return null;
+}
+
+export async function pushMarketConfigToRtdb(crops, updatedAt, { idToken = "", adminUid = "" } = {}) {
+  const auth = idToken || FIREBASE_DB_SECRET;
+  if (!auth || !crops || typeof crops !== "object") return false;
+  const normalized = normalizeMarketConfig(crops);
+  const ts = Number(updatedAt) || Date.now();
+  let persisted = false;
+
+  try {
+    if (await rtdbPatch("world/govState", { marketConfig: normalized, marketUpdatedAt: ts }, auth)) {
+      persisted = true;
+    }
+  } catch (_) {}
+
+  if (adminUid && idToken) {
+    try {
+      if (await rtdbPut(`users/${encodeURIComponent(adminUid)}/save/adminMarketConfig`, { crops: normalized, updatedAt: ts }, idToken)) {
+        persisted = true;
+      }
+    } catch (_) {}
+  }
+
+  return persisted;
+}
+
+export async function fetchMarketConfigFromRtdb({ idToken = "", adminUid = "" } = {}) {
+  const auth = idToken || FIREBASE_DB_SECRET;
+  if (!auth) return null;
+
+  let worldCrops = null;
+  let worldTs = 0;
+  try {
+    const [c, t] = await Promise.all([
+      rtdbGet("world/govState/marketConfig", auth),
+      rtdbGet("world/govState/marketUpdatedAt", auth)
+    ]);
+    if (c && typeof c === "object") {
+      worldCrops = c;
+      worldTs = Number(t) || 0;
+    }
+  } catch (_) {}
+
+  let adminNode = null;
+  if (adminUid && idToken) {
+    try {
+      adminNode = await rtdbGet(`users/${encodeURIComponent(adminUid)}/save/adminMarketConfig`, idToken);
+    } catch (_) {}
+  }
+
+  const adminTs = Number(adminNode?.updatedAt) || 0;
+  if (adminNode?.crops && adminTs > worldTs) {
+    return { crops: normalizeMarketConfig(adminNode.crops), updatedAt: adminTs };
+  }
+  if (worldCrops) {
+    return { crops: normalizeMarketConfig(worldCrops), updatedAt: worldTs };
+  }
+  if (adminNode?.crops) {
+    return { crops: normalizeMarketConfig(adminNode.crops), updatedAt: adminTs };
+  }
   return null;
 }

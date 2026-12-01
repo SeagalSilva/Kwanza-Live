@@ -4,6 +4,7 @@ import { S } from "../state.js";
 import { emit } from "../bus.js";
 import { collectSale } from "./market.js";
 import { applyServerMapIfChanged } from "./government.js";
+import { applyServerMarketIfChanged } from "./economy.js";
 import { isDraggingMapItem } from "../world/editor.js";
 
 let offs = [];
@@ -75,8 +76,13 @@ export function startSync(uid) {
     listen(ref(db, "world/landTiles"), (s) => { S.landTiles = s.val() || {}; emit("farm"); });
     offs.push(onValue(ref(db, "world/govState"), (s) => {
       const v = s.val();
-      if (v && typeof v === "object" && !isDraggingMapItem()) {
-        applyServerMapIfChanged(v);
+      if (v && typeof v === "object") {
+        if (v.marketConfig && typeof v.marketConfig === "object") {
+          applyServerMarketIfChanged(v.marketConfig, v.marketUpdatedAt);
+        }
+        if (!isDraggingMapItem()) {
+          applyServerMapIfChanged(v);
+        }
       }
     }, () => {}));
     listen(query(ref(db, "market/listings"), orderByChild("createdAt"), limitToLast(200)), (s) => {

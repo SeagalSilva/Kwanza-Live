@@ -2,7 +2,7 @@
 // All actions validate with the server first; free seed visits are timed server-side.
 import { S, inv, bal } from "../state.js";
 import { emit } from "../bus.js";
-import { increment } from "../firebase.js";
+import { db, ref, get, set, update, increment } from "../firebase.js";
 import { FREE_SEED_STAY_MS } from "../config.js";
 import { CROPS, MIN_SEED_PACK, applyMarketConfig } from "../data/crops.js";
 import { EXCHANGES } from "../data/currencies.js";
@@ -17,20 +17,85 @@ import { requestCaptchaVerification } from "../ui/modals/captchaModal.js";
 let pendingSeedVisit = null;
 let lastFreeSeedStatus = null;
 let listenersBound = false;
+let lastMarketUpdatedAt = 0;
 
 export const getFreeSeedStatus = () => lastFreeSeedStatus;
 
+export function applyServerMarketIfChanged(crops, updatedAt = 0) {
+  if (!crops || typeof crops !== "object") return false;
+  const incomingTs = Number(updatedAt) || 0;
+  if (incomingTs > 0 && lastMarketUpdatedAt > 0 && incomingTs < lastMarketUpdatedAt) {
+    return false;
+  }
+  if (incomingTs > lastMarketUpdatedAt) {
+    lastMarketUpdatedAt = incomingTs;
+  }
+  if (applyMarketConfig(crops)) {
+    emit("marketConfig");
+    return true;
+  }
+  return false;
+}
+
+async function readBestRtdbMarketConfig() {
+  if (!S.uid) return null;
+  try {
+    const [cropsSnap, tsSnap] = await Promise.all([
+      get(ref(db, "world/govState/marketConfig")),
+      get(ref(db, "world/govState/marketUpdatedAt"))
+    ]);
+    if (cropsSnap.exists()) {
+      return {
+        crops: cropsSnap.val(),
+        updatedAt: tsSnap.exists() ? Number(tsSnap.val()) || 0 : 0
+      };
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function mirrorMarketConfigToRtdb(crops, updatedAt) {
+  if (!S.uid || !crops || typeof crops !== "object") return false;
+  const clean = JSON.parse(JSON.stringify(crops));
+  const ts = Number(updatedAt) || Date.now();
+  let ok = false;
+  try {
+    await update(ref(db, "world/govState"), {
+      marketConfig: clean,
+      marketUpdatedAt: ts
+    });
+    ok = true;
+  } catch (_) {}
+  try {
+    await set(ref(db, `users/${S.uid}/save/adminMarketConfig`), { crops: clean, updatedAt: ts });
+    ok = true;
+  } catch (_) {}
+  return ok;
+}
+
 export async function syncMarketConfigFromServer() {
   try {
-    const res = await fetch("/api/economy/market-config");
-    if (!res.ok) return false;
-    const data = await res.json();
-    if (data?.crops && applyMarketConfig(data.crops)) {
-      emit("marketConfig");
+    const headers = await getAuthHeaders(false);
+    const res = await fetch("/api/economy/market-config", { headers });
+    const data = res.ok ? await res.json().catch(() => null) : null;
+    const serverTs = Number(data?.updatedAt) || 0;
+
+    const rtdb = await readBestRtdbMarketConfig();
+    if (rtdb?.crops && rtdb.updatedAt > serverTs) {
+      applyServerMarketIfChanged(rtdb.crops, rtdb.updatedAt);
+      return true;
+    }
+    if (data?.crops) {
+      applyServerMarketIfChanged(data.crops, serverTs);
       return true;
     }
     return !!data?.success;
   } catch (_) {
+    const rtdb = await readBestRtdbMarketConfig();
+    if (rtdb?.crops) {
+      applyServerMarketIfChanged(rtdb.crops, rtdb.updatedAt);
+      return true;
+    }
     return false;
   }
 }
@@ -38,11 +103,13 @@ export async function syncMarketConfigFromServer() {
 export async function updateMarketConfigAdmin(cropsPayload) {
   if (!S.user?.email || !cropsPayload) return false;
   try {
+    const headers = await getAuthHeaders(true);
     const res = await fetch("/api/economy/admin/update-market", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         adminEmail: S.user.email,
+        uid: S.uid,
         crops: cropsPayload
       })
     });
@@ -51,7 +118,11 @@ export async function updateMarketConfigAdmin(cropsPayload) {
       toast(data.error || t("msg.error"), "bad");
       return false;
     }
-    if (data.crops) applyMarketConfig(data.crops);
+    const ts = Number(data.updatedAt) || Date.now();
+    if (data.crops) {
+      applyServerMarketIfChanged(data.crops, ts);
+      await mirrorMarketConfigToRtdb(data.crops, ts);
+    }
     emit("marketConfig");
     emit("save");
     toast(t("gm.adminSaved"), "good");

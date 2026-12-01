@@ -73,6 +73,13 @@
       "govState": {
         ".read": "auth != null",
         ".write": "auth != null && auth.token.email === 'seagalsilva@gmail.com'"
+      },
+
+      "poolBoard": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid"
+        }
       }
     },
 

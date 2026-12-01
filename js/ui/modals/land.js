@@ -38,8 +38,7 @@ function formatUtcClockOnly(ms) {
 }
 
 export function openLand(id) {
-  const meta = LAND_META.find((l) => l.id === id);
-  if (!meta) return;
+  if (!LAND_META.find((l) => l.id === id)) return;
 
   if (S.lands[id]) {
     ensureLandOpSynced(id);
@@ -49,12 +48,14 @@ export function openLand(id) {
 
   openModal({
     title: () => t("land.title", { id }),
-    events: ["lands", "save", "lang"],
+    events: ["lands", "save", "lang", "mapUpdated"],
     onClose() {
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     },
     render(body, api) {
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+      const meta = LAND_META.find((l) => l.id === id);
+      if (!meta) return;
 
       const land = S.lands[id];
       if (!land) {

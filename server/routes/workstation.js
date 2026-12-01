@@ -20,6 +20,7 @@ import {
 import {
   resolveOptionalFirebaseUid,
   hydrateUserPoolFromFirebase,
+  syncAllPlayersPoolFromFirebase,
   persistUserPoolToFirebase
 } from "../services/firebasePoolSync.js";
 
@@ -38,16 +39,21 @@ router.get("/status", async (req, res) => {
   const knownShiftCycles = req.query.claimedShifts ? String(req.query.claimedShifts) : null;
 
   if (auth.idToken) {
-    await hydrateUserPoolFromFirebase(uid, auth.idToken);
+    await Promise.all([
+      hydrateUserPoolFromFirebase(uid, auth.idToken),
+      syncAllPlayersPoolFromFirebase(auth.idToken)
+    ]);
+  } else {
+    await syncAllPlayersPoolFromFirebase("");
   }
 
-  const prevCycleId = null;
   const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(uid, name, knownShiftCycles);
-  const shiftPool = getShiftPoolView(uid);
-  const dailyPool = getDailyPoolView(uid, Date.now(), knownDailyDates);
+  const now = Date.now();
+  const shiftPool = getShiftPoolView(uid, now);
+  const dailyPool = getDailyPoolView(uid, now, knownDailyDates);
 
   if (auth.idToken) {
-    // Persist settled snapshot in background so newly settled offline/boundary rewards are backed up
+    // Persist settled snapshot in background so newly settled offline/boundary rewards and public board stay synced
     persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
   }
 
@@ -137,6 +143,9 @@ router.post("/deposit", async (req, res) => {
 
   if (auth.idToken) {
     await persistUserPoolToFirebase(uid, auth.idToken);
+    await syncAllPlayersPoolFromFirebase(auth.idToken, { force: true });
+  } else {
+    await syncAllPlayersPoolFromFirebase("", { force: true });
   }
 
   const shiftPool = getShiftPoolView(uid, now);

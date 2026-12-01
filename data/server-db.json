@@ -4,7 +4,7 @@
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
       "cycleId": 997871,
-      "depositedPP": 0,
+      "depositedPP": 159,
       "readyToClaimBronze": 0,
       "history": [
         {
@@ -122,7 +122,7 @@
         }
       ],
       "name": "SeagalSilva",
-      "firstDepositedAt": 0,
+      "firstDepositedAt": 1796168245784,
       "claimedShiftCycles": {
         "997608": 1795707146177,
         "997613": 1795707146177,
@@ -156,7 +156,7 @@
         "2026-11-28": 1796137208154
       },
       "pendingDailyClaims": {},
-      "updatedAt": 1795885212129,
+      "updatedAt": 1796168590949,
       "pendingDailyClaim": null,
       "legacyShiftSurplusBronze": 0
     },
@@ -592,12 +592,12 @@
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
-            "points": 2493,
-            "earnedPoints": 2459,
-            "unspentEarnedPoints": 588,
-            "depositedPoints": 1905,
+            "points": 2697,
+            "earnedPoints": 2663,
+            "unspentEarnedPoints": 633,
+            "depositedPoints": 2064,
             "firstEarnedAt": 1796138780331,
-            "updatedAt": 1796168121385
+            "updatedAt": 1796168590949
           }
         }
       }
