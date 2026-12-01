@@ -63,8 +63,27 @@ function hasActivePendingShiftClaim(user, nowMs = Date.now()) {
 }
 
 function pruneShiftClaimRecords(user, nowMs = Date.now()) {
-  if (!user?.pendingShiftClaims || typeof user.pendingShiftClaims !== "object") return false;
+  if (!user) return false;
   let changed = false;
+  const EXPIRATION_MS = 7 * 24 * 60 * 60 * 1000; // 1 week
+  if (Array.isArray(user.history)) {
+    const kept = [];
+    for (const row of user.history) {
+      if (!row || row.cycleId == null) continue;
+      const completedAt = Number(row.completedAt) || ((Number(row.cycleId) + 1) * CYCLE_DURATION_MS);
+      if (!row.claimed && (nowMs - completedAt > EXPIRATION_MS)) {
+        changed = true;
+        continue; // permanently drop expired unclaimed shift reward
+      }
+      kept.push(row);
+    }
+    if (kept.length !== user.history.length) {
+      user.history = kept;
+      changed = true;
+    }
+  }
+
+  if (!user.pendingShiftClaims || typeof user.pendingShiftClaims !== "object") return changed;
   for (const [cid, entry] of Object.entries(user.pendingShiftClaims)) {
     if (!entry) {
       delete user.pendingShiftClaims[cid];

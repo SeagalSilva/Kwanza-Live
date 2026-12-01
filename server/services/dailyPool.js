@@ -64,8 +64,27 @@ function hasActivePendingDailyClaim(user, nowMs = Date.now()) {
 }
 
 function pruneDailyClaimRecords(user, nowMs = Date.now()) {
-  if (!user?.pendingDailyClaims || typeof user.pendingDailyClaims !== "object") return false;
+  if (!user) return false;
   let changed = false;
+  const EXPIRATION_MS = 7 * 24 * 60 * 60 * 1000; // 1 week
+  if (Array.isArray(user.dailyHistory)) {
+    const kept = [];
+    for (const row of user.dailyHistory) {
+      if (!row || !row.date) continue;
+      const settledAt = Number(row.settledAt) || Date.parse(row.date + "T23:59:59Z") || nowMs;
+      if (!row.claimed && (nowMs - settledAt > EXPIRATION_MS)) {
+        changed = true;
+        continue; // permanently drop expired unclaimed daily reward
+      }
+      kept.push(row);
+    }
+    if (kept.length !== user.dailyHistory.length) {
+      user.dailyHistory = kept;
+      changed = true;
+    }
+  }
+
+  if (!user?.pendingDailyClaims || typeof user.pendingDailyClaims !== "object") return changed;
   for (const [cid, entry] of Object.entries(user.pendingDailyClaims)) {
     if (!entry) {
       delete user.pendingDailyClaims[cid];
