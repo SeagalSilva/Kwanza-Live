@@ -479,6 +479,7 @@ export default {
   "ad.activeUntil": "VIP exemption active until {date} ({days} days remaining).",
   "ad.mandatoryNote": "Mandatory ads appear every 10 min for non-exempt players.",
   "ad.sdkUnavailable": "Mandatory ad is currently unavailable. Retrying shortly.",
+  "ad.warningNotice": "⚠️ Notice: A billboard ad is about to appear.",
   "ad.yourGold": "Your gold balance:",
   "ad.buyExemptBtn": "Buy Exemption (30 🥇)",
   "ad.extendExemptBtn": "Extend for +1 Month (30 🥇)",

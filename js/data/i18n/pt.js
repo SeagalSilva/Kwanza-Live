@@ -479,6 +479,7 @@ export default {
   "ad.activeUntil": "Isenção VIP ativa até {date} ({days} dias restantes).",
   "ad.mandatoryNote": "Anúncios obrigatórios aparecem a cada 10 min para jogadores sem isenção.",
   "ad.sdkUnavailable": "Anúncio obrigatório indisponível de momento. A tentar novamente em breve.",
+  "ad.warningNotice": "⚠️ Aviso: Um anúncio de placa está prestes a aparecer.",
   "ad.yourGold": "O teu saldo em ouro:",
   "ad.buyExemptBtn": "Comprar Isenção (30 🥇)",
   "ad.extendExemptBtn": "Estender por +1 Mês (30 🥇)",

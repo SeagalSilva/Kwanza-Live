@@ -244,10 +244,10 @@ export function openWorkstation() {
       timerInterval = setInterval(async () => {
         if (!body.isConnected) { clearInterval(timerInterval); timerInterval = null; return; }
         const nowMs = Date.now();
-        const delta = nowMs - lastFetchTime;
+        remainingLocalMs = Math.max(0, remainingLocalMs - 10000);
+        dailyResetLocalMs = Math.max(0, dailyResetLocalMs - 10000);
         lastFetchTime = nowMs;
-        remainingLocalMs = Math.max(0, remainingLocalMs - delta);
-        dailyResetLocalMs = Math.max(0, dailyResetLocalMs - delta);
+        lastAutoSyncAt = nowMs;
 
         const utcEl = body.querySelector("#ws-utc");
         if (utcEl) utcEl.textContent = `${new Date(nowMs).toISOString().slice(11, 19)} UTC`;
@@ -258,16 +258,11 @@ export function openWorkstation() {
         const dailyTimerEl = body.querySelector("#ws-daily-timer");
         if (dailyTimerEl) dailyTimerEl.textContent = formatMs(dailyResetLocalMs);
 
-        const boundaryHit = remainingLocalMs <= 0 || dailyResetLocalMs <= 0;
-        const boundaryCooldown = boundaryHit ? BOUNDARY_FAST_RETRY_MS : BOUNDARY_REFRESH_COOLDOWN_MS;
-        const periodicSyncDue = nowMs - lastAutoSyncAt >= 10_000 && document.activeElement?.id !== "ws-deposit-input";
-
-        if (!inFlightPromise && !isBusyAction && ((boundaryHit && nowMs - lastBoundaryRefreshAt >= boundaryCooldown) || periodicSyncDue)) {
-          if (boundaryHit) lastBoundaryRefreshAt = nowMs;
+        if (!inFlightPromise && !isBusyAction && document.activeElement?.id !== "ws-deposit-input") {
           await refreshStatus({ force: true });
           updateView();
         }
-      }, 1000);
+      }, 10000);
     }
   });
 }

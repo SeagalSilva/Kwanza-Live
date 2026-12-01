@@ -384,13 +384,14 @@ body.is-touch .chat-widget:not(.active) .chat-messages {
 }
 @media (max-width: 780px) {
   .game-ad-sign {
-    top: calc(112px + var(--safe-t));
-    left: 10px;
-    max-width: calc(100vw - 74px);
-    transform: translate(0, -14px) scale(0.96);
+    top: calc(96px + var(--safe-t));
+    left: 50%;
+    transform: translate(-50%, -12px) scale(0.96);
+    max-width: calc(100vw - 28px);
+    width: 350px;
   }
   .game-ad-sign.visible {
-    transform: translate(0, 0) scale(1);
+    transform: translate(-50%, 0) scale(1);
   }
 }
 

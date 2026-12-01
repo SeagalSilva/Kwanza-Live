@@ -344,6 +344,8 @@ export function showGameAdSign(label = null, { manual = false } = {}) {
   const el = getGameSignEl();
   if (!el) return;
 
+  toast(t("ad.warningNotice"), "alt", 2500);
+
   ensureGameBannerLoaded();
 
   const titleEl = document.getElementById("game-ad-sign-title");
