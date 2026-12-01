@@ -259,6 +259,17 @@ router.get("/withdraw/history", async (req, res) => {
 });
 
 router.post("/withdraw/faucetpay", async (req, res) => {
+  // Kill switch. Withdrawals stay OFF unless the operator sets FAUCETPAY_WITHDRAWALS_ENABLED=true.
+  // The gold balance is still written by the client, so paying real USDC must wait until
+  // the server holds the authoritative balance (see SECURITY.md).
+  if (process.env.FAUCETPAY_WITHDRAWALS_ENABLED !== "true") {
+    return res.status(503).json({
+      allowed: false,
+      errorCode: "WITHDRAWALS_DISABLED",
+      error: "Os levantamentos estão temporariamente suspensos."
+    });
+  }
+
   const idToken = extractBearerToken(req);
   const verified = await verifyFirebaseIdToken(idToken);
   if (!verified || !verified.uid) {

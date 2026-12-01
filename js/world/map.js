@@ -230,10 +230,13 @@ export function applyMapConfig(mapConfig = null, customLands = []) {
     const rawY = ov && Number.isFinite(Number(ov.y0)) ? Number(ov.y0) : l.y0;
     const x0 = clampCoord(rawX, 2, mapSize.w - 2 - LAND_SIZE);
     const y0 = clampCoord(rawY, 2, mapSize.h - 2 - LAND_SIZE);
+    const priceGold = ov && typeof ov.priceGold === "number" ? ov.priceGold : l.priceGold;
     return {
       ...l,
       x0,
       y0,
+      priceGold,
+      price: priceGold,
       gateTiles: [x0 + 2, x0 + 3],
       sign: { x: x0 + 3, y: y0 - 0.6 }
     };

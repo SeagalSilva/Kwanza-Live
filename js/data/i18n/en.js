@@ -118,6 +118,8 @@ export default {
   "gov.addLandLabel": "Add New Private Land Plot",
   "gov.btnUpdateSize": "Update Map Size",
   "gov.landIdPlaceholder": "New Land ID (e.g. L11)",
+  "gov.landPricePlaceholder": "Price in gold (leave empty to keep)",
+  "gov.addLandHint": "New land: fill ID, X and Y. Existing land (e.g. L3): type its ID and only a price to reprice it — leave X and Y empty.",
   "gov.btnAddLand": "Add New Land",
   "gov.adminCitiesLabel": "Manage Cities (Create / Rename / Delete)",
   "gov.cityNamePh": "New city name...",

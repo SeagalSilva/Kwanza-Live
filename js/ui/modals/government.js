@@ -239,16 +239,23 @@ export function openGovernment() {
           return;
         }
 
-        const addLandBtn = e.target.closest("#admin-add-land");
-        if (addLandBtn) {
-          const id = body.querySelector("#admin-land-id")?.value.trim() || "";
-          const x0 = parseInt(body.querySelector("#admin-land-x")?.value, 10);
-          const y0 = parseInt(body.querySelector("#admin-land-y")?.value, 10);
-          if (!id || isNaN(x0) || isNaN(y0)) {
+        if (e.target.id === "admin-add-land") {
+          const id = body.querySelector("#admin-land-id").value.trim();
+          const xRaw = body.querySelector("#admin-land-x").value.trim();
+          const yRaw = body.querySelector("#admin-land-y").value.trim();
+          const priceRaw = body.querySelector("#admin-land-price").value.trim();
+          // Only send what was typed: a price-only edit must not move the land.
+          const landData = { id };
+          if (xRaw) landData.x0 = parseInt(xRaw, 10);
+          if (yRaw) landData.y0 = parseInt(yRaw, 10);
+          if (priceRaw) landData.priceGold = parseInt(priceRaw, 10);
+          const bad = !id || (!xRaw && !yRaw && !priceRaw)
+            || (xRaw && isNaN(landData.x0)) || (yRaw && isNaN(landData.y0)) || (priceRaw && isNaN(landData.priceGold));
+          if (bad) {
             toast(t("msg.badPrice"), "bad");
             return;
           }
-          const res = await runAction(addLandBtn, () => adminAddLand({ id, x0, y0, priceGold: 10 }, currentCityId));
+          const res = await runAction(e.target.closest("#admin-add-land"), () => adminAddLand(landData, currentCityId));
           if (res) {
             cachedState = mergeGovResponse(cachedState, res);
             api.repaint();

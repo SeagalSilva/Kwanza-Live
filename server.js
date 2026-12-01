@@ -15,6 +15,7 @@ import dungeonRoutes from "./server/routes/dungeon.js";
 import ptcRoutes from "./server/routes/ptc.js";
 import captchaRoutes, { handleFaucetReturn } from "./server/routes/captcha.js";
 import restaurantRoutes from "./server/routes/restaurant.js";
+import { requireMatchingIdentity } from "./server/middleware/auth.js";
 import { settleAllExpiredWorkstationShifts } from "./server/services/workstationShift.js";
 import { settlePastDailyPools } from "./server/services/dailyPool.js";
 
@@ -27,6 +28,8 @@ const PORT = 3000;
 app.use(express.json());
 
 // Modular API routers (backed by persistent server DB)
+// Verify the Firebase token whenever a request names a uid or claims admin.
+app.use("/api", requireMatchingIdentity);
 app.use("/api/chat", chatRoutes);
 app.use("/api/workstation", workstationRoutes);
 app.use("/api/government", governmentRoutes);

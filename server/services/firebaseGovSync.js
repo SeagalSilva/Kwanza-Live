@@ -71,15 +71,9 @@ export async function authorizeAdminRequest(req) {
     return { ok: true, uid: verified.uid, email: verified.email, idToken };
   }
 
-  if (bodyEmail === ADMIN_EMAIL) {
-    return {
-      ok: true,
-      uid: req.body?.uid ? String(req.body.uid) : "",
-      email: bodyEmail,
-      idToken: ""
-    };
-  }
-
+  // Never trust an email typed in the request body: admin rights need a verified token.
+  // (bodyEmail is kept only to be ignored; a body claim without a token is refused.)
+  void bodyEmail;
   return { ok: false, error: "Unauthorized admin", idToken: "" };
 }
 

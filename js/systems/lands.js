@@ -8,7 +8,12 @@ import { emit } from "../bus.js";
 import { serverTimestamp, increment } from "../firebase.js";
 import { LAND_META } from "../world/map.js";
 import { MAX_LANDS_PER_PLAYER, MAX_LISTING_PRICE } from "../config.js";
-import { LAND_PRICE_BRONZE_EQUIV } from "../data/lands.js";
+import { LAND_PRICE_BRONZE_EQUIV, LAND_PRICE_GOLD } from "../data/lands.js";
+
+/** Bronze-equivalent price of a land, using its own (admin-editable) gold price. */
+// Scales the default price (LAND_PRICE_BRONZE_EQUIV for LAND_PRICE_GOLD) to any admin-set gold price.
+export const landPriceBronze = (meta) =>
+  Math.max(1, Math.round(((meta?.priceGold || LAND_PRICE_GOLD) / LAND_PRICE_GOLD) * LAND_PRICE_BRONZE_EQUIV));
 import { COINS } from "../data/currencies.js";
 import { parseItem } from "../data/items.js";
 import { t } from "../i18n.js";
@@ -158,12 +163,13 @@ export async function buyLand(id) {
   if (S.lands[id]) { toast(t("msg.landTaken"), "bad"); return false; }
   if (ownedLandsCount() >= MAX_LANDS_PER_PLAYER) { toast(t("msg.maxLands", { n: MAX_LANDS_PER_PLAYER }), "bad"); return false; }
 
-  if (totalCoinsInBronze() < LAND_PRICE_BRONZE_EQUIV) {
+  const neededBronze = landPriceBronze(meta);
+  if (totalCoinsInBronze() < neededBronze) {
     toast(t("msg.notEnoughCoinsLand"), "bad");
     return false;
   }
 
-  const { takeGold, takeSilver, takeBronze } = computeLandCoinDeductions(LAND_PRICE_BRONZE_EQUIV);
+  const { takeGold, takeSilver, takeBronze } = computeLandCoinDeductions(neededBronze);
 
   const updates = {
     [`world/lands/${id}`]: { owner: S.uid, ownerName: S.profile.username, mode: "farm", at: serverTimestamp() }

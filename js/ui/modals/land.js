@@ -16,6 +16,7 @@ import {
   formatUtcDateTime,
   formatCooldownDuration,
   buyLand,
+  landPriceBronze,
   setLandMode,
   buyAnimal,
   collectAnimal,
@@ -58,12 +59,13 @@ export function openLand(id) {
       const land = S.lands[id];
       if (!land) {
         const total = totalCoinsInBronze();
-        const can = total >= LAND_PRICE_BRONZE_EQUIV;
+        const priceGold = meta.priceGold || LAND_PRICE_GOLD;
+        const can = total >= landPriceBronze(meta);
         body.innerHTML = `
           <div class="land-card">
             <div class="big">🏡</div>
             <p>${esc(t("land.forSale"))}</p>
-            <p class="price">${money(LAND_PRICE_GOLD, "gold")}</p>
+            <p class="price">${money(priceGold, "gold")}</p>
             <p class="muted" style="padding: 2px 0 6px; font-size: 13px;">${esc(t("land.coinPriceNote"))}</p>
             <div class="balance" style="justify-content: center; flex-wrap: wrap;">
               <span>${esc(t("land.yourCoins"))}:</span>

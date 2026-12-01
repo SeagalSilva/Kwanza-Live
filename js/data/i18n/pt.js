@@ -118,6 +118,8 @@ export default {
   "gov.addLandLabel": "Adicionar Novo Terreno Privado",
   "gov.btnUpdateSize": "Atualizar Tamanho",
   "gov.landIdPlaceholder": "ID do Novo Terreno (ex: L11)",
+  "gov.landPricePlaceholder": "Preço em ouro (vazio = manter)",
+  "gov.addLandHint": "Terreno novo: preenche ID, X e Y. Terreno existente (ex.: L3): escreve o ID e só o preço — deixa X e Y vazios.",
   "gov.btnAddLand": "Adicionar Terreno",
   "gov.adminCitiesLabel": "Gerir Cidades (Criar / Renomear / Eliminar)",
   "gov.cityNamePh": "Nome da nova cidade...",

@@ -1,4 +1,5 @@
 // Entry point: wires authentication → profile (username + character) → game.
+import "./systems/authFetch.js";
 import { S, resetState } from "./state.js";
 import { applyStatic, toggleLang, t } from "./i18n.js";
 import { $ } from "./utils.js";

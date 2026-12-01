@@ -447,32 +447,43 @@ router.post("/admin/add-land", async (req, res) => {
   const { cityMap } = ensureCityMap(targetId);
 
   const cleanId = String(landData.id).trim().replace(/[.#$\[\]/]/g, "_").slice(0, 12);
-  if (!cleanId) {
-    return res.status(400).json({ error: "Invalid land ID" });
-  }
-  const rawX = Number(landData.x0);
-  const rawY = Number(landData.y0);
-  if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) {
-    return res.status(400).json({ error: "Invalid coordinates" });
-  }
+  if (!cleanId) return res.status(400).json({ error: "Invalid land ID" });
   const maxX = Math.max(2, cityMap.width - 2 - 6);
   const maxY = Math.max(2, cityMap.height - 2 - 6);
-  const x0 = Math.max(2, Math.min(maxX, Math.round(rawX)));
-  const y0 = Math.max(2, Math.min(maxY, Math.round(rawY)));
+
+  // x0 / y0 / priceGold are each optional. Sending only { id, priceGold } reprices
+  // a land (including default L1-L10) without moving it.
+  const isSet = (v) => v !== undefined && v !== null && v !== "";
+  const hasX = isSet(landData.x0), hasY = isSet(landData.y0), hasPrice = isSet(landData.priceGold);
+  const x0 = hasX ? Math.max(2, Math.min(maxX, Math.round(Number(landData.x0)))) : undefined;
+  const y0 = hasY ? Math.max(2, Math.min(maxY, Math.round(Number(landData.y0)))) : undefined;
+  const price = hasPrice ? Math.min(100000, Math.round(Number(landData.priceGold))) : undefined;
+  if (hasX && !Number.isFinite(x0)) return res.status(400).json({ error: "Invalid x0" });
+  if (hasY && !Number.isFinite(y0)) return res.status(400).json({ error: "Invalid y0" });
+  if (hasPrice && (!Number.isFinite(price) || price < 1)) return res.status(400).json({ error: "Invalid price" });
+  if (!hasX && !hasY && !hasPrice) return res.status(400).json({ error: "Nothing to update" });
 
   const existing = cityMap.customLands.find((l) => l.id === cleanId);
+  const known = !!existing || !!cityMap.lands[cleanId];
   if (existing) {
-    existing.x0 = x0;
-    existing.y0 = y0;
-  } else {
-    cityMap.customLands.push({
-      id: cleanId,
-      x0,
-      y0,
-      priceGold: Number(landData.priceGold) || 10
-    });
+    if (hasX) existing.x0 = x0;
+    if (hasY) existing.y0 = y0;
+    if (hasPrice) existing.priceGold = price;
+  } else if (hasX && hasY && !known) {
+    // Genuinely new plot: needs a position.
+    cityMap.customLands.push({ id: cleanId, x0, y0, priceGold: hasPrice ? price : 10 });
   }
-  cityMap.lands[cleanId] = { x0, y0 };
+
+  // Overrides for every land id (default or custom). Keep fields not sent this time.
+  const ov = { ...(cityMap.lands[cleanId] || {}) };
+  if (existing) {
+    ov.x0 = existing.x0; ov.y0 = existing.y0; ov.priceGold = existing.priceGold;
+  } else {
+    if (hasX) ov.x0 = x0;
+    if (hasY) ov.y0 = y0;
+    if (hasPrice) ov.priceGold = price;
+  }
+  cityMap.lands[cleanId] = ov;
   const ts = nextGovTimestamp();
   cityMap.updatedAt = ts;
   syncLegacyPrimaryMap(targetId, cityMap);
