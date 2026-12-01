@@ -366,18 +366,38 @@ export function showGameAdSign(label = null, { manual = false } = {}) {
   }, GAME_SIGN_DURATION_MS);
 }
 
+function showAdCountdownAndTrigger(label = null, options = {}) {
+  if (!options.manual && isAdExempt()) return;
+  if (!S.uid || !S.profile) return;
+
+  let secondsLeft = 10;
+  const template = t("ad.countdownNotice") || "⚠️ Aviso: Anúncio de placa em {n}s...";
+  toast(template.replace("{n}", secondsLeft), "alt", 1200);
+
+  const iv = setInterval(() => {
+    secondsLeft--;
+    if (secondsLeft > 0) {
+      toast(template.replace("{n}", secondsLeft), "alt", 1200);
+    } else {
+      clearInterval(iv);
+      showGameAdSign(label, options);
+    }
+  }, 1000);
+}
+
 function scheduleNextGameSign(delayMs = GAME_SIGN_INTERVAL_MS) {
   if (signCycleTimer) {
     clearTimeout(signCycleTimer);
     signCycleTimer = null;
   }
+  const waitMs = Math.max(0, delayMs - 10000);
   signCycleTimer = setTimeout(() => {
     signCycleTimer = null;
     if (S.uid && S.profile) {
-      showGameAdSign(t("ad.signTitle"), { manual: false });
+      showAdCountdownAndTrigger(t("ad.signTitle"), { manual: false });
       scheduleNextGameSign(GAME_SIGN_INTERVAL_MS);
     }
-  }, delayMs);
+  }, waitMs);
 }
 
 export function initGameAdSign() {
