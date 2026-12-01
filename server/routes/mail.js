@@ -23,17 +23,20 @@ import {
 
 const router = Router();
 
-function ensureUserMailbox(uid) {
+function ensureUserMailbox(uid, lang = "pt") {
+  const isEn = lang === "en";
   if (!dbState.userMail) dbState.userMail = {};
   if (!Array.isArray(dbState.userMail[uid])) {
     dbState.userMail[uid] = [];
     dbState.userMail[uid].push({
       id: `welcome_${uid}`,
       type: "system",
-      sender: "Correios Centrais",
+      sender: isEn ? "Central Post Office" : "Correios Centrais",
       senderIcon: "📮",
-      subject: "Bem-vindo ao Correio de Kwanza!",
-      body: "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Mesmo que fiques muito tempo sem jogar, os teus prémios nunca se perdem e ficam guardados aqui com segurança!",
+      subject: isEn ? "Welcome to Kwanza Post Office!" : "Bem-vindo ao Correio de Kwanza!",
+      body: isEn
+        ? "Here you receive your official mail, important notices, and accumulated rewards from Job Center shifts (30 min) or the Daily Pool. Unclaimed rewards stay safely stored here for up to 7 days!"
+        : "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
       reward: { bronze: 5 },
       claimed: false,
       read: false,
@@ -42,6 +45,19 @@ function ensureUserMailbox(uid) {
     saveDb();
   }
   return dbState.userMail[uid];
+}
+
+function formatCustomMailForLang(m, uid, lang) {
+  if (!m || m.id !== `welcome_${uid}`) return m;
+  const isEn = lang === "en";
+  return {
+    ...m,
+    sender: isEn ? "Central Post Office" : "Correios Centrais",
+    subject: isEn ? "Welcome to Kwanza Post Office!" : "Bem-vindo ao Correio de Kwanza!",
+    body: isEn
+      ? "Here you receive your official mail, important notices, and accumulated rewards from Job Center shifts (30 min) or the Daily Pool. Unclaimed rewards stay safely stored here for up to 7 days!"
+      : "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!"
+  };
 }
 
 function ensurePendingMailClaims() {
@@ -54,6 +70,9 @@ function ensurePendingMailClaims() {
 router.get("/inbox/:uid", async (req, res) => {
   const rawUid = String(req.params.uid || "");
   if (!rawUid) return res.status(400).json({ error: "UID is required" });
+
+  const lang = req.query.lang === "en" ? "en" : "pt";
+  const isEn = lang === "en";
 
   const auth = await resolveOptionalFirebaseUid(req, rawUid);
   const uid = auth.verified ? auth.uid : rawUid;
@@ -69,7 +88,7 @@ router.get("/inbox/:uid", async (req, res) => {
   const { state: wsState } = getOrUpdateWorkstationUser(uid, null, knownShiftCycles);
   const dailyView = getDailyPoolView(uid, Date.now(), knownDailyDates);
   const userRecord = ensureWorkstationUserRecord(uid);
-  const customMails = ensureUserMailbox(uid);
+  const customMails = ensureUserMailbox(uid, lang);
 
   const mails = [];
   let totalClaimableBronze = 0;
@@ -82,15 +101,17 @@ router.get("/inbox/:uid", async (req, res) => {
       ? wsState.history.filter((h) => h && !h.claimed && (h.bronzeEarned || 0) > 0).slice(0, 5)
       : [];
     const shiftSummary = unclaimedShifts.length > 0
-      ? " Turnos prontos: " + unclaimedShifts.map((h) => `${h.depositedPP} PP → +${h.bronzeEarned} 🥉`).join(" · ") + "."
+      ? (isEn ? " Ready shifts: " : " Turnos prontos: ") + unclaimedShifts.map((h) => `${h.depositedPP} PP → +${h.bronzeEarned} 🥉`).join(" · ") + "."
       : "";
     mails.push({
       id: `shift_reward_${uid}`,
       type: "shift_reward",
-      sender: "Posto de Trabalho",
+      sender: isEn ? "Job Center" : "Posto de Trabalho",
       senderIcon: "🔨",
-      subject: "Recompensa de Turno(s) de 30 Minutos",
-      body: `Os teus turnos de 30 min no Posto de Trabalho foram processados e guardados! Tens ${shiftBronze} moedas de bronze acumuladas e prontas para levantamento.${shiftSummary}`,
+      subject: isEn ? "30-Minute Shift Reward" : "Recompensa de Turno(s) de 30 Minutos",
+      body: isEn
+        ? `Your 30-minute Job Center shifts were processed and saved! You have ${shiftBronze} accumulated bronze coins ready to claim.${shiftSummary}`
+        : `Os teus turnos de 30 min no Posto de Trabalho foram processados e guardados! Tens ${shiftBronze} moedas de bronze acumuladas e prontas para levantamento.${shiftSummary}`,
       reward: { bronze: shiftBronze },
       claimed: false,
       read: false,
@@ -106,15 +127,17 @@ router.get("/inbox/:uid", async (req, res) => {
       ? userRecord.dailyHistory.filter((d) => d && !d.claimed && (d.bronzeEarned || 0) > 0).slice(0, 5)
       : [];
     const dailySummary = unclaimedDaily.length > 0
-      ? " Dias prontos: " + unclaimedDaily.map((d) => `${d.date} (#${d.rank}: +${d.bronzeEarned} 🥉)`).join(" · ") + "."
+      ? (isEn ? " Ready days: " : " Dias prontos: ") + unclaimedDaily.map((d) => `${d.date} (#${d.rank}: +${d.bronzeEarned} 🥉)`).join(" · ") + "."
       : "";
     mails.push({
       id: `daily_pool_${uid}`,
       type: "daily_pool",
-      sender: "Pool Diária de Kwanza",
+      sender: isEn ? "Kwanza Daily Pool" : "Pool Diária de Kwanza",
       senderIcon: "🏆",
-      subject: "Prémio da Pool Diária de Kwanza",
-      body: `Parabéns pela tua participação na Pool Diária! Tens ${dailyBronze} moedas de bronze de dias anteriores prontas para levantamento único.${dailySummary}`,
+      subject: isEn ? "Kwanza Daily Pool Prize" : "Prémio da Pool Diária de Kwanza",
+      body: isEn
+        ? `Congrats on participating in the Daily Pool! You have ${dailyBronze} bronze coins from previous days ready for a one-time claim.${dailySummary}`
+        : `Parabéns pela tua participação na Pool Diária! Tens ${dailyBronze} moedas de bronze de dias anteriores prontas para levantamento único.${dailySummary}`,
       reward: { bronze: dailyBronze },
       claimed: false,
       read: false,
@@ -127,13 +150,16 @@ router.get("/inbox/:uid", async (req, res) => {
   const now = Date.now();
   if (adEntry && adEntry.exemptUntil > now) {
     const daysLeft = Math.ceil((adEntry.exemptUntil - now) / (24 * 60 * 60 * 1000));
+    const dateStr = new Date(adEntry.exemptUntil).toLocaleDateString(isEn ? "en-US" : "pt-PT");
     mails.push({
       id: `vip_notice_${uid}`,
       type: "vip_status",
-      sender: "Administração VIP",
+      sender: isEn ? "VIP Administration" : "Administração VIP",
       senderIcon: "👑",
-      subject: "👑 Certificado de Isenção de Anúncios VIP",
-      body: `O teu estatuto VIP de isenção de anúncios está ativo e válido até ${new Date(adEntry.exemptUntil).toLocaleDateString("pt-PT")} (${daysLeft} dias restantes). Durante este período estás totalmente isento de anúncios obrigatórios. Obrigado por apoiares o Kwanza Live!`,
+      subject: isEn ? "👑 VIP Ad Exemption Certificate" : "👑 Certificado de Isenção de Anúncios VIP",
+      body: isEn
+        ? `Your VIP Ad Exemption status is active until ${dateStr} (${daysLeft} days remaining). During this period you are completely exempt from mandatory ads. Thank you for supporting Kwanza Live!`
+        : `O teu estatuto VIP de isenção de anúncios está ativo e válido até ${dateStr} (${daysLeft} dias restantes). Durante este período estás totalmente isento de anúncios obrigatórios. Obrigado por apoiares o Kwanza Live!`,
       reward: null,
       claimed: true,
       read: true,
@@ -146,7 +172,7 @@ router.get("/inbox/:uid", async (req, res) => {
     if (m.reward?.bronze && !m.claimed) {
       totalClaimableBronze += m.reward.bronze;
     }
-    mails.push(m);
+    mails.push(formatCustomMailForLang(m, uid, lang));
   }
 
   mails.sort((a, b) => {

@@ -8,9 +8,11 @@
 import { S } from "../state.js";
 import { commit, savePath } from "./db.js";
 import { increment } from "../firebase.js";
-import { t } from "../i18n.js";
+import { t, getLang } from "../i18n.js";
 import { toast } from "../ui/toast.js";
-import { emit } from "../bus.js";
+import { emit, on } from "../bus.js";
+
+let langWatcherReady = false;
 
 let mailState = {
   mails: [],
@@ -64,6 +66,7 @@ export async function fetchInbox() {
   mailState.loading = true;
   try {
     const params = new URLSearchParams();
+    params.set("lang", getLang());
     const dKeys = getRecentKeys(getClaimedDailyDatesMap(), 60);
     const sKeys = getRecentKeys(getClaimedShiftCyclesMap(), 60);
     if (dKeys.length > 0) params.set("claimedDates", dKeys.join(","));
@@ -225,6 +228,10 @@ export async function markMailRead(mailId) {
 
 export function startMailSync() {
   stopMailSync();
+  if (!langWatcherReady) {
+    langWatcherReady = true;
+    on("lang", () => { if (S.uid) fetchInbox(); });
+  }
   fetchInbox();
   syncTimer = setInterval(fetchInbox, 30_000);
 }

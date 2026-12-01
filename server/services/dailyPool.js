@@ -570,8 +570,7 @@ export function getDailyPoolView(uid, nowMs = Date.now(), knownClaimedDates = nu
   const user = uid ? ensureWorkstationUserRecord(uid) : null;
 
   const myEntry = uid ? dist.entries.find((e) => e.uid === uid) : null;
-  const maxShown = Math.max(15, Math.min(50, dist.topCount || 15));
-  const leaderboard = dist.entries.slice(0, maxShown).map((e) => ({
+  const leaderboard = dist.entries.map((e) => ({
     uid: e.uid,
     name: e.name,
     rank: e.rank,

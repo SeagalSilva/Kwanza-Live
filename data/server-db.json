@@ -3,10 +3,58 @@
   "nextMsgId": 2,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997730,
+      "cycleId": 997871,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
+        {
+          "cycleId": 997870,
+          "depositedPP": 781,
+          "bronzeEarned": 39,
+          "completedAt": 1796167800000,
+          "claimed": true,
+          "claimedAt": 1796167820678
+        },
+        {
+          "cycleId": 997869,
+          "depositedPP": 32,
+          "bronzeEarned": 1,
+          "completedAt": 1796166000000,
+          "claimed": true,
+          "claimedAt": 1796166718091
+        },
+        {
+          "cycleId": 997861,
+          "depositedPP": 636,
+          "bronzeEarned": 31,
+          "completedAt": 1796151600000,
+          "claimed": true,
+          "claimedAt": 1796151971626
+        },
+        {
+          "cycleId": 997860,
+          "depositedPP": 103,
+          "bronzeEarned": 5,
+          "completedAt": 1796149800000,
+          "claimed": true,
+          "claimedAt": 1796149835126
+        },
+        {
+          "cycleId": 997859,
+          "depositedPP": 319,
+          "bronzeEarned": 15,
+          "completedAt": 1796148000000,
+          "claimed": true,
+          "claimedAt": 1796149453629
+        },
+        {
+          "cycleId": 997854,
+          "depositedPP": 34,
+          "bronzeEarned": 1,
+          "completedAt": 1796139000000,
+          "claimed": true,
+          "claimedAt": 1796139302180
+        },
         {
           "cycleId": 997714,
           "depositedPP": 15,
@@ -34,7 +82,7 @@
       ],
       "pendingTx": {},
       "pendingClaim": null,
-      "dailyReadyToClaimBronze": 1,
+      "dailyReadyToClaimBronze": 0,
       "dailyHistory": [
         {
           "date": "2026-11-28",
@@ -45,8 +93,8 @@
           "inTop": true,
           "tier": "under11",
           "settledAt": 1795915079260,
-          "claimed": false,
-          "claimedAt": null
+          "claimed": true,
+          "claimedAt": 1796137208154
         },
         {
           "date": "2026-11-26",
@@ -80,43 +128,40 @@
         "997613": 1795707146177,
         "997713": 1795885208636,
         "997714": 1795891765618,
-        "997718": 1795896718669
+        "997718": 1795896718669,
+        "997854": 1796139302180,
+        "997859": 1796149453629,
+        "997860": 1796149835126,
+        "997861": 1796151971626,
+        "997868": 1796164209894,
+        "997869": 1796166718091,
+        "997870": 1796167820678
       },
       "pendingShiftClaims": {
-        "3bcd4a6c-2deb-49c5-bcdd-6b7565783fd5": {
-          "claimId": "3bcd4a6c-2deb-49c5-bcdd-6b7565783fd5",
+        "15386dee-3bb0-4af8-95a3-6009989710f6": {
+          "claimId": "15386dee-3bb0-4af8-95a3-6009989710f6",
           "status": "confirmed",
-          "amount": 1,
+          "amount": 39,
           "legacySurplus": 0,
           "cycleIds": [
-            "997713"
+            "997870"
           ],
-          "createdAt": 1795885208019,
-          "updatedAt": 1795885208636
+          "createdAt": 1796167819924,
+          "updatedAt": 1796167820678
         }
       },
       "claimedDailyDates": {
         "2026-11-23": 1795682091256,
-        "2026-11-26": 1795885158092
+        "2026-11-26": 1795885158092,
+        "2026-11-28": 1796137208154
       },
-      "pendingDailyClaims": {
-        "6dbeaefe-d939-4bea-a119-31e841914b0c": {
-          "claimId": "6dbeaefe-d939-4bea-a119-31e841914b0c",
-          "status": "confirmed",
-          "amount": 13,
-          "dates": [
-            "2026-11-26"
-          ],
-          "createdAt": 1795885157561,
-          "updatedAt": 1795885158092
-        }
-      },
+      "pendingDailyClaims": {},
       "updatedAt": 1795885212129,
       "pendingDailyClaim": null,
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997730,
+      "cycleId": 997871,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -152,7 +197,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997730,
+      "cycleId": 997871,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -188,7 +233,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997730,
+      "cycleId": 997871,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -541,6 +586,20 @@
           "topCount": 1,
           "ruleTier": "under11"
         }
+      },
+      "2026-12-01": {
+        "settled": false,
+        "players": {
+          "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
+            "name": "SeagalSilva",
+            "points": 2493,
+            "earnedPoints": 2459,
+            "unspentEarnedPoints": 588,
+            "depositedPoints": 1905,
+            "firstEarnedAt": 1796138780331,
+            "updatedAt": 1796168121385
+          }
+        }
       }
     },
     "pendingSellTx": {}
@@ -651,11 +710,11 @@
       "rock_1": {
         "id": "rock_1",
         "tier": "uncommon",
-        "hp": 1,
+        "hp": 0,
         "maxHp": 1,
         "x": 15,
         "y": 10,
-        "respawnAt": 0,
+        "respawnAt": 1796168298460,
         "spawnedAt": 1795695872192
       },
       "rock_2": {
@@ -689,11 +748,11 @@
       "rock_5": {
         "id": "rock_5",
         "tier": "rare",
-        "hp": 5,
+        "hp": 0,
         "maxHp": 5,
         "x": 16,
         "y": 9,
-        "respawnAt": 0,
+        "respawnAt": 1796168301385,
         "spawnedAt": 1795690997393
       },
       "rock_6": {
@@ -736,11 +795,11 @@
       "rock_10": {
         "id": "rock_10",
         "tier": "uncommon",
-        "hp": 2,
+        "hp": 0,
         "maxHp": 2,
         "x": 15,
         "y": 9,
-        "respawnAt": 0,
+        "respawnAt": 1796168298932,
         "spawnedAt": 1795695872192
       },
       "rock_11": {
@@ -781,6 +840,66 @@
         "x": 3,
         "y": 5,
         "respawnAt": 0
+      },
+      "rock_15": {
+        "id": "rock_15",
+        "tier": "epic",
+        "hp": 0,
+        "maxHp": 4,
+        "x": 14,
+        "y": 11,
+        "respawnAt": 1796168296579,
+        "spawnedAt": 0
+      },
+      "rock_16": {
+        "id": "rock_16",
+        "tier": "rare",
+        "hp": 2,
+        "maxHp": 2,
+        "x": 19,
+        "y": 13,
+        "respawnAt": 0,
+        "spawnedAt": 0
+      },
+      "rock_17": {
+        "id": "rock_17",
+        "tier": "common",
+        "hp": 1,
+        "maxHp": 1,
+        "x": 3,
+        "y": 13,
+        "respawnAt": 0,
+        "spawnedAt": 0
+      },
+      "rock_18": {
+        "id": "rock_18",
+        "tier": "uncommon",
+        "hp": 3,
+        "maxHp": 3,
+        "x": 8,
+        "y": 13,
+        "respawnAt": 0,
+        "spawnedAt": 0
+      },
+      "rock_19": {
+        "id": "rock_19",
+        "tier": "rare",
+        "hp": 3,
+        "maxHp": 3,
+        "x": 13,
+        "y": 4,
+        "respawnAt": 0,
+        "spawnedAt": 0
+      },
+      "rock_20": {
+        "id": "rock_20",
+        "tier": "common",
+        "hp": 1,
+        "maxHp": 1,
+        "x": 18,
+        "y": 4,
+        "respawnAt": 0,
+        "spawnedAt": 0
       }
     }
   },

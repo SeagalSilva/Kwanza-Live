@@ -4,7 +4,7 @@ import { esc } from "../../../utils.js";
 import { money } from "../../../data/currencies.js";
 import { formatMs, rankBadge, statusBadge } from "./shared.js";
 
-export function renderShiftTab(cachedStatus, remainingLocalMs) {
+export function renderShiftTab(cachedStatus, remainingLocalMs, serverClockOffsetMs = 0) {
   const myPP = bal("pp");
   const readyClaim = cachedStatus.readyToClaimBronze || 0;
   const dailyClaim = cachedStatus.dailyPool?.dailyReadyToClaimBronze || 0;
@@ -57,7 +57,7 @@ export function renderShiftTab(cachedStatus, remainingLocalMs) {
         <div class="ws-kv sep">
           <span class="muted">🌐 ${esc(t("hud.utcNote"))}:</span>
           <strong id="ws-utc" style="color: var(--txt); font-variant-numeric: tabular-nums;">
-            ${new Date().toISOString().slice(11, 19)} UTC
+            ${new Date(Date.now() + serverClockOffsetMs).toISOString().slice(11, 19)} UTC
           </strong>
         </div>
         <div class="ws-kv sep">
@@ -117,7 +117,7 @@ export function renderShiftTab(cachedStatus, remainingLocalMs) {
       </div>
 
       <div class="ws-card">
-        <strong style="font-size: 13px;">🏅 ${esc(t("ws.shiftLeaderboard"))}</strong>
+        <strong style="font-size: 13px;">🏅 ${esc(t("ws.shiftLeaderboard"))} (${shiftLb.length})</strong>
         ${shiftLb.length > 0
           ? `<div class="ws-lb">${shiftRowsHtml}</div>`
           : `<p class="muted" style="font-size: 12px;">${esc(t("ws.shiftEmpty"))}</p>`}

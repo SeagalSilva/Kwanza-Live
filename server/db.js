@@ -306,7 +306,7 @@ function loadFromDisk() {
 
 function saveToDisk(data) {
   try {
-    const tmpPath = `${DB_PATH}.tmp`;
+    const tmpPath = `${DB_PATH}.tmp.${process.pid}`;
     fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), "utf8");
     fs.renameSync(tmpPath, DB_PATH);
   } catch (err) {

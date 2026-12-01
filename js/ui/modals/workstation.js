@@ -14,46 +14,66 @@ import { formatMs } from "./workstation/shared.js";
 import { renderShiftTab } from "./workstation/shiftTab.js";
 import { renderDailyTab } from "./workstation/dailyTab.js";
 
-const BOUNDARY_REFRESH_COOLDOWN_MS = 5000;
-const BOUNDARY_FAST_RETRY_MS = 800;
+const POLL_INTERVAL_MS = 10_000;
+const CLOCK_INTERVAL_MS = 1_000;
+const BOUNDARY_REFRESH_COOLDOWN_MS = 5_000;
+const BOUNDARY_SETTLE_DELAY_MS = 600;
 
 export function openWorkstation() {
-  let timerInterval = null;
+  let clockInterval = null;
+  let pollInterval = null;
+  let boundaryTimeout = null;
   let offSave = null;
   let cachedStatus = null;
-  let remainingLocalMs = 0;
-  let dailyResetLocalMs = 0;
-  let lastFetchTime = Date.now();
+  let shiftEndAtMs = 0;
+  let dailyEndAtMs = 0;
+  let serverClockOffsetMs = 0;
   let lastBoundaryRefreshAt = 0;
-  let lastAutoSyncAt = Date.now();
+  let lastAutoSyncAt = 0;
   let activeTab = "shift";
   let isBusyAction = false;
   let inFlightPromise = null;
   let refreshSeq = 0;
   let syncWarning = false;
 
+  function clearTimers() {
+    if (clockInterval) { clearInterval(clockInterval); clockInterval = null; }
+    if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+    if (boundaryTimeout) { clearTimeout(boundaryTimeout); boundaryTimeout = null; }
+    if (offSave) { offSave(); offSave = null; }
+  }
+
   openModal({
     title: () => `🔨 ${t("place.workstation")}`,
     events: ["lang"],
     onClose() {
-      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-      if (offSave) { offSave(); offSave = null; }
+      clearTimers();
     },
     async render(body) {
-      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-      if (offSave) { offSave(); offSave = null; }
+      clearTimers();
+
+      function getRemainingShiftMs(nowMs = Date.now()) {
+        return shiftEndAtMs > 0 ? Math.max(0, shiftEndAtMs - nowMs) : 0;
+      }
+
+      function getRemainingDailyMs(nowMs = Date.now()) {
+        return dailyEndAtMs > 0 ? Math.max(0, dailyEndAtMs - nowMs) : 0;
+      }
 
       function applyStatus(next) {
         if (!next || next._fetchError) {
           syncWarning = true;
           return false;
         }
+        const nowMs = Date.now();
         syncWarning = false;
         cachedStatus = next;
-        remainingLocalMs = Math.max(0, next.cycleRemainingMs || 0);
-        dailyResetLocalMs = Math.max(0, next.dailyPool?.nextResetMs || 0);
-        lastFetchTime = Date.now();
-        lastAutoSyncAt = lastFetchTime;
+        if (typeof next.serverTimeUtc === "number" && Number.isFinite(next.serverTimeUtc)) {
+          serverClockOffsetMs = next.serverTimeUtc - nowMs;
+        }
+        shiftEndAtMs = nowMs + Math.max(0, Number(next.cycleRemainingMs) || 0);
+        dailyEndAtMs = nowMs + Math.max(0, Number(next.dailyPool?.nextResetMs) || 0);
+        lastAutoSyncAt = nowMs;
         return true;
       }
 
@@ -109,11 +129,16 @@ export function openWorkstation() {
         }
 
         const prevScrollTop = body.scrollTop;
+        const prevLbScrolls = Array.from(body.querySelectorAll(".ws-lb")).map((el) => el.scrollTop);
         const prevInputEl = body.querySelector("#ws-deposit-input");
         const prevInputVal = prevInputEl ? prevInputEl.value : "";
-        const wasInputFocused = prevInputEl && document.activeElement === prevInputEl;
+        const wasInputFocused = Boolean(prevInputEl && document.activeElement === prevInputEl);
+        const selStart = wasInputFocused ? prevInputEl.selectionStart : null;
+        const selEnd = wasInputFocused ? prevInputEl.selectionEnd : null;
 
-        const myPP = bal("pp");
+        const nowMs = Date.now();
+        const remainingLocalMs = getRemainingShiftMs(nowMs);
+        const dailyResetLocalMs = getRemainingDailyMs(nowMs);
         const shiftClaim = cachedStatus.readyToClaimBronze || 0;
         const dailyClaim = cachedStatus.dailyPool?.dailyReadyToClaimBronze || 0;
 
@@ -133,24 +158,40 @@ export function openWorkstation() {
           ` : ""}
           ${activeTab === "daily"
             ? renderDailyTab(cachedStatus, dailyResetLocalMs)
-            : renderShiftTab(cachedStatus, remainingLocalMs)}
+            : renderShiftTab(cachedStatus, remainingLocalMs, serverClockOffsetMs)}
         `;
 
         body.scrollTop = prevScrollTop;
+        body.querySelectorAll(".ws-lb").forEach((el, idx) => {
+          if (typeof prevLbScrolls[idx] === "number" && prevLbScrolls[idx] > 0) {
+            el.scrollTop = prevLbScrolls[idx];
+          }
+        });
 
         const nextInputEl = body.querySelector("#ws-deposit-input");
-        if (nextInputEl && prevInputVal) {
-          nextInputEl.value = prevInputVal;
-          if (wasInputFocused) nextInputEl.focus();
+        if (nextInputEl) {
+          if (prevInputVal !== "") nextInputEl.value = prevInputVal;
+          if (wasInputFocused) {
+            try {
+              nextInputEl.focus({ preventScroll: true });
+              if (selStart !== null && selEnd !== null && typeof nextInputEl.setSelectionRange === "function") {
+                nextInputEl.setSelectionRange(selStart, selEnd);
+              }
+            } catch (_) {}
+          }
         }
 
         body.querySelectorAll("[data-ws-tab], [data-jump-tab]").forEach((btn) => {
           btn.onclick = async () => {
             if (isBusyAction) return;
-            activeTab = btn.dataset.wsTab || btn.dataset.jumpTab;
+            const targetTab = btn.dataset.wsTab || btn.dataset.jumpTab;
+            if (!targetTab || targetTab === activeTab) return;
+            activeTab = targetTab;
             updateView();
-            await refreshStatus({ force: true });
-            updateView();
+            if (Date.now() - lastAutoSyncAt >= POLL_INTERVAL_MS) {
+              await refreshStatus({ force: true });
+              updateView();
+            }
           };
         });
 
@@ -177,16 +218,7 @@ export function openWorkstation() {
               const res = await depositWorkstationPP(val);
               if (res && typeof res === "object") {
                 input.value = "";
-                cachedStatus = {
-                  ...cachedStatus,
-                  ...res,
-                  shiftPool: res.shiftPool || cachedStatus.shiftPool,
-                  dailyPool: res.dailyPool || cachedStatus.dailyPool
-                };
-                if (typeof res.cycleRemainingMs === "number") {
-                  remainingLocalMs = Math.max(0, res.cycleRemainingMs);
-                  lastFetchTime = Date.now();
-                }
+                applyStatus(res);
                 updateView();
                 await refreshStatus({ force: true });
               }
@@ -230,39 +262,59 @@ export function openWorkstation() {
 
       updateView();
 
+      // Update wallet PP balance in-place on save without triggering extra polls or wiping leaderboard scroll
       offSave = on("save", () => {
-        if (isBusyAction || !body.isConnected) return;
+        if (!body.isConnected) return;
+        const myPP = bal("pp");
+        const ppEl = body.querySelector("#ws-my-pp");
+        if (ppEl) ppEl.innerHTML = money(myPP, "pp");
         const inputEl = body.querySelector("#ws-deposit-input");
-        if (inputEl && document.activeElement === inputEl) {
-          const ppEl = body.querySelector("#ws-my-pp");
-          if (ppEl) ppEl.innerHTML = money(bal("pp"), "pp");
-          return;
-        }
-        refreshStatus({ force: false }).then(() => updateView());
+        if (inputEl) inputEl.max = String(myPP);
+        const depositBtn = body.querySelector("#ws-deposit-btn");
+        if (depositBtn) depositBtn.disabled = isBusyAction || myPP < 1;
       });
 
-      timerInterval = setInterval(async () => {
-        if (!body.isConnected) { clearInterval(timerInterval); timerInterval = null; return; }
+      // Lightweight 1s local clock text updates (zero API calls, zero DOM wipes)
+      clockInterval = setInterval(() => {
+        if (!body.isConnected) { clearTimers(); return; }
         const nowMs = Date.now();
-        remainingLocalMs = Math.max(0, remainingLocalMs - 10000);
-        dailyResetLocalMs = Math.max(0, dailyResetLocalMs - 10000);
-        lastFetchTime = nowMs;
-        lastAutoSyncAt = nowMs;
+        const remShift = getRemainingShiftMs(nowMs);
+        const remDaily = getRemainingDailyMs(nowMs);
 
         const utcEl = body.querySelector("#ws-utc");
-        if (utcEl) utcEl.textContent = `${new Date(nowMs).toISOString().slice(11, 19)} UTC`;
+        if (utcEl) utcEl.textContent = `${new Date(nowMs + serverClockOffsetMs).toISOString().slice(11, 19)} UTC`;
 
         const timerEl = body.querySelector("#ws-timer");
-        if (timerEl) timerEl.textContent = formatMs(remainingLocalMs);
+        if (timerEl) timerEl.textContent = formatMs(remShift);
 
         const dailyTimerEl = body.querySelector("#ws-daily-timer");
-        if (dailyTimerEl) dailyTimerEl.textContent = formatMs(dailyResetLocalMs);
+        if (dailyTimerEl) dailyTimerEl.textContent = formatMs(remDaily);
 
-        if (!inFlightPromise && !isBusyAction && document.activeElement?.id !== "ws-deposit-input") {
-          await refreshStatus({ force: true });
-          updateView();
+        if (
+          cachedStatus &&
+          (remShift === 0 || remDaily === 0) &&
+          !boundaryTimeout &&
+          !inFlightPromise &&
+          !isBusyAction &&
+          nowMs - lastBoundaryRefreshAt >= BOUNDARY_REFRESH_COOLDOWN_MS
+        ) {
+          lastBoundaryRefreshAt = nowMs;
+          boundaryTimeout = setTimeout(async () => {
+            boundaryTimeout = null;
+            if (!body.isConnected) return;
+            await refreshStatus({ force: true });
+            updateView();
+          }, BOUNDARY_SETTLE_DELAY_MS);
         }
-      }, 10000);
+      }, CLOCK_INTERVAL_MS);
+
+      // Strict 10-second server polling for pool totals and full player ranking
+      pollInterval = setInterval(async () => {
+        if (!body.isConnected) { clearTimers(); return; }
+        if (inFlightPromise || isBusyAction) return;
+        await refreshStatus({ force: true });
+        if (body.isConnected) updateView();
+      }, POLL_INTERVAL_MS);
     }
   });
 }

@@ -4,7 +4,7 @@
 // - Requer validação do Captcha AdsLab para compras, trocas e transações.
 
 import { S, energy, bal, inv } from "../../state.js";
-import { t, fmtNum } from "../../i18n.js";
+import { t, fmtNum, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { toast } from "../toast.js";
 import { openModal } from "../modal.js";
@@ -13,6 +13,12 @@ import { requestCaptchaVerification } from "./captchaModal.js";
 import { commit, savePath } from "../../systems/db.js";
 import { CROPS, CROP_IDS } from "../../data/crops.js";
 import { cropItemId, itemName, itemIcon } from "../../data/items.js";
+
+function localizedCropLabel(cropId) {
+  const c = CROPS[cropId];
+  if (!c) return itemName(cropId) || cropId;
+  return getLang() === "pt" ? (c.namePt || c.nameEn || cropId) : (c.nameEn || c.namePt || cropId);
+}
 
 export function openRestaurantModal() {
   playEnterBuilding();
@@ -40,7 +46,7 @@ export function openRestaurantModal() {
   };
 
   openModal({
-    title: () => "🍳 " + (t("place.restaurant") || "Restaurante"),
+    title: () => `🍳 ${t("place.restaurant")}`,
     events: ["save", "lang"],
     render(body, api) {
       if (loading) {
@@ -61,11 +67,11 @@ export function openRestaurantModal() {
         <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px;">
           <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;">
             <div style="font-size: 13px;">
-              <span style="color: var(--mut);">Energia atual:</span>
+              <span style="color: var(--mut);">${esc(t("rest.currentEnergy"))}</span>
               <strong style="color: var(--gold); margin-left: 4px;">⚡ ${en.current} / ${en.max}</strong>
             </div>
             <div style="font-size: 13px;">
-              <span style="color: var(--mut);">Saldo:</span>
+              <span style="color: var(--mut);">${esc(t("rest.balance"))}</span>
               <strong style="color: #f0b78a; margin-left: 4px;">🥉 ${fmtNum(bronzeBal)}</strong>
             </div>
           </div>
@@ -76,10 +82,10 @@ export function openRestaurantModal() {
 
           <div class="tabs" style="margin: 4px 0 0;">
             <button class="${activeTab === "eat" ? "on" : ""}" id="tab-eat-btn" type="button">
-              🍲 Comer & Recuperar Energia
+              ${esc(t("rest.tabEat"))}
             </button>
             <button class="${activeTab === "supply" ? "on" : ""}" id="tab-supply-btn" type="button">
-              📦 Abastecer Restaurante
+              ${esc(t("rest.tabSupply"))}
             </button>
           </div>
         </div>
@@ -93,19 +99,19 @@ export function openRestaurantModal() {
               <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 24px;">🥖</span>
                 <div>
-                  <strong style="font-size: 14px; color: var(--gold);">Pão do Sistema (Apoio)</strong>
-                  <div style="font-size: 11px; color: var(--mut);">Reposição automática do jogo (+${breadEnergy} ⚡ Energia)</div>
+                  <strong style="font-size: 14px; color: var(--gold);">${esc(t("rest.systemBreadTitle"))}</strong>
+                  <div style="font-size: 11px; color: var(--mut);">${esc(t("rest.systemBreadSub", { energy: breadEnergy }))}</div>
                 </div>
               </div>
               <span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: ${systemLeft > 0 ? "rgba(89, 209, 122, 0.2)" : "rgba(255, 107, 107, 0.2)"}; color: ${systemLeft > 0 ? "var(--ok)" : "var(--bad)"};">
-                ${systemLeft} / 10 disponíveis
+                ${esc(t("rest.availableQuota", { n: systemLeft }))}
               </span>
             </div>
 
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-              <span style="font-size: 13px; font-weight: 700; color: #f0b78a;">Preço: ${breadCost} 🥉</span>
+              <span style="font-size: 13px; font-weight: 700; color: #f0b78a;">${esc(t("rest.priceLabel", { cost: breadCost }))}</span>
               <button id="buy-system-bread-btn" class="btn gold small" type="button" ${systemLeft <= 0 || bronzeBal < breadCost ? "disabled" : ""}>
-                ${systemLeft <= 0 ? "Limite de 10 esgotado" : "🥖 Comprar & Comer (+25 ⚡)"}
+                ${systemLeft <= 0 ? esc(t("rest.limitReached")) : esc(t("rest.buyEatBread", { energy: breadEnergy }))}
               </button>
             </div>
           </div>
@@ -115,7 +121,7 @@ export function openRestaurantModal() {
         contentHtml += `
           <div style="display: flex; flex-direction: column; gap: 6px;">
             <h3 style="font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mut); margin: 4px 0 6px;">
-              🍲 Alimentos Fornecidos por Outros Jogadores (+35 ⚡)
+              ${esc(t("rest.playerFoodHeader"))}
             </h3>
         `;
 
@@ -128,19 +134,19 @@ export function openRestaurantModal() {
             hasPlayerItems = true;
             const cInfo = CROPS[foodId];
             const icon = cInfo?.emoji || itemIcon(foodId) || "🍲";
-            const name = cInfo?.namePt || itemName(foodId) || foodId;
+            const name = localizedCropLabel(foodId);
 
             contentHtml += `
               <div class="row" style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 6px;">
                 <span class="ico-lg">${icon}</span>
                 <div class="grow">
                   <strong style="font-size: 13px;">${esc(name)}</strong>
-                  <small style="color: var(--mut);">Vendedor: <b>${esc(item.sellerName || "Fazendeiro")}</b> · Stock: <b>${item.qty}</b></small>
+                  <small style="color: var(--mut);">${esc(t("rest.sellerStock", { name: item.sellerName || "?", qty: item.qty }))}</small>
                 </div>
                 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                   <span style="font-size: 12px; font-weight: 700; color: #f0b78a;">${item.price} 🥉</span>
                   <button class="btn gold small" data-buy-listing="${item.id}" data-food="${foodId}" type="button" ${bronzeBal < item.price ? "disabled" : ""}>
-                    Comer (+35 ⚡)
+                    ${esc(t("rest.eatFoodBtn"))}
                   </button>
                 </div>
               </div>
@@ -151,9 +157,9 @@ export function openRestaurantModal() {
         if (!hasPlayerItems) {
           contentHtml += `
             <div style="background: rgba(255,255,255,0.03); border: 1px dashed var(--line); border-radius: 12px; padding: 24px 16px; text-align: center; color: var(--mut); font-size: 13px;">
-              Nenhum jogador abasteceu o restaurante com refeições ainda.<br>
+              ${esc(t("rest.emptyTitle"))}<br>
               <span style="color: var(--gold); font-size: 12px; margin-top: 4px; display: inline-block;">
-                Abasteça o restaurante na aba acima para vender alimentos!
+                ${esc(t("rest.emptySub"))}
               </span>
             </div>
           `;
@@ -165,11 +171,11 @@ export function openRestaurantModal() {
         contentHtml += `
           <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px;">
             <p style="font-size: 12px; color: var(--mut); margin: 0; line-height: 1.4;">
-              Deposite colheitas do seu inventário no restaurante para alimentar a comunidade e lucrar moedas de bronze a cada compra!
+              ${esc(t("rest.supplyDesc"))}
             </p>
 
             <div>
-              <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">Escolha a Colheita / Alimento do seu Inventário:</label>
+              <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">${esc(t("rest.selectCropLabel"))}</label>
               <select id="supply-crop-select" style="width: 100%; padding: 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt); font-size: 14px;">
         `;
 
@@ -180,12 +186,12 @@ export function openRestaurantModal() {
           if (count > 0) {
             cropsFound++;
             const c = CROPS[cropId];
-            contentHtml += `<option value="${cropId}">${c.emoji} ${c.namePt || cropId} (Tens: ${count})</option>`;
+            contentHtml += `<option value="${cropId}">${esc(t("rest.cropOwnedOption", { emoji: c.emoji, name: localizedCropLabel(cropId), count }))}</option>`;
           }
         }
 
         if (cropsFound === 0) {
-          contentHtml += `<option value="" disabled selected>Nenhuma colheita no inventário (colha na quinta pública)</option>`;
+          contentHtml += `<option value="" disabled selected>${esc(t("rest.noCropsOption"))}</option>`;
         }
 
         contentHtml += `
@@ -194,17 +200,17 @@ export function openRestaurantModal() {
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
               <div>
-                <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">Quantidade a vender:</label>
+                <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">${esc(t("rest.qtyLabel"))}</label>
                 <input type="number" id="supply-qty-input" min="1" max="100" value="5" style="width: 100%; padding: 8px 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt);" />
               </div>
               <div>
-                <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">Preço por unidade (🥉):</label>
+                <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">${esc(t("rest.priceUnitLabel"))}</label>
                 <input type="number" id="supply-price-input" min="1" max="1000" value="15" style="width: 100%; padding: 8px 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt);" />
               </div>
             </div>
 
             <button id="submit-supply-btn" class="btn gold big" type="button" style="margin-top: 6px;" ${cropsFound === 0 ? "disabled" : ""}>
-              📦 Depositar e Abastecer Restaurante
+              ${esc(t("rest.supplySubmitBtn"))}
             </button>
           </div>
         `;
@@ -233,11 +239,11 @@ export function openRestaurantModal() {
       if (buyBreadBtn) {
         buyBreadBtn.onclick = async () => {
           if (!S.uid) {
-            toast("Inicie sessão para comprar", "bad");
+            toast(t("rest.signInBuy"), "bad");
             return;
           }
           if (bal("bronze") < breadCost) {
-            toast("Moedas de bronze insuficientes", "bad");
+            toast(t("msg.notEnough"), "bad");
             return;
           }
 
@@ -259,7 +265,6 @@ export function openRestaurantModal() {
             const data = await res.json();
             if (data && data.success) {
               playDungeonHeal();
-              // Update balance and energy in state and Firebase
               const newBronze = Math.max(0, bal("bronze") - (data.cost || breadCost));
               const curEnergy = energy().current;
               const newEnergy = Math.min(energy().max, curEnergy + (data.energyGain || breadEnergy));
@@ -269,13 +274,13 @@ export function openRestaurantModal() {
                 [savePath(S.uid, "wallet/bronze")]: newBronze,
                 [savePath(S.uid, "energy/current")]: newEnergy
               });
-              toast(`Pão consumido! +${data.energyGain} Energia ⚡`, "good");
+              toast(t("rest.breadSuccess", { n: data.energyGain || breadEnergy }), "good");
               fetchState(() => api.repaint());
             } else {
-              toast(data.error || "Erro ao comprar pão", "bad");
+              toast(data.error || t("rest.breadError"), "bad");
             }
           } catch (_) {
-            toast("Erro de conexão com o restaurante", "bad");
+            toast(t("rest.connError"), "bad");
           }
         };
       }
@@ -284,7 +289,7 @@ export function openRestaurantModal() {
       body.querySelectorAll("[data-buy-listing]").forEach((btn) => {
         btn.onclick = async () => {
           if (!S.uid) {
-            toast("Inicie sessão para comprar", "bad");
+            toast(t("rest.signInBuy"), "bad");
             return;
           }
           const listingId = btn.getAttribute("data-buy-listing");
@@ -320,13 +325,13 @@ export function openRestaurantModal() {
                 [savePath(S.uid, "wallet/bronze")]: newBronze,
                 [savePath(S.uid, "energy/current")]: newEnergy
               });
-              toast(`Alimento delicioso! +${data.energyGain || 35} Energia ⚡`, "good");
+              toast(t("rest.foodSuccess", { n: data.energyGain || 35 }), "good");
               fetchState(() => api.repaint());
             } else {
-              toast(data.error || "Erro na compra", "bad");
+              toast(data.error || t("rest.buyError"), "bad");
             }
           } catch (_) {
-            toast("Erro de conexão", "bad");
+            toast(t("rest.connError"), "bad");
           }
         };
       });
@@ -336,7 +341,7 @@ export function openRestaurantModal() {
       if (supplyBtn) {
         supplyBtn.onclick = async () => {
           if (!S.uid) {
-            toast("Inicie sessão para abastecer", "bad");
+            toast(t("rest.signInSupply"), "bad");
             return;
           }
           const cropId = body.querySelector("#supply-crop-select")?.value;
@@ -344,17 +349,17 @@ export function openRestaurantModal() {
           const price = Math.floor(Number(body.querySelector("#supply-price-input")?.value));
 
           if (!cropId) {
-            toast("Escolha uma colheita", "bad");
+            toast(t("rest.pickCrop"), "bad");
             return;
           }
           const itemId = cropItemId(cropId);
           const currentOwned = inv(itemId);
           if (isNaN(qty) || qty < 1 || currentOwned < qty) {
-            toast("Quantidade inválida ou insuficiente no inventário", "bad");
+            toast(t("rest.invalidQty"), "bad");
             return;
           }
           if (isNaN(price) || price < 1) {
-            toast("Preço inválido", "bad");
+            toast(t("rest.invalidPrice"), "bad");
             return;
           }
 
@@ -377,20 +382,19 @@ export function openRestaurantModal() {
             });
             const data = await res.json();
             if (data && data.success) {
-              // Deduct deposited crops from player's inventory
               const nextInv = Math.max(0, currentOwned - qty);
               S.save.inv[itemId] = nextInv;
               await commit({
                 [savePath(S.uid, `inv/${itemId}`)]: nextInv
               });
-              toast(`Restaurante abastecido com ${qty}x ${CROPS[cropId]?.namePt || cropId}!`, "good");
+              toast(t("rest.supplySuccess", { qty, name: localizedCropLabel(cropId) }), "good");
               activeTab = "eat";
               fetchState(() => api.repaint());
             } else {
-              toast(data.error || "Erro ao abastecer restaurante", "bad");
+              toast(data.error || t("rest.supplyError"), "bad");
             }
           } catch (_) {
-            toast("Erro de conexão", "bad");
+            toast(t("rest.connError"), "bad");
           }
         };
       }

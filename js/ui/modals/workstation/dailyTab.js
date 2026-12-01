@@ -111,7 +111,7 @@ export function renderDailyTab(cachedStatus, dailyResetLocalMs) {
       </div>
 
       <div class="ws-card">
-        <strong style="font-size: 13px;">🏅 ${esc(t("ws.dailyLeaderboard"))}</strong>
+        <strong style="font-size: 13px;">🏅 ${esc(t("ws.dailyLeaderboard"))} (${lb.length})</strong>
         ${lb.length > 0
           ? `<div class="ws-lb">${lbRowsHtml}</div>`
           : `<p class="muted" style="font-size: 12px;">${esc(t("ws.dailyEmpty"))}</p>`}

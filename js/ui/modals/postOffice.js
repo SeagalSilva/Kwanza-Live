@@ -4,7 +4,7 @@
 //  - Claim individual rewards or "Receber Tudo" in 1 click
 // ─────────────────────────────────────────────────────────────
 import { openModal } from "../modal.js";
-import { t, fmtNum } from "../../i18n.js";
+import { t, fmtNum, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { getMailState, fetchInbox, claimMail, claimAllMail, markMailRead } from "../../systems/mail.js";
 
@@ -95,7 +95,8 @@ export function openPostOffice() {
             `;
           }
 
-          const dateStr = m.createdAt ? new Date(m.createdAt).toLocaleDateString("pt-PT", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+          const dateLocale = getLang() === "pt" ? "pt-PT" : "en-US";
+          const dateStr = m.createdAt ? new Date(m.createdAt).toLocaleDateString(dateLocale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 
           return `
             <div class="mail-card ${!m.read ? "unread" : ""} ${isVip ? "vip-letter" : ""}" data-mail-id="${esc(m.id)}">

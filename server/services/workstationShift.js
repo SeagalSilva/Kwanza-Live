@@ -355,7 +355,7 @@ export function getShiftPoolView(uid, now = Date.now()) {
   const totalDepositedPP = list.reduce((sum, item) => sum + item.depositedPP, 0);
   const poolBronze = list.reduce((sum, item) => sum + item.estimatedBronze, 0);
   const participantsCount = list.length;
-  const leaderboard = list.slice(0, 25).map((item, idx) => ({
+  const leaderboard = list.map((item, idx) => ({
     uid: item.uid,
     name: item.name,
     rank: idx + 1,

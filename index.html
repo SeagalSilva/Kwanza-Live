@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" translate="no" class="notranslate">
 <head>
   <meta charset="utf-8">
+  <meta name="google" content="notranslate">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#0e1712">
   <title>Kwanza Live</title>
@@ -111,8 +112,8 @@
 
       <aside id="game-ad-sign" class="game-ad-sign" aria-hidden="true">
         <div class="game-ad-sign-head">
-          <span id="game-ad-sign-title">🪧 Placa do Bairro</span>
-          <button id="game-ad-sign-close" type="button" class="game-ad-sign-close" aria-label="Close">✕</button>
+          <span>🪧 <span id="game-ad-sign-title" data-i18n="ad.signTitle">Town Billboard</span></span>
+          <button id="game-ad-sign-close" type="button" class="game-ad-sign-close" data-i18n-title="ad.signDismiss" aria-label="Close">✕</button>
         </div>
         <div class="game-ad-sign-body">
           <div id="adslab-banner-unit-n271qherh"></div>
@@ -130,7 +131,7 @@
       <div class="hud-side">
         <button id="btn-inv" class="round" type="button" data-i18n-title="hud.inventory">🎒</button>
         <button id="btn-wallet" class="round" type="button" data-i18n-title="hud.wallet">👛</button>
-        <button id="btn-mail" class="round" type="button" data-i18n-title="hud.mail" title="Correio">📮<span id="mail-unread-dot" class="hud-mail-dot" hidden></span></button>
+        <button id="btn-mail" class="round" type="button" data-i18n-title="hud.mail">📮<span id="mail-unread-dot" class="hud-mail-dot" hidden></span></button>
         <button id="btn-chat" class="round" type="button" data-i18n-title="hud.chat">💬</button>
         <button id="btn-sound" class="round" type="button" data-i18n-title="hud.sound">🔊</button>
       </div>
@@ -140,7 +141,7 @@
       <div id="chat-widget" class="chat-widget">
         <div id="chat-messages" class="chat-messages"></div>
         <form id="chat-form" class="chat-form">
-          <input id="chat-input" type="text" maxlength="120" data-i18n-placeholder="chat.placeholder" placeholder="Say something..." autocomplete="off" />
+          <input id="chat-input" type="text" maxlength="120" data-i18n-ph="chat.placeholder" placeholder="Say something..." autocomplete="off" />
           <button type="submit" class="btn gold small" id="chat-send">➤</button>
         </form>
       </div>
