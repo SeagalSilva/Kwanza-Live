@@ -10,9 +10,27 @@ import {
   normalizeGovState,
   normalizeMarketConfig
 } from "../server/db.js";
-import { getShiftPoolView, CYCLE_DURATION_MS } from "../server/services/workstationShift.js";
-import { getDailyPoolView, recordDailyPoints, getUtcDateKey } from "../server/services/dailyPool.js";
-import { buildPublicPoolBoardEnvelope, mergeUserPoolLedgerIntoDb } from "../server/services/firebasePoolSync.js";
+import {
+  getShiftPoolView,
+  beginShiftClaim,
+  confirmShiftClaim,
+  syncUserShiftClaimable,
+  CYCLE_DURATION_MS
+} from "../server/services/workstationShift.js";
+import {
+  getDailyPoolView,
+  recordDailyPoints,
+  getUtcDateKey,
+  beginDailyPoolClaim,
+  confirmDailyPoolClaim,
+  settlePastDailyPools
+} from "../server/services/dailyPool.js";
+import {
+  buildPublicPoolBoardEnvelope,
+  buildSignedUserPoolLedger,
+  buildUserPoolLedgerPayload,
+  mergeUserPoolLedgerIntoDb
+} from "../server/services/firebasePoolSync.js";
 import { buildRtdbGovSnapshot } from "../server/services/firebaseGovSync.js";
 import { applyMapConfig, LAND_META } from "../js/world/map.js";
 import { CROPS, applyMarketConfig } from "../js/data/crops.js";
@@ -209,3 +227,158 @@ test("market config normalization and cold-instance gov snapshots protect admin-
     applyMarketConfig(createDefaultMarketConfig());
   }
 });
+
+test("absent player recovers and claims 30-min Shift prizes after cold restart and keeps unclaimed rows beyond 30 entries", () => {
+  const prevUsers = JSON.parse(JSON.stringify(dbState.workstationUsers || {}));
+  const prevDays = JSON.parse(JSON.stringify(dbState.dailyPool?.days || {}));
+
+  const depositTime = Date.now() - 2 * 60 * 60 * 1000; // 2 hours ago (4 shift cycles prior)
+  const oldCycleId = Math.floor(depositTime / CYCLE_DURATION_MS);
+  const returnTime = depositTime + 2 * 60 * 60 * 1000;
+  const uidA = `__test_absent_shift_${depositTime}`;
+
+  try {
+    dbState.workstationUsers = {};
+    dbState.dailyPool.days = {};
+
+    dbState.workstationUsers[uidA] = {
+      cycleId: oldCycleId,
+      name: "Viajante",
+      depositedPP: 200,
+      firstDepositedAt: depositTime,
+      updatedAt: depositTime,
+      readyToClaimBronze: 0,
+      history: [],
+      claimedShiftCycles: {},
+      pendingTx: {},
+      pendingClaim: null,
+      pendingShiftClaims: {},
+      dailyReadyToClaimBronze: 0,
+      pendingDailyClaim: null,
+      pendingDailyClaims: {},
+      claimedDailyDates: {},
+      dailyHistory: []
+    };
+
+    // Player goes offline right after depositing; RTDB backup was written at depositTime
+    const signedLedger = buildSignedUserPoolLedger(uidA, depositTime);
+    assert.ok(signedLedger, "Signed ledger must be created at deposit time");
+
+    // Simulate cold server restart 2 hours later
+    dbState.workstationUsers = {};
+    assert.equal(mergeUserPoolLedgerIntoDb(uidA, signedLedger, returnTime), true);
+
+    const recoveredUser = dbState.workstationUsers[uidA];
+    assert.ok(recoveredUser, "Absent user record must be restored");
+    const ready = syncUserShiftClaimable(recoveredUser, returnTime);
+    assert.equal(ready, 10, "5% of 200 PP = 10 bronze must be claimable after absence");
+
+    // Add 32 newer already-claimed cycles and confirm old unclaimed row inside 7 days is NOT truncated in RTDB payload
+    for (let i = 1; i <= 32; i++) {
+      recoveredUser.history.unshift({
+        cycleId: oldCycleId + i,
+        depositedPP: 100,
+        bronzeEarned: 5,
+        completedAt: returnTime - i * 1000,
+        claimed: true,
+        claimedAt: returnTime - i * 1000
+      });
+    }
+    const payload = buildUserPoolLedgerPayload(uidA, returnTime);
+    assert.ok(
+      payload.history.some((r) => r.cycleId === oldCycleId && !r.claimed && r.bronzeEarned === 10),
+      "Unclaimed shift reward beyond 30 newer entries must be preserved in RTDB backup"
+    );
+
+    const claim = beginShiftClaim(uidA, null, returnTime);
+    assert.equal(claim.allowed, true);
+    assert.equal(claim.claimedBronze, 10);
+    assert.equal(confirmShiftClaim(uidA, claim.claimId, returnTime + 50), true);
+    assert.equal(syncUserShiftClaimable(recoveredUser, returnTime + 100), 0);
+  } finally {
+    dbState.workstationUsers = prevUsers;
+    dbState.dailyPool.days = prevDays;
+  }
+});
+
+test("absent player recovers Daily Pool prize even when day already settled before return, and expires after 7 days", () => {
+  const prevUsers = JSON.parse(JSON.stringify(dbState.workstationUsers || {}));
+  const prevDays = JSON.parse(JSON.stringify(dbState.dailyPool?.days || {}));
+
+  const now = Date.now();
+  const twoDaysAgoMs = now - 2 * 24 * 60 * 60 * 1000;
+  const dateD2 = getUtcDateKey(twoDaysAgoMs);
+  const uidA = `__test_absent_daily_a_${now}`;
+  const uidB = `__test_absent_daily_b_${now}`;
+
+  try {
+    // Player A earns 300 PP on D-2 (e.g. from Mines/Forest/Dungeon/Crops) and goes offline before midnight
+    dbState.workstationUsers = {};
+    dbState.dailyPool.days = {};
+    recordDailyPoints(uidA, "Ausente", 300, twoDaysAgoMs, "earned");
+
+    // Public board & private ledger snapshot captured for Player A before going offline (or on D-1 when logging in on another server)
+    const envA = buildPublicPoolBoardEnvelope(uidA, twoDaysAgoMs + 60_000);
+    assert.ok(envA && envA.payload.recentDaily[dateD2], "Public board envelope must preserve D-2 points");
+
+    // Simulate Cold Instance 2 where Player B also played D-2 and settled D-2 WITHOUT Player A synced yet
+    dbState.workstationUsers = {};
+    dbState.dailyPool.days = {};
+    recordDailyPoints(uidB, "Presente", 500, twoDaysAgoMs + 120_000, "deposited");
+    settlePastDailyPools(now);
+    assert.equal(dbState.dailyPool.days[dateD2].settled, true, "D-2 must be settled by returning Player B");
+    assert.equal(dbState.dailyPool.days[dateD2].players[uidA], undefined, "Player A was absent during settlement");
+
+    // Player A finally returns 2 days later (< 7 days): sync merges Player A's board/ledger
+    assert.equal(mergeUserPoolLedgerIntoDb(uidA, envA, now), true);
+
+    const viewA = getDailyPoolView(uidA, now);
+    assert.equal(viewA.dailyReadyToClaimBronze, 12, "4% of 300 PP = 12 bronze recovered for absent Player A");
+    assert.ok(viewA.unclaimedDates.includes(dateD2), "D-2 must appear in unclaimedDates");
+
+    const claim = beginDailyPoolClaim(uidA, null, now);
+    assert.equal(claim.allowed, true);
+    assert.equal(claim.claimedBronze, 12);
+    assert.deepEqual(claim.claimedDates, [dateD2]);
+    assert.equal(confirmDailyPoolClaim(uidA, claim.claimId, now + 50), true);
+    assert.equal(getDailyPoolView(uidA, now + 100).dailyReadyToClaimBronze, 0);
+
+    // Verify 7-day unclaimed expiration rule
+    const uidExpired = `__test_expired_daily_${now}`;
+    const tenDaysAgoMs = now - 10 * 24 * 60 * 60 * 1000;
+    const dateD10 = getUtcDateKey(tenDaysAgoMs);
+    dbState.workstationUsers[uidExpired] = {
+      cycleId: Math.floor(now / CYCLE_DURATION_MS),
+      name: "Expirado",
+      depositedPP: 0,
+      readyToClaimBronze: 0,
+      history: [],
+      claimedShiftCycles: {},
+      pendingTx: {},
+      pendingClaim: null,
+      pendingShiftClaims: {},
+      dailyReadyToClaimBronze: 8,
+      pendingDailyClaim: null,
+      pendingDailyClaims: {},
+      claimedDailyDates: {},
+      dailyHistory: [{
+        date: dateD10,
+        rank: 1,
+        participantsCount: 1,
+        points: 200,
+        bronzeEarned: 8,
+        inTop: true,
+        tier: "under11",
+        settledAt: tenDaysAgoMs,
+        claimed: false,
+        claimedAt: null
+      }]
+    };
+    const expiredView = getDailyPoolView(uidExpired, now);
+    assert.equal(expiredView.dailyReadyToClaimBronze, 0, "Unclaimed prizes older than 7 days must expire");
+  } finally {
+    dbState.workstationUsers = prevUsers;
+    dbState.dailyPool.days = prevDays;
+  }
+});
+

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
+import { resolveOptionalFirebaseUid, persistUserPoolToFirebase } from "../services/firebasePoolSync.js";
 import {
   DUNGEON_PHASES,
   getPhaseConfig,
@@ -461,9 +462,12 @@ router.post("/pickup-drop", (req, res) => {
   });
 });
 
-router.post("/next-floor", (req, res) => {
-  const { uid, name } = req.body || {};
-  if (!uid) return res.status(400).json({ error: "Missing uid" });
+router.post("/next-floor", async (req, res) => {
+  const { uid: rawUid, name } = req.body || {};
+  if (!rawUid) return res.status(400).json({ error: "Missing uid" });
+
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid);
 
   const now = Date.now();
   const user = getOrCreateUser(uid, name);
@@ -482,8 +486,11 @@ router.post("/next-floor", (req, res) => {
     const bankedLoot = run.bag ? JSON.parse(JSON.stringify(run.bag)) : createEmptyBag();
     let dailyPoints = null;
     if ((bankedLoot.pp || 0) > 0) {
-      const updated = recordDailyPoints(String(uid), user.name, bankedLoot.pp, now);
+      const updated = recordDailyPoints(uid, user.name, bankedLoot.pp, now);
       dailyPoints = updated?.points ?? null;
+      if (auth.idToken) {
+        persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+      }
     }
 
     user.activeRun = null;
@@ -520,9 +527,12 @@ router.post("/next-floor", (req, res) => {
 });
 
 // Safe extraction via Dungeon Exit Door: banks run.bag loot to wallet & Daily Pool
-router.post("/extract", (req, res) => {
-  const { uid, name } = req.body || {};
-  if (!uid) return res.status(400).json({ error: "Missing uid" });
+router.post("/extract", async (req, res) => {
+  const { uid: rawUid, name } = req.body || {};
+  if (!rawUid) return res.status(400).json({ error: "Missing uid" });
+
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid);
 
   const now = Date.now();
   const user = getOrCreateUser(uid, name);
@@ -536,8 +546,11 @@ router.post("/extract", (req, res) => {
   const bankedLoot = run.bag ? JSON.parse(JSON.stringify(run.bag)) : createEmptyBag();
   let dailyPoints = null;
   if ((bankedLoot.pp || 0) > 0) {
-    const updated = recordDailyPoints(String(uid), user.name, bankedLoot.pp, now);
+    const updated = recordDailyPoints(uid, user.name, bankedLoot.pp, now);
     dailyPoints = updated?.points ?? null;
+    if (auth.idToken) {
+      persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+    }
   }
 
   user.activeRun = null;

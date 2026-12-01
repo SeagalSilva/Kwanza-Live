@@ -6,6 +6,7 @@ import { dbState, saveDb } from "../db.js";
 import { verifyFirebaseIdToken } from "./firebaseGovSync.js";
 import {
   getUtcDateKey,
+  calculateDailyPoolDistribution,
   ensureWorkstationUserRecord,
   reconcileClientClaimedDailyDates,
   settlePastDailyPools,
@@ -50,6 +51,7 @@ function signLedger(uid, payloadObj) {
 
 function verifyLedgerSignature(uid, ledger) {
   if (!ledger || typeof ledger !== "object" || !ledger.payload || typeof ledger.payload !== "object") return false;
+  if (ledger.payload.uid && String(ledger.payload.uid) !== String(uid)) return false;
   const { secret, isConfigured } = getPoolSigningSecret();
   const canonical = JSON.stringify(ledger.payload);
   const expected = crypto.createHmac("sha256", secret).update(`${uid}:${canonical}`).digest("base64url");
@@ -80,11 +82,46 @@ async function rtdbRequest(method, dbPath, authToken, bodyPayload = undefined) {
   return true;
 }
 
+function selectBackedUpHistoryRows(rows, maxBase = 30) {
+  const arr = Array.isArray(rows) ? rows : [];
+  const selected = [];
+  for (const row of arr) {
+    if (!row) continue;
+    if (selected.length < maxBase || (!row.claimed && (row.bronzeEarned || 0) > 0)) {
+      selected.push(row);
+    }
+  }
+  return selected;
+}
+
+function collectRecentDailyEntries(uid, fallbackName = "Jogador", nowMs = Date.now(), maxDays = 7) {
+  const days = dbState.dailyPool?.days || {};
+  const cutoffDate = getUtcDateKey(nowMs - (maxDays - 1) * 24 * 60 * 60 * 1000);
+  const out = {};
+  for (const [dateKey, dayObj] of Object.entries(days)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey < cutoffDate) continue;
+    const p = dayObj?.players?.[uid];
+    if (!p || (Number(p.points) || 0) <= 0) continue;
+    out[dateKey] = {
+      date: dateKey,
+      name: String(p.name || fallbackName || "Jogador").slice(0, 32),
+      points: Math.max(0, Math.floor(Number(p.points) || 0)),
+      earnedPoints: Math.max(0, Math.floor(Number(p.earnedPoints) || 0)),
+      unspentEarnedPoints: Math.max(0, Math.floor(Number(p.unspentEarnedPoints) || 0)),
+      depositedPoints: Math.max(0, Math.floor(Number(p.depositedPoints) || 0)),
+      firstEarnedAt: Number(p.firstEarnedAt) || nowMs,
+      updatedAt: Number(p.updatedAt) || nowMs
+    };
+  }
+  return out;
+}
+
 export function buildUserPoolLedgerPayload(uid, nowMs = Date.now()) {
   const user = dbState.workstationUsers?.[uid];
   if (!user) return null;
   const todayUtc = getUtcDateKey(nowMs);
-  const todayPlayer = dbState.dailyPool?.days?.[todayUtc]?.players?.[uid] || null;
+  const recentDaily = collectRecentDailyEntries(uid, user.name, nowMs, 7);
+  const todayDaily = recentDaily[todayUtc] || null;
 
   return {
     v: 1,
@@ -94,7 +131,7 @@ export function buildUserPoolLedgerPayload(uid, nowMs = Date.now()) {
     depositedPP: Math.max(0, Math.floor(Number(user.depositedPP) || 0)),
     firstDepositedAt: Number(user.firstDepositedAt) || 0,
     legacyShiftSurplusBronze: Math.max(0, Math.floor(Number(user.legacyShiftSurplusBronze) || 0)),
-    history: (Array.isArray(user.history) ? user.history : []).slice(0, 30).map((row) => ({
+    history: selectBackedUpHistoryRows(user.history, 30).map((row) => ({
       cycleId: Number(row.cycleId),
       depositedPP: Math.max(0, Math.floor(Number(row.depositedPP) || 0)),
       bronzeEarned: Math.max(0, Math.floor(Number(row.bronzeEarned) || 0)),
@@ -102,7 +139,7 @@ export function buildUserPoolLedgerPayload(uid, nowMs = Date.now()) {
       claimed: Boolean(row.claimed),
       claimedAt: row.claimedAt ? Number(row.claimedAt) : null
     })),
-    dailyHistory: (Array.isArray(user.dailyHistory) ? user.dailyHistory : []).slice(0, 30).map((row) => ({
+    dailyHistory: selectBackedUpHistoryRows(user.dailyHistory, 30).map((row) => ({
       date: String(row.date || ""),
       rank: Math.max(1, Math.floor(Number(row.rank) || 1)),
       participantsCount: Math.max(1, Math.floor(Number(row.participantsCount) || 1)),
@@ -114,18 +151,8 @@ export function buildUserPoolLedgerPayload(uid, nowMs = Date.now()) {
       claimed: Boolean(row.claimed),
       claimedAt: row.claimedAt ? Number(row.claimedAt) : null
     })),
-    todayDaily: todayPlayer
-      ? {
-          date: todayUtc,
-          name: String(todayPlayer.name || user.name || "Jogador").slice(0, 32),
-          points: Math.max(0, Math.floor(Number(todayPlayer.points) || 0)),
-          earnedPoints: Math.max(0, Math.floor(Number(todayPlayer.earnedPoints) || 0)),
-          unspentEarnedPoints: Math.max(0, Math.floor(Number(todayPlayer.unspentEarnedPoints) || 0)),
-          depositedPoints: Math.max(0, Math.floor(Number(todayPlayer.depositedPoints) || 0)),
-          firstEarnedAt: Number(todayPlayer.firstEarnedAt) || nowMs,
-          updatedAt: Number(todayPlayer.updatedAt) || nowMs
-        }
-      : null,
+    todayDaily,
+    recentDaily,
     updatedAt: nowMs
   };
 }
@@ -249,27 +276,40 @@ export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now()) {
     user.dailyHistory.sort((a, b) => String(b?.date || "").localeCompare(String(a?.date || "")));
   }
 
-  // Merge dailyPool entry (for today OR a past unsettled day)
+  // Merge dailyPool entries (today AND any recent days from offline/multi-instance sessions)
+  const dailyMap = {};
+  if (p.recentDaily && typeof p.recentDaily === "object") {
+    for (const [k, row] of Object.entries(p.recentDaily)) {
+      if (row && typeof row === "object" && /^\d{4}-\d{2}-\d{2}$/.test(String(row.date || k))) {
+        dailyMap[String(row.date || k)] = row;
+      }
+    }
+  }
   if (p.todayDaily && /^\d{4}-\d{2}-\d{2}$/.test(String(p.todayDaily.date || ""))) {
-    const d = p.todayDaily;
+    dailyMap[String(p.todayDaily.date)] = p.todayDaily;
+  }
+
+  const todayUtc = getUtcDateKey(nowMs);
+  for (const [dateKey, d] of Object.entries(dailyMap)) {
     if (!dbState.dailyPool) dbState.dailyPool = { days: {}, pendingSellTx: {} };
     if (!dbState.dailyPool.days) dbState.dailyPool.days = {};
-    if (!dbState.dailyPool.days[d.date]) {
-      dbState.dailyPool.days[d.date] = { settled: false, players: {} };
+    if (!dbState.dailyPool.days[dateKey]) {
+      dbState.dailyPool.days[dateKey] = { settled: false, players: {} };
     }
-    const dayObj = dbState.dailyPool.days[d.date];
+    const dayObj = dbState.dailyPool.days[dateKey];
+    if (!dayObj.players) dayObj.players = {};
+    const cur = dayObj.players[uid];
+    const curPts = Math.max(0, Math.floor(Number(cur?.points) || 0));
+    const snapPts = Math.max(0, Math.floor(Number(d.points) || 0));
+    const snapUpdated = Number(d.updatedAt) || 0;
+    const curUpdated = Number(cur?.updatedAt) || 0;
+    const cleanName = String(d.name || cur?.name || user.name || "Jogador").slice(0, 32);
+    const curFirst = Number(cur?.firstEarnedAt) || 0;
+    const snapFirst = Number(d.firstEarnedAt) || 0;
+    const firstEarnedAt = curFirst && snapFirst ? Math.min(curFirst, snapFirst) : (curFirst || snapFirst || nowMs);
+
     if (!dayObj.settled) {
-      if (!dayObj.players) dayObj.players = {};
-      const cur = dayObj.players[uid];
-      const curPts = Math.max(0, Math.floor(Number(cur?.points) || 0));
-      const snapPts = Math.max(0, Math.floor(Number(d.points) || 0));
-      const snapUpdated = Number(d.updatedAt) || 0;
-      const curUpdated = Number(cur?.updatedAt) || 0;
       if (!cur || snapPts > curPts || (snapPts === curPts && snapUpdated > curUpdated)) {
-        const cleanName = String(d.name || cur?.name || user.name || "Jogador").slice(0, 32);
-        const curFirst = Number(cur?.firstEarnedAt) || 0;
-        const snapFirst = Number(d.firstEarnedAt) || 0;
-        const firstEarnedAt = curFirst && snapFirst ? Math.min(curFirst, snapFirst) : (curFirst || snapFirst || nowMs);
         dayObj.players[uid] = {
           name: cleanName,
           points: snapPts,
@@ -281,6 +321,42 @@ export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now()) {
         };
         dirty = true;
       }
+    } else if (dateKey < todayUtc && snapPts > 0 && !cur) {
+      // Late-arriving absent player for an already-settled past day: reconstruct their row and award their earned payout
+      dayObj.players[uid] = {
+        name: cleanName,
+        points: snapPts,
+        earnedPoints: Math.max(0, Math.floor(Number(d.earnedPoints) || 0)),
+        unspentEarnedPoints: Math.max(0, Math.floor(Number(d.unspentEarnedPoints) || 0)),
+        depositedPoints: Math.max(0, Math.floor(Number(d.depositedPoints) || 0)),
+        firstEarnedAt,
+        updatedAt: Math.max(snapUpdated, nowMs)
+      };
+      const alreadyInHist = user.dailyHistory.some((h) => h && h.date === dateKey);
+      if (!alreadyInHist) {
+        const dist = calculateDailyPoolDistribution(dayObj);
+        const entry = dist.entries.find((e) => e.uid === uid);
+        if (entry) {
+          const dayEndedAt = Date.parse(`${dateKey}T23:59:59.999Z`);
+          const settledAt = Number(dayObj.settledAt) || (Number.isFinite(dayEndedAt) ? Math.min(nowMs, dayEndedAt + 1) : nowMs);
+          const alreadyClaimedTs = user.claimedDailyDates?.[dateKey] || null;
+          const noPayout = entry.rewardBronze <= 0;
+          user.dailyHistory.unshift({
+            date: dateKey,
+            rank: entry.rank,
+            participantsCount: dist.participantsCount,
+            points: entry.points,
+            bronzeEarned: entry.rewardBronze,
+            inTop: entry.inTop,
+            tier: dist.ruleTier,
+            settledAt,
+            claimed: Boolean(alreadyClaimedTs || noPayout),
+            claimedAt: alreadyClaimedTs || (noPayout ? nowMs : null)
+          });
+          user.dailyHistory.sort((a, b) => String(b?.date || "").localeCompare(String(a?.date || "")));
+        }
+      }
+      dirty = true;
     }
   }
 
@@ -340,8 +416,9 @@ export async function hydrateUserPoolFromFirebase(uid, idToken, { force = false 
 export function buildPublicPoolBoardEnvelope(uid, nowMs = Date.now()) {
   const user = dbState.workstationUsers?.[uid];
   const todayUtc = getUtcDateKey(nowMs);
-  const todayPlayer = dbState.dailyPool?.days?.[todayUtc]?.players?.[uid] || null;
-  if (!user && !todayPlayer) return null;
+  const recentDaily = collectRecentDailyEntries(uid, user?.name || "Jogador", nowMs, 7);
+  const todayPlayer = recentDaily[todayUtc] || null;
+  if (!user && Object.keys(recentDaily).length === 0) return null;
 
   const payload = {
     v: 1,
@@ -350,18 +427,8 @@ export function buildPublicPoolBoardEnvelope(uid, nowMs = Date.now()) {
     cycleId: Number(user?.cycleId) || Math.floor(nowMs / CYCLE_DURATION_MS),
     depositedPP: Math.max(0, Math.floor(Number(user?.depositedPP) || 0)),
     firstDepositedAt: Number(user?.firstDepositedAt) || 0,
-    todayDaily: todayPlayer
-      ? {
-          date: todayUtc,
-          name: String(todayPlayer.name || user?.name || "Jogador").slice(0, 32),
-          points: Math.max(0, Math.floor(Number(todayPlayer.points) || 0)),
-          earnedPoints: Math.max(0, Math.floor(Number(todayPlayer.earnedPoints) || 0)),
-          unspentEarnedPoints: Math.max(0, Math.floor(Number(todayPlayer.unspentEarnedPoints) || 0)),
-          depositedPoints: Math.max(0, Math.floor(Number(todayPlayer.depositedPoints) || 0)),
-          firstEarnedAt: Number(todayPlayer.firstEarnedAt) || nowMs,
-          updatedAt: Number(todayPlayer.updatedAt) || nowMs
-        }
-      : null,
+    todayDaily: todayPlayer,
+    recentDaily,
     updatedAt: nowMs
   };
   const { sig, bootId } = signLedger(uid, payload);

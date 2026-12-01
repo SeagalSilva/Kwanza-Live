@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
+import { resolveOptionalFirebaseUid, persistUserPoolToFirebase } from "../services/firebasePoolSync.js";
 
 const router = Router();
 
@@ -153,9 +154,12 @@ router.get("/state", (req, res) => {
   });
 });
 
-router.post("/chop", (req, res) => {
-  const { treeId, uid, name, energyCurrent } = req.body || {};
-  if (!treeId || !uid) return res.status(400).json({ error: "Missing treeId or uid" });
+router.post("/chop", async (req, res) => {
+  const { treeId, uid: rawUid, name, energyCurrent } = req.body || {};
+  if (!treeId || !rawUid) return res.status(400).json({ error: "Missing treeId or uid" });
+
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid);
 
   ensureForestState();
   const now = Date.now();
@@ -178,8 +182,11 @@ router.post("/chop", (req, res) => {
     tree.respawnAt = now + 35_000;
     loot = rollTreeLoot(tree.tier);
     if (loot.pp > 0) {
-      const updated = recordDailyPoints(String(uid), name, loot.pp, now);
+      const updated = recordDailyPoints(uid, name, loot.pp, now);
       dailyPoints = updated?.points ?? null;
+      if (auth.idToken) {
+        persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+      }
     }
   }
 

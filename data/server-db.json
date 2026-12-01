@@ -4,7 +4,7 @@
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
       "cycleId": 997871,
-      "depositedPP": 159,
+      "depositedPP": 364,
       "readyToClaimBronze": 0,
       "history": [
         {
@@ -156,7 +156,7 @@
         "2026-11-28": 1796137208154
       },
       "pendingDailyClaims": {},
-      "updatedAt": 1796168590949,
+      "updatedAt": 1796169009718,
       "pendingDailyClaim": null,
       "legacyShiftSurplusBronze": 0
     },
@@ -260,6 +260,39 @@
         }
       ],
       "firstDepositedAt": 0
+    },
+    "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
+      "cycleId": 997871,
+      "depositedPP": 231,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Gojo",
+      "firstDepositedAt": 1796169174822
+    },
+    "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
+      "cycleId": 997871,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "KennyCosta"
     }
   },
   "govState": {
@@ -492,6 +525,7 @@
       "sell": 28
     }
   },
+  "marketUpdatedAt": 0,
   "dailyPool": {
     "days": {
       "2026-11-22": {
@@ -594,10 +628,28 @@
             "name": "SeagalSilva",
             "points": 2697,
             "earnedPoints": 2663,
-            "unspentEarnedPoints": 633,
-            "depositedPoints": 2064,
+            "unspentEarnedPoints": 428,
+            "depositedPoints": 2269,
             "firstEarnedAt": 1796138780331,
-            "updatedAt": 1796168590949
+            "updatedAt": 1796169075888
+          },
+          "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
+            "name": "Gojo",
+            "points": 231,
+            "earnedPoints": 59,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 231,
+            "firstEarnedAt": 1796169125111,
+            "updatedAt": 1796169225856
+          },
+          "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
+            "name": "KennyCosta",
+            "points": 650,
+            "earnedPoints": 650,
+            "unspentEarnedPoints": 65,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796165320569,
+            "updatedAt": 1796169205849
           }
         }
       }

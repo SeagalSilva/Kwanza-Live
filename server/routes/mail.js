@@ -18,6 +18,7 @@ import {
 import {
   resolveOptionalFirebaseUid,
   hydrateUserPoolFromFirebase,
+  syncAllPlayersPoolFromFirebase,
   persistUserPoolToFirebase
 } from "../services/firebasePoolSync.js";
 
@@ -81,7 +82,12 @@ router.get("/inbox/:uid", async (req, res) => {
   const knownShiftCycles = req.query.claimedShifts ? String(req.query.claimedShifts) : null;
 
   if (auth.idToken) {
-    await hydrateUserPoolFromFirebase(uid, auth.idToken);
+    await Promise.all([
+      hydrateUserPoolFromFirebase(uid, auth.idToken),
+      syncAllPlayersPoolFromFirebase(auth.idToken)
+    ]);
+  } else {
+    await syncAllPlayersPoolFromFirebase("");
   }
 
   settlePastDailyPools();

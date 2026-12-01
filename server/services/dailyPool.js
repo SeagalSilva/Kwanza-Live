@@ -407,6 +407,8 @@ export function settlePastDailyPools(nowMs = Date.now()) {
     if (!dayObj || dayObj.settled) continue;
 
     const dist = calculateDailyPoolDistribution(dayObj);
+    const dayEndedAt = Date.parse(`${dateKey}T23:59:59.999Z`);
+    const effectiveSettledAt = Number.isFinite(dayEndedAt) ? Math.min(nowMs, dayEndedAt + 1) : nowMs;
     for (const entry of dist.entries) {
       const user = ensureWorkstationUserRecord(entry.uid);
       const alreadyHasDate = user.dailyHistory.some((h) => h && h.date === dateKey);
@@ -421,7 +423,7 @@ export function settlePastDailyPools(nowMs = Date.now()) {
           bronzeEarned: entry.rewardBronze,
           inTop: entry.inTop,
           tier: dist.ruleTier,
-          settledAt: nowMs,
+          settledAt: effectiveSettledAt,
           claimed: Boolean(alreadyClaimedTs || noPayout),
           claimedAt: alreadyClaimedTs || (noPayout ? nowMs : null)
         });
@@ -436,11 +438,11 @@ export function settlePastDailyPools(nowMs = Date.now()) {
           user.dailyHistory = kept;
         }
       }
-      syncUserDailyClaimable(user);
+      syncUserDailyClaimable(user, nowMs);
     }
 
     dayObj.settled = true;
-    dayObj.settledAt = nowMs;
+    dayObj.settledAt = effectiveSettledAt;
     dayObj.summary = {
       participantsCount: dist.participantsCount,
       totalPoints: dist.totalPoints,
@@ -597,7 +599,7 @@ export function getDailyPoolView(uid, nowMs = Date.now(), knownClaimedDates = nu
     myRank: myEntry ? myEntry.rank : null,
     myInTop: myEntry ? myEntry.inTop : false,
     myEstimatedBronze: myEntry ? myEntry.rewardBronze : 0,
-    dailyReadyToClaimBronze: user ? syncUserDailyClaimable(user) : 0,
+    dailyReadyToClaimBronze: user ? syncUserDailyClaimable(user, nowMs) : 0,
     unclaimedDates,
     dailyHistory: user ? user.dailyHistory : [],
     leaderboard
@@ -626,7 +628,7 @@ export function beginDailyPoolClaim(uid, knownClaimedDates = null, nowMs = Date.
       claimedBronze: 0,
       claimedDates: [],
       claimId: null,
-      dailyReadyToClaimBronze: syncUserDailyClaimable(user)
+      dailyReadyToClaimBronze: syncUserDailyClaimable(user, nowMs)
     };
   }
 
@@ -642,7 +644,7 @@ export function beginDailyPoolClaim(uid, knownClaimedDates = null, nowMs = Date.
   }
 
   if (totalBronze <= 0 || targetRows.length === 0) {
-    syncUserDailyClaimable(user);
+    syncUserDailyClaimable(user, nowMs);
     saveDb();
     return {
       allowed: false,
@@ -670,7 +672,7 @@ export function beginDailyPoolClaim(uid, knownClaimedDates = null, nowMs = Date.
     updatedAt: nowMs
   };
   user.pendingDailyClaim = { claimId, amount: totalBronze, dates: claimedDates, at: nowMs };
-  syncUserDailyClaimable(user);
+  syncUserDailyClaimable(user, nowMs);
   saveDb();
 
   return {
@@ -713,7 +715,7 @@ export function confirmDailyPoolClaim(uid, claimId, nowMs = Date.now()) {
   if (user.pendingDailyClaim && user.pendingDailyClaim.claimId === claimId) {
     user.pendingDailyClaim = null;
   }
-  syncUserDailyClaimable(user);
+  syncUserDailyClaimable(user, nowMs);
   saveDb();
   return true;
 }
@@ -740,7 +742,7 @@ export function rollbackDailyPoolClaim(uid, claimId, nowMs = Date.now()) {
   if (user.pendingDailyClaim && user.pendingDailyClaim.claimId === claimId) {
     user.pendingDailyClaim = null;
   }
-  syncUserDailyClaimable(user);
+  syncUserDailyClaimable(user, nowMs);
   saveDb();
   return true;
 }

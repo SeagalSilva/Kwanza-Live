@@ -288,7 +288,7 @@ export function settleAllExpiredWorkstationShifts(now = Date.now()) {
             }
             u.history = kept;
           }
-          syncUserShiftClaimable(u);
+          syncUserShiftClaimable(u, now);
         }
       }
       u.cycleId = currentCycleId;
@@ -302,8 +302,7 @@ export function settleAllExpiredWorkstationShifts(now = Date.now()) {
   return { currentCycleId, cycleRemainingMs: CYCLE_DURATION_MS - (now % CYCLE_DURATION_MS) };
 }
 
-export function getOrUpdateWorkstationUser(uid, name = null, knownClaimedShiftCycles = null) {
-  const now = Date.now();
+export function getOrUpdateWorkstationUser(uid, name = null, knownClaimedShiftCycles = null, now = Date.now()) {
   const { currentCycleId, cycleRemainingMs } = settleAllExpiredWorkstationShifts(now);
   const state = ensureWorkstationUserRecord(uid);
   let dirty = normalizeUserShiftLedger(state);
@@ -383,7 +382,7 @@ export function getShiftPoolView(uid, now = Date.now()) {
 export function beginShiftClaim(uid, knownShiftCycles = null, nowMs = Date.now()) {
   if (!uid) return { allowed: false, pending: false, claimedBronze: 0, claimedShiftCycles: [], claimId: null };
   const key = String(uid);
-  const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(key, null, knownShiftCycles);
+  const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(key, null, knownShiftCycles, nowMs);
   pruneShiftClaimRecords(state, nowMs);
 
   if (hasActivePendingShiftClaim(state, nowMs)) {
@@ -396,7 +395,7 @@ export function beginShiftClaim(uid, knownShiftCycles = null, nowMs = Date.now()
       cycleId: currentCycleId,
       cycleRemainingMs,
       depositedPP: state.depositedPP,
-      readyToClaimBronze: syncUserShiftClaimable(state)
+      readyToClaimBronze: syncUserShiftClaimable(state, nowMs)
     };
   }
 
@@ -416,7 +415,7 @@ export function beginShiftClaim(uid, knownShiftCycles = null, nowMs = Date.now()
   totalBronze += legacySurplus;
 
   if (totalBronze <= 0) {
-    syncUserShiftClaimable(state);
+    syncUserShiftClaimable(state, nowMs);
     saveDb();
     return {
       allowed: false,
@@ -448,7 +447,7 @@ export function beginShiftClaim(uid, knownShiftCycles = null, nowMs = Date.now()
     updatedAt: nowMs
   };
   state.pendingClaim = { claimId, amount: totalBronze, cycleIds, at: nowMs };
-  syncUserShiftClaimable(state);
+  syncUserShiftClaimable(state, nowMs);
   saveDb();
 
   return {
@@ -495,7 +494,7 @@ export function confirmShiftClaim(uid, claimId, nowMs = Date.now()) {
   if (state.pendingClaim && state.pendingClaim.claimId === claimId) {
     state.pendingClaim = null;
   }
-  syncUserShiftClaimable(state);
+  syncUserShiftClaimable(state, nowMs);
   saveDb();
   return true;
 }
@@ -527,7 +526,7 @@ export function rollbackShiftClaim(uid, claimId, nowMs = Date.now()) {
   if (state.pendingClaim && state.pendingClaim.claimId === claimId) {
     state.pendingClaim = null;
   }
-  syncUserShiftClaimable(state);
+  syncUserShiftClaimable(state, nowMs);
   saveDb();
   return true;
 }
