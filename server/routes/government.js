@@ -30,6 +30,15 @@ function nextGovTimestamp() {
   return next;
 }
 
+function nextMapTimestamp() {
+  const curMap = Number(dbState.govState.mapUpdatedAt) || 0;
+  const curGov = Number(dbState.govState.updatedAt) || 0;
+  const next = Math.max(Date.now(), curMap + 1, curGov + 1);
+  dbState.govState.mapUpdatedAt = next;
+  dbState.govState.updatedAt = next;
+  return next;
+}
+
 function resolveValidCityId(preferredId, uid, preferPlayerCity = false) {
   const cities = dbState.govState.cities || [];
   const fallbackId = cities[0]?.id || "kwanza_central";
@@ -80,28 +89,55 @@ function syncLegacyPrimaryMap(targetId, cityMap) {
 
 async function maybeHydrateFromRtdb(req) {
   const now = Date.now();
+  const curMapTs = Number(dbState.govState.mapUpdatedAt) || 0;
   const curUpdatedAt = Number(dbState.govState.updatedAt) || 0;
-  // Avoid hammering RTDB on every 5s poll once hydrated, unless server is still at default/initial state
-  if (curUpdatedAt > 1 && now - lastRtdbSyncMs < 15_000) return;
-  lastRtdbSyncMs = now;
+  // Avoid hammering RTDB on every 5s poll once hydrated with a valid map, unless mapUpdatedAt is still 0
+  if (curMapTs > 0 && now - lastRtdbSyncMs < 5_000) return;
 
   const idToken = extractBearerToken(req);
   const adminUid = req.query?.uid || req.body?.uid || "";
   const rtdbGov = await fetchGovStateFromRtdb({ idToken, adminUid });
   if (!rtdbGov || typeof rtdbGov !== "object") return;
+  lastRtdbSyncMs = now;
 
-  const rtdbUpdatedAt = Number(rtdbGov.updatedAt) || 0;
-  if (rtdbUpdatedAt > curUpdatedAt) {
-    dbState.govState = normalizeGovState(rtdbGov, dbState.govState);
+  const normalizedRtdb = normalizeGovState(rtdbGov, dbState.govState);
+  const rtdbMapTs = Number(normalizedRtdb.mapUpdatedAt) || 0;
+  const rtdbUpdatedAt = Number(normalizedRtdb.updatedAt) || 0;
+  let dirty = false;
+
+  if (rtdbMapTs > curMapTs) {
+    dbState.govState.cities = normalizedRtdb.cities;
+    dbState.govState.cityMaps = normalizedRtdb.cityMaps;
+    dbState.govState.mapConfig = normalizedRtdb.mapConfig;
+    dbState.govState.customLands = normalizedRtdb.customLands;
+    dbState.govState.mapUpdatedAt = rtdbMapTs;
+    dbState.govState.updatedAt = Math.max(curUpdatedAt, rtdbMapTs);
     ensureAllCityMaps();
+    dirty = true;
   }
+
+  if (rtdbUpdatedAt > curUpdatedAt) {
+    dbState.govState.president = normalizedRtdb.president;
+    dbState.govState.candidates = normalizedRtdb.candidates;
+    dbState.govState.votedUids = normalizedRtdb.votedUids;
+    dbState.govState.cityDecrees = normalizedRtdb.cityDecrees;
+    dbState.govState.playerCities = {
+      ...(normalizedRtdb.playerCities || {}),
+      ...(dbState.govState.playerCities || {})
+    };
+    dbState.govState.updatedAt = rtdbUpdatedAt;
+    dirty = true;
+  }
+
   const rtdbMarketTs = Number(rtdbGov.marketUpdatedAt) || 0;
   if (rtdbGov.marketConfig && typeof rtdbGov.marketConfig === "object" && rtdbMarketTs > (Number(dbState.marketUpdatedAt) || 0)) {
     const { normalizeMarketConfig } = await import("../db.js");
     dbState.marketConfig = normalizeMarketConfig(rtdbGov.marketConfig);
     dbState.marketUpdatedAt = rtdbMarketTs;
+    dirty = true;
   }
-  if (rtdbUpdatedAt > curUpdatedAt || (rtdbGov.marketConfig && rtdbMarketTs > (Number(dbState.marketUpdatedAt) || 0))) {
+
+  if (dirty) {
     saveDb();
   }
 }
@@ -131,11 +167,12 @@ router.post("/admin/restore-map", async (req, res) => {
   }
 
   const normalized = normalizeGovState(incoming, dbState.govState);
-  const curUpdatedAt = Number(dbState.govState.updatedAt) || 0;
-  const incUpdatedAt = Number(normalized.updatedAt) || 0;
+  const curMapTs = Number(dbState.govState.mapUpdatedAt) || 0;
+  const incMapTs = Number(normalized.mapUpdatedAt) || Number(normalized.updatedAt) || 0;
 
-  if (incUpdatedAt >= curUpdatedAt) {
+  if (incMapTs >= curMapTs) {
     dbState.govState = normalized;
+    if (!dbState.govState.mapUpdatedAt) dbState.govState.mapUpdatedAt = incMapTs;
     ensureAllCityMaps();
     saveDb();
     await pushGovStateToRtdb(dbState.govState, {
@@ -148,7 +185,7 @@ router.post("/admin/restore-map", async (req, res) => {
   const { cityMap } = ensureCityMap(activeCityId);
   res.json({
     success: true,
-    restored: incUpdatedAt >= curUpdatedAt,
+    restored: incMapTs >= curMapTs,
     ...dbState.govState,
     activeCityId,
     cityId: activeCityId,
@@ -221,7 +258,7 @@ router.post("/admin/update-map", async (req, res) => {
     }
   }
 
-  const ts = nextGovTimestamp();
+  const ts = nextMapTimestamp();
   cfg.updatedAt = ts;
   syncLegacyPrimaryMap(targetId, cfg);
   saveDb();
@@ -235,6 +272,7 @@ router.post("/admin/update-map", async (req, res) => {
     cityId: targetId,
     activeCityId: targetId,
     updatedAt: ts,
+    mapUpdatedAt: ts,
     cities: dbState.govState.cities,
     playerCities: dbState.govState.playerCities,
     cityMaps: dbState.govState.cityMaps,
@@ -305,6 +343,7 @@ router.post("/city", (req, res) => {
     cityId: cleanCityId,
     activeCityId: cleanCityId,
     updatedAt: ts,
+    mapUpdatedAt: Number(dbState.govState.mapUpdatedAt) || 0,
     cities: dbState.govState.cities,
     playerCities: dbState.govState.playerCities,
     cityMaps: dbState.govState.cityMaps,
@@ -327,7 +366,7 @@ router.post("/admin/city/create", async (req, res) => {
   while (dbState.govState.cities.some((c) => c.id === id)) {
     id = `${slug}_${n++}`;
   }
-  const ts = nextGovTimestamp();
+  const ts = nextMapTimestamp();
   const createdCity = { id, name: cleanName, createdAt: Date.now() };
   dbState.govState.cities.push(createdCity);
   if (!dbState.govState.cityMaps || typeof dbState.govState.cityMaps !== "object") {
@@ -342,6 +381,7 @@ router.post("/admin/city/create", async (req, res) => {
   res.json({
     success: true,
     updatedAt: ts,
+    mapUpdatedAt: ts,
     createdCity,
     cities: dbState.govState.cities,
     cityMaps: dbState.govState.cityMaps,
@@ -361,7 +401,7 @@ router.post("/admin/city/rename", async (req, res) => {
   const city = dbState.govState.cities.find((c) => c.id === cityId);
   if (!city) return res.status(404).json({ error: "City not found" });
   city.name = cleanName;
-  const ts = nextGovTimestamp();
+  const ts = nextMapTimestamp();
   saveDb();
   await pushGovStateToRtdb(dbState.govState, {
     idToken: auth.idToken,
@@ -370,6 +410,7 @@ router.post("/admin/city/rename", async (req, res) => {
   res.json({
     success: true,
     updatedAt: ts,
+    mapUpdatedAt: ts,
     cities: dbState.govState.cities,
     cityMaps: dbState.govState.cityMaps,
     govState: dbState.govState
@@ -399,7 +440,7 @@ router.post("/admin/city/delete", async (req, res) => {
   }
   const { cityMap: fallbackMap } = ensureCityMap(fallbackId);
   syncLegacyPrimaryMap(fallbackId, fallbackMap);
-  const ts = nextGovTimestamp();
+  const ts = nextMapTimestamp();
   saveDb();
   await pushGovStateToRtdb(dbState.govState, {
     idToken: auth.idToken,
@@ -408,6 +449,7 @@ router.post("/admin/city/delete", async (req, res) => {
   res.json({
     success: true,
     updatedAt: ts,
+    mapUpdatedAt: ts,
     cities: dbState.govState.cities,
     playerCities: dbState.govState.playerCities,
     cityDecrees: dbState.govState.cityDecrees,
@@ -493,7 +535,7 @@ router.post("/admin/add-land", async (req, res) => {
     if (hasPrice) ov.priceGold = price;
   }
   cityMap.lands[cleanId] = ov;
-  const ts = nextGovTimestamp();
+  const ts = nextMapTimestamp();
   cityMap.updatedAt = ts;
   syncLegacyPrimaryMap(targetId, cityMap);
   saveDb();
@@ -506,6 +548,7 @@ router.post("/admin/add-land", async (req, res) => {
     cityId: targetId,
     activeCityId: targetId,
     updatedAt: ts,
+    mapUpdatedAt: ts,
     cities: dbState.govState.cities,
     playerCities: dbState.govState.playerCities,
     cityMaps: dbState.govState.cityMaps,

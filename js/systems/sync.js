@@ -3,7 +3,7 @@ import { db, ref, onValue, onChildAdded, query, orderByChild, limitToLast } from
 import { S } from "../state.js";
 import { emit } from "../bus.js";
 import { collectSale } from "./market.js";
-import { applyServerMapIfChanged } from "./government.js";
+import { applyServerMapIfChanged, syncMapFromServer } from "./government.js";
 import { applyServerMarketIfChanged } from "./economy.js";
 import { isDraggingMapItem } from "../world/editor.js";
 
@@ -49,6 +49,7 @@ export function startSync(uid) {
           inv: v.inv || {},
           energy: { current: 100, max: 100, lastRegen: Date.now(), ...(v.energy || {}) },
           adExemptUntil: v.adExemptUntil || 0,
+          cityId: typeof v.cityId === "string" && v.cityId ? v.cityId : null,
           ptc: v.ptc && typeof v.ptc === "object"
             ? {
                 activeSession: v.ptc.activeSession || null,
@@ -67,6 +68,9 @@ export function startSync(uid) {
             : { claimedDailyDates: {}, claimedShiftCycles: {} }
         };
         emit("save");
+        if (S.save.cityId && S.save.cityId !== S.currentCity) {
+          syncMapFromServer().catch(() => {});
+        }
       }
       if (first) { first = false; resolve(!!v); }
     });

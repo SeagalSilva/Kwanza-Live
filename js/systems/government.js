@@ -14,7 +14,7 @@ import { syncMarketConfigFromServer, applyServerMarketIfChanged } from "./econom
 const ADMIN_EMAIL = "seagalsilva@gmail.com";
 
 let lastMapHash = "";
-let lastGovUpdatedAt = 0;
+let lastMapUpdatedAt = 0;
 let pendingAdminWrites = 0;
 let mapSyncTimer = null;
 
@@ -51,7 +51,8 @@ function sanitizeRtdbGovState(state) {
     cityDecrees: state.cityDecrees && typeof state.cityDecrees === "object" ? state.cityDecrees : {},
     cityMaps: state.cityMaps && typeof state.cityMaps === "object" ? state.cityMaps : {},
     mapConfig: state.mapConfig && typeof state.mapConfig === "object" ? state.mapConfig : null,
-    updatedAt: Number(state.updatedAt) || Date.now()
+    updatedAt: Number(state.updatedAt) || Date.now(),
+    mapUpdatedAt: Number(state.mapUpdatedAt) || Number(state.updatedAt) || Date.now()
   }));
 }
 
@@ -99,25 +100,69 @@ async function readBestRtdbGovState() {
   return null;
 }
 
+function hasMapData(snap) {
+  return Boolean(snap && (snap.cityMaps || snap.mapConfig));
+}
+
+function getEffectiveMapTs(snap) {
+  if (!snap || typeof snap !== "object") return 0;
+  const explicit = Number(snap.mapUpdatedAt);
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  return Number(snap.updatedAt) || 0;
+}
+
+function canonicalMapSignature(cityId, activeMap, customLands) {
+  const m = activeMap && typeof activeMap === "object" ? activeMap : {};
+  const sortedObj = (obj) => {
+    if (!obj || typeof obj !== "object") return {};
+    const out = {};
+    for (const k of Object.keys(obj).sort()) out[k] = obj[k];
+    return out;
+  };
+  const cleanCustom = (Array.isArray(customLands) ? customLands : [])
+    .filter((l) => l && l.id)
+    .map((l) => ({
+      id: String(l.id),
+      x0: Number(l.x0) || 20,
+      y0: Number(l.y0) || 20,
+      priceGold: Number(l.priceGold) || 10
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  return JSON.stringify({
+    cityId,
+    width: Number(m.width) || 48,
+    height: Number(m.height) || 40,
+    publicFarm: m.publicFarm ? { x0: Number(m.publicFarm.x0) || 12, y0: Number(m.publicFarm.y0) || 12 } : { x0: 12, y0: 12 },
+    buildings: sortedObj(m.buildings),
+    lands: sortedObj(m.lands),
+    customLands: cleanCustom
+  });
+}
+
 async function reconcileGovStateWithRtdb(serverData) {
   if (!S.uid || !serverData || typeof serverData !== "object") return serverData;
   const rtdbSnap = await readBestRtdbGovState();
   if (rtdbSnap?.marketConfig && typeof rtdbSnap.marketConfig === "object") {
     applyServerMarketIfChanged(rtdbSnap.marketConfig, rtdbSnap.marketUpdatedAt);
   }
-  const serverUpdatedAt = Number(serverData.updatedAt) || 0;
-  const rtdbUpdatedAt = Number(rtdbSnap?.updatedAt) || 0;
+  const serverMapTs = getEffectiveMapTs(serverData);
+  const rtdbMapTs = getEffectiveMapTs(rtdbSnap);
 
-  if (rtdbSnap && rtdbUpdatedAt > serverUpdatedAt && (rtdbSnap.cityMaps || rtdbSnap.mapConfig)) {
+  if (rtdbSnap && rtdbMapTs > serverMapTs && hasMapData(rtdbSnap)) {
     const merged = {
       ...serverData,
       ...rtdbSnap,
       cities: toSafeRtdbArray(rtdbSnap.cities).length > 0 ? toSafeRtdbArray(rtdbSnap.cities) : serverData.cities,
-      candidates: toSafeRtdbArray(rtdbSnap.candidates),
-      votedUids: toSafeRtdbArray(rtdbSnap.votedUids),
-      customLands: toSafeRtdbArray(rtdbSnap.customLands)
+      candidates: toSafeRtdbArray(serverData.candidates).length > 0 ? toSafeRtdbArray(serverData.candidates) : toSafeRtdbArray(rtdbSnap.candidates),
+      votedUids: toSafeRtdbArray(serverData.votedUids).length > 0 ? toSafeRtdbArray(serverData.votedUids) : toSafeRtdbArray(rtdbSnap.votedUids),
+      playerCities: { ...(rtdbSnap.playerCities || {}), ...(serverData.playerCities || {}) },
+      cityDecrees: { ...(rtdbSnap.cityDecrees || {}), ...(serverData.cityDecrees || {}) },
+      customLands: toSafeRtdbArray(rtdbSnap.customLands),
+      mapUpdatedAt: rtdbMapTs
     };
     const activeCityId =
+      S.save?.cityId ||
       (S.uid && merged.playerCities && merged.playerCities[S.uid]) ||
       S.currentCity ||
       merged.cities?.[0]?.id ||
@@ -139,7 +184,7 @@ async function reconcileGovStateWithRtdb(serverData) {
             adminEmail: S.user?.email,
             uid: S.uid,
             cityId: activeCityId,
-            govState: rtdbSnap
+            govState: merged
           })
         });
       } catch (_) {}
@@ -148,7 +193,7 @@ async function reconcileGovStateWithRtdb(serverData) {
     return merged;
   }
 
-  if (isAdmin() && serverUpdatedAt > rtdbUpdatedAt && serverUpdatedAt > 1) {
+  if (isAdmin() && serverMapTs > rtdbMapTs && serverMapTs > 1) {
     mirrorGovStateToRtdb(serverData).catch(() => {});
   }
 
@@ -157,20 +202,21 @@ async function reconcileGovStateWithRtdb(serverData) {
 
 export function applyServerMapIfChanged(state, { force = false } = {}) {
   if (!state || typeof state !== "object") return;
-  const incomingUpdatedAt = Number(state.updatedAt) || 0;
-  if (!force && incomingUpdatedAt > 0 && lastGovUpdatedAt > 0 && incomingUpdatedAt < lastGovUpdatedAt) {
+  const incomingMapTs = getEffectiveMapTs(state);
+  if (!force && incomingMapTs > 0 && lastMapUpdatedAt > 0 && incomingMapTs < lastMapUpdatedAt) {
     return;
   }
-  if (incomingUpdatedAt > lastGovUpdatedAt) {
-    lastGovUpdatedAt = incomingUpdatedAt;
+  if (incomingMapTs > lastMapUpdatedAt) {
+    lastMapUpdatedAt = incomingMapTs;
   }
 
   const rawCities = toSafeRtdbArray(state.cities);
   const cities = rawCities.length > 0 ? rawCities : null;
   let targetCityId =
-    (S.uid && state.playerCities && state.playerCities[S.uid]) ||
+    S.save?.cityId ||
     state.cityId ||
     state.activeCityId ||
+    (S.uid && state.playerCities && state.playerCities[S.uid]) ||
     S.currentCity ||
     (cities && cities[0]?.id) ||
     "kwanza_central";
@@ -180,16 +226,13 @@ export function applyServerMapIfChanged(state, { force = false } = {}) {
   }
   S.currentCity = targetCityId;
 
-  const activeMap = (state.cityMaps && state.cityMaps[targetCityId]) || state.mapConfig || null;
-  const rawCustomLands = activeMap && activeMap.customLands != null
-    ? toSafeRtdbArray(activeMap.customLands)
-    : toSafeRtdbArray(state.customLands);
+  const hasCityMap = Boolean(state.cityMaps && state.cityMaps[targetCityId]);
+  const activeMap = hasCityMap ? state.cityMaps[targetCityId] : (state.mapConfig || null);
+  const rawCustomLands = hasCityMap
+    ? toSafeRtdbArray(activeMap?.customLands)
+    : toSafeRtdbArray(activeMap?.customLands ?? state.customLands);
 
-  const hash = JSON.stringify({
-    cityId: targetCityId,
-    mapConfig: activeMap,
-    customLands: rawCustomLands
-  });
+  const hash = canonicalMapSignature(targetCityId, activeMap, rawCustomLands);
   if (force || hash !== lastMapHash) {
     lastMapHash = hash;
     applyMapConfig(activeMap, rawCustomLands);
@@ -250,7 +293,7 @@ export function stopMapSync() {
     mapSyncTimer = null;
   }
   lastMapHash = "";
-  lastGovUpdatedAt = 0;
+  lastMapUpdatedAt = 0;
   pendingAdminWrites = 0;
 }
 
@@ -300,6 +343,8 @@ export async function chooseCity(cityId) {
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data?.error || "City change failed");
     S.currentCity = data.cityId;
+    if (S.save) S.save.cityId = data.cityId;
+    update(ref(db), { [`users/${S.uid}/save/cityId`]: data.cityId }).catch(() => {});
     applyServerMapIfChanged(data, { force: true });
     emit("save");
     toast(t("gov.cityChanged"), "good");

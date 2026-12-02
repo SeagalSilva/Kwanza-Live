@@ -3,6 +3,7 @@ import { db, ref, set, update, onValue, onChildAdded, onChildChanged, onChildRem
 import { S, now } from "../state.js";
 import { sanitizeLook } from "../data/character.js";
 import { registerSpeechBubble } from "./chat.js";
+import { mergeRemotePlayerLandOps } from "./lands.js";
 
 const STALE_MS = 60_000;
 let offs = [];
@@ -29,8 +30,11 @@ export function startPresence(me) {
   }));
 
   const upsert = (s) => {
-    if (s.key === S.uid) return;
     const v = s.val();
+    if (v && typeof v === "object" && v.landsOps) {
+      mergeRemotePlayerLandOps(v.landsOps);
+    }
+    if (s.key === S.uid) return;
     if (!v || typeof v.x !== "number") {
       delete S.players[s.key];
       return;

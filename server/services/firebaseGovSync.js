@@ -94,7 +94,8 @@ export function buildRtdbGovSnapshot(govState, extra = {}) {
     cityDecrees: govState.cityDecrees && typeof govState.cityDecrees === "object" ? govState.cityDecrees : {},
     cityMaps: govState.cityMaps && typeof govState.cityMaps === "object" ? govState.cityMaps : {},
     mapConfig: govState.mapConfig && typeof govState.mapConfig === "object" ? govState.mapConfig : null,
-    updatedAt: Number(govState.updatedAt) || Date.now()
+    updatedAt: Number(govState.updatedAt) || Date.now(),
+    mapUpdatedAt: Number(govState.mapUpdatedAt) || 0
   };
   if (rawMarket && typeof rawMarket === "object") {
     snap.marketConfig = normalizeMarketConfig(rawMarket);

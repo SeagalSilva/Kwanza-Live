@@ -144,7 +144,8 @@ function createDefaultData() {
       cityDecrees: {},
       cityMaps,
       mapConfig: createDefaultCityMap(),
-      updatedAt: 0
+      updatedAt: 0,
+      mapUpdatedAt: 0
     },
     landOperations: {},
     freeSeedVisits: {},
@@ -226,10 +227,30 @@ export function normalizeGovState(loadedGov, defGov = createDefaultData().govSta
   const primaryId = cities[0]?.id || "kwanza_central";
   const primaryMap = cityMaps[primaryId] || normalizedLegacyMap;
 
+  const hasMapContent = (m) => Boolean(
+    m && (
+      m.width !== 48 ||
+      m.height !== 40 ||
+      m.publicFarm?.x0 !== 12 ||
+      m.publicFarm?.y0 !== 12 ||
+      Object.keys(m.lands || {}).length > 0 ||
+      (m.customLands || []).length > 0
+    )
+  );
+  const maxCityMapUpdatedAt = Object.values(cityMaps).reduce(
+    (max, m) => Math.max(max, Number(m?.updatedAt) || 0),
+    0
+  );
   const explicitUpdatedAt = Number(gov.updatedAt);
   const inferredUpdatedAt = Number.isFinite(explicitUpdatedAt) && explicitUpdatedAt > 0
     ? explicitUpdatedAt
-    : (Object.keys(loadedCityMaps).length > 0 || Object.keys(mapCfg).length > 0 ? 1 : 0);
+    : (maxCityMapUpdatedAt > 0 || Object.keys(loadedCityMaps).length > 0 || Object.keys(mapCfg).length > 0 ? 1 : 0);
+
+  const explicitMapUpdatedAt = Number(gov.mapUpdatedAt);
+  const anyEditedMap = Object.values(cityMaps).some(hasMapContent) || cities.length !== 3;
+  const inferredMapUpdatedAt = Number.isFinite(explicitMapUpdatedAt) && explicitMapUpdatedAt > 0
+    ? explicitMapUpdatedAt
+    : (maxCityMapUpdatedAt > 0 ? maxCityMapUpdatedAt : (anyEditedMap ? inferredUpdatedAt : 0));
 
   return {
     president: gov.president || null,
@@ -241,7 +262,8 @@ export function normalizeGovState(loadedGov, defGov = createDefaultData().govSta
     cityDecrees: gov.cityDecrees && typeof gov.cityDecrees === "object" ? gov.cityDecrees : {},
     cityMaps,
     mapConfig: primaryMap,
-    updatedAt: inferredUpdatedAt
+    updatedAt: inferredUpdatedAt,
+    mapUpdatedAt: inferredMapUpdatedAt
   };
 }
 

@@ -3,10 +3,26 @@
   "nextMsgId": 2,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997871,
-      "depositedPP": 364,
+      "cycleId": 997873,
+      "depositedPP": 146690,
       "readyToClaimBronze": 0,
       "history": [
+        {
+          "cycleId": 997872,
+          "depositedPP": 5123,
+          "bronzeEarned": 256,
+          "completedAt": 1796171400000,
+          "claimed": true,
+          "claimedAt": 1796171472618
+        },
+        {
+          "cycleId": 997871,
+          "depositedPP": 364,
+          "bronzeEarned": 18,
+          "completedAt": 1796169600000,
+          "claimed": true,
+          "claimedAt": 1796169625942
+        },
         {
           "cycleId": 997870,
           "depositedPP": 781,
@@ -85,6 +101,18 @@
       "dailyReadyToClaimBronze": 0,
       "dailyHistory": [
         {
+          "date": "2026-12-01",
+          "rank": 1,
+          "participantsCount": 3,
+          "points": 2697,
+          "bronzeEarned": 108,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796169600000,
+          "claimed": true,
+          "claimedAt": 1796169632235
+        },
+        {
           "date": "2026-11-28",
           "rank": 1,
           "participantsCount": 1,
@@ -122,7 +150,7 @@
         }
       ],
       "name": "SeagalSilva",
-      "firstDepositedAt": 1796168245784,
+      "firstDepositedAt": 1796171784608,
       "claimedShiftCycles": {
         "997608": 1795707146177,
         "997613": 1795707146177,
@@ -135,25 +163,16 @@
         "997861": 1796151971626,
         "997868": 1796164209894,
         "997869": 1796166718091,
-        "997870": 1796167820678
+        "997870": 1796167820678,
+        "997871": 1796169625942,
+        "997872": 1796171472618
       },
-      "pendingShiftClaims": {
-        "15386dee-3bb0-4af8-95a3-6009989710f6": {
-          "claimId": "15386dee-3bb0-4af8-95a3-6009989710f6",
-          "status": "confirmed",
-          "amount": 39,
-          "legacySurplus": 0,
-          "cycleIds": [
-            "997870"
-          ],
-          "createdAt": 1796167819924,
-          "updatedAt": 1796167820678
-        }
-      },
+      "pendingShiftClaims": {},
       "claimedDailyDates": {
         "2026-11-23": 1795682091256,
         "2026-11-26": 1795885158092,
-        "2026-11-28": 1796137208154
+        "2026-11-28": 1796137208154,
+        "2026-12-01": 1796169632235
       },
       "pendingDailyClaims": {},
       "updatedAt": 1796169009718,
@@ -161,7 +180,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997871,
+      "cycleId": 997873,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -197,7 +216,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997871,
+      "cycleId": 997873,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -233,7 +252,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997871,
+      "cycleId": 997873,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -262,24 +281,46 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997871,
-      "depositedPP": 231,
-      "readyToClaimBronze": 0,
-      "history": [],
+      "cycleId": 997873,
+      "depositedPP": 58240,
+      "readyToClaimBronze": 11,
+      "history": [
+        {
+          "cycleId": 997871,
+          "depositedPP": 231,
+          "bronzeEarned": 11,
+          "completedAt": 1796169600000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
       "claimedShiftCycles": {},
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 0,
+      "dailyReadyToClaimBronze": 9,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
-      "dailyHistory": [],
+      "dailyHistory": [
+        {
+          "date": "2026-12-01",
+          "rank": 3,
+          "participantsCount": 3,
+          "points": 231,
+          "bronzeEarned": 9,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796169600000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
       "name": "Gojo",
-      "firstDepositedAt": 1796169174822
+      "firstDepositedAt": 1796172020066
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997871,
+      "cycleId": 997873,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -287,18 +328,73 @@
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 0,
+      "dailyReadyToClaimBronze": 26,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
-      "dailyHistory": [],
-      "name": "KennyCosta"
+      "dailyHistory": [
+        {
+          "date": "2026-12-01",
+          "rank": 2,
+          "participantsCount": 3,
+          "points": 650,
+          "bronzeEarned": 26,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796169600000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
+      "name": "KennyCosta",
+      "firstDepositedAt": 0
+    },
+    "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
+      "cycleId": 997873,
+      "depositedPP": 4224,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 63,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [
+        {
+          "date": "2026-12-01",
+          "rank": 2,
+          "participantsCount": 4,
+          "points": 1583,
+          "bronzeEarned": 63,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796169600000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
+      "name": "EmersonLopes",
+      "firstDepositedAt": 1796171802994
     }
   },
   "govState": {
-    "president": null,
-    "candidates": [],
-    "votedUids": [],
+    "president": {
+      "name": "EmersonLopes",
+      "uid": "nVgbe3bGEQRgDSkyk5zt2p4XJNG3"
+    },
+    "candidates": [
+      {
+        "name": "EmersonLopes",
+        "uid": "nVgbe3bGEQRgDSkyk5zt2p4XJNG3",
+        "votes": 1
+      }
+    ],
+    "votedUids": [
+      "nVgbe3bGEQRgDSkyk5zt2p4XJNG3"
+    ],
     "customLands": [],
     "cities": [
       {
@@ -462,7 +558,7 @@
       "customLands": [],
       "updatedAt": 1795888140633
     },
-    "updatedAt": 1795888140633
+    "updatedAt": 1796170933262
   },
   "landOperations": {
     "L1": {
@@ -491,41 +587,41 @@
     "corn": {
       "packPrice": 1,
       "packSize": 5,
-      "yield": 2,
+      "yield": 5,
       "sell": 4
     },
     "beans": {
       "packPrice": 3,
       "packSize": 5,
-      "yield": 2,
+      "yield": 5,
       "sell": 7
     },
     "peanut": {
       "packPrice": 9,
       "packSize": 5,
-      "yield": 3,
+      "yield": 10,
       "sell": 6
     },
     "cassava": {
       "packPrice": 27,
       "packSize": 5,
-      "yield": 3,
+      "yield": 20,
       "sell": 12
     },
     "banana": {
       "packPrice": 70,
       "packSize": 5,
-      "yield": 4,
+      "yield": 40,
       "sell": 15
     },
     "pineapple": {
       "packPrice": 160,
       "packSize": 5,
-      "yield": 4,
+      "yield": 80,
       "sell": 28
     }
   },
-  "marketUpdatedAt": 0,
+  "marketUpdatedAt": 1796172081011,
   "dailyPool": {
     "days": {
       "2026-11-22": {
@@ -622,7 +718,7 @@
         }
       },
       "2026-12-01": {
-        "settled": false,
+        "settled": true,
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
@@ -650,6 +746,55 @@
             "depositedPoints": 0,
             "firstEarnedAt": 1796165320569,
             "updatedAt": 1796169205849
+          },
+          "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
+            "name": "EmersonLopes",
+            "points": 1583,
+            "earnedPoints": 734,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 1583,
+            "firstEarnedAt": 1796165841259,
+            "updatedAt": 1796172301000
+          }
+        },
+        "settledAt": 1796169600000,
+        "summary": {
+          "participantsCount": 3,
+          "totalPoints": 3578,
+          "poolBronze": 143,
+          "topCount": 3,
+          "ruleTier": "under11"
+        }
+      },
+      "2026-12-02": {
+        "settled": false,
+        "players": {
+          "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
+            "name": "SeagalSilva",
+            "points": 151813,
+            "earnedPoints": 121013,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 151813,
+            "firstEarnedAt": 1796169673563,
+            "updatedAt": 1796172481340
+          },
+          "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
+            "name": "EmersonLopes",
+            "points": 4315,
+            "earnedPoints": 3442,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 4315,
+            "firstEarnedAt": 1796170474179,
+            "updatedAt": 1796172341150
+          },
+          "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
+            "name": "Gojo",
+            "points": 89542,
+            "earnedPoints": 87800,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 89542,
+            "firstEarnedAt": 1796170905854,
+            "updatedAt": 1796172511025
           }
         }
       }

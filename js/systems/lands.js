@@ -138,6 +138,26 @@ function updateLocalLandOp(landId, op) {
   emit("lands");
 }
 
+export function mergeRemotePlayerLandOps(landsOpsMap) {
+  if (!landsOpsMap || typeof landsOpsMap !== "object") return false;
+  let changed = false;
+  for (const [landId, op] of Object.entries(landsOpsMap)) {
+    if (!landId || !op || typeof op !== "object") continue;
+    const cur = S.landOps?.[landId];
+    const incTs = Number(op.updatedAt) || 0;
+    const curTs = Number(cur?.updatedAt) || 0;
+    if (!cur || incTs > curTs) {
+      S.landOps[landId] = op;
+      changed = true;
+    }
+  }
+  if (changed) {
+    lastLandOpsHash = JSON.stringify(S.landOps);
+    emit("lands");
+  }
+  return changed;
+}
+
 export async function ensureLandOpSynced(id) {
   const land = S.lands[id];
   if (!land) return null;
@@ -220,8 +240,6 @@ export async function setLandMode(id, mode) {
       return false;
     }
 
-    // Mirror mode on Firebase so all online players see the land appearance update immediately
-    commit({ [`world/lands/${id}/mode`]: mode }).catch(() => {});
     toast(t("land.modeUpdated"), "good");
     return true;
   } catch (_) {

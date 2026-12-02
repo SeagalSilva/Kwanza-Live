@@ -3,7 +3,7 @@ import { TILE } from "../config.js";
 import { S } from "../state.js";
 import { t, fmtNum } from "../i18n.js";
 import { mapSize, GRID, T, PUBLIC_FARM, BUILDINGS, LAND_META, AD_SIGNS, fenceIndex, farmIndex } from "./map.js";
-import { LAND_SIZE } from "../data/lands.js";
+import { LAND_SIZE, LAND_PRICE_GOLD } from "../data/lands.js";
 import { CROPS } from "../data/crops.js";
 import { cropState, tileData } from "../systems/farming.js";
 import { sanitizeLook } from "../data/character.js";
@@ -458,7 +458,7 @@ export function render(ctx, g) {
     const owner = S.lands[l.id];
     const opMode = S.landOps?.[l.id]?.mode || owner?.mode;
     const modeIcon = opMode === "animals" ? "🐄" : opMode === "bulkShop" ? "🏪" : opMode === "luckShop" ? "🎲" : "👑";
-    const text = owner ? `${modeIcon} ${owner.ownerName}` : `🏷️ 10 🥇`;
+    const text = owner ? `${modeIcon} ${owner.ownerName}` : `🏷️ ${l.priceGold || LAND_PRICE_GOLD} 🥇`;
     pill(ctx, text, (l.x0 + LAND_SIZE / 2) * TILE, (l.y0 - 0.4) * TILE, {
       size: 10, border: owner ? (owner.owner === S.uid ? "#f5c518" : "#d9534f") : null
     });

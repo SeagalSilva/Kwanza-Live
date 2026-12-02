@@ -32,6 +32,7 @@ import {
   mergeUserPoolLedgerIntoDb
 } from "../server/services/firebasePoolSync.js";
 import { buildRtdbGovSnapshot } from "../server/services/firebaseGovSync.js";
+import { mergeRemoteLandOpIntoDb, applyRemoteLandEventIntoDb } from "../server/services/firebaseLandSync.js";
 import { applyMapConfig, LAND_META } from "../js/world/map.js";
 import { CROPS, applyMarketConfig } from "../js/data/crops.js";
 
@@ -379,6 +380,86 @@ test("absent player recovers Daily Pool prize even when day already settled befo
   } finally {
     dbState.workstationUsers = prevUsers;
     dbState.dailyPool.days = prevDays;
+  }
+});
+
+test("land mapUpdatedAt stays isolated from gov votes and landOperations sync identically across instances", () => {
+  const prevLandOps = JSON.parse(JSON.stringify(dbState.landOperations || {}));
+  const prevProcessed = JSON.parse(JSON.stringify(dbState.processedLandEvents || {}));
+
+  try {
+    // 1) Untouched map with bumped govState.updatedAt must keep mapUpdatedAt=0 so RTDB map edits always win
+    const uneditedWithVoteBump = normalizeGovState({
+      cities: [
+        { id: "kwanza_central", name: "Kwanza Central" },
+        { id: "nova_luanda", name: "Nova Luanda" },
+        { id: "benguela_sul", name: "Benguela Sul" }
+      ],
+      updatedAt: 999999999
+    });
+    assert.equal(uneditedWithVoteBump.mapUpdatedAt, 0, "Non-map gov updates must not invent a mapUpdatedAt");
+
+    // 2) Admin map edit sets mapUpdatedAt > 0 and snapshot preserves it
+    const editedGov = normalizeGovState({
+      cities: [
+        { id: "kwanza_central", name: "Kwanza Central" },
+        { id: "lubizi", name: "Lubizi" }
+      ],
+      cityMaps: {
+        kwanza_central: createDefaultCityMap({ lands: { L1: { x0: 30, y0: 25, priceGold: 25 } } }),
+        lubizi: createDefaultCityMap({})
+      },
+      updatedAt: 5000,
+      mapUpdatedAt: 5000
+    });
+    assert.equal(editedGov.mapUpdatedAt, 5000);
+    const rtdbGovSnap = buildRtdbGovSnapshot(editedGov);
+    assert.equal(rtdbGovSnap.mapUpdatedAt, 5000);
+    assert.equal(rtdbGovSnap.cityMaps.kwanza_central.lands.L1.priceGold, 25);
+
+    // 3) Land operations (mode, animals, shop stock, earnings) merge deterministically across instances
+    dbState.landOperations = {};
+    dbState.processedLandEvents = {};
+
+    const remoteOp = {
+      owner: "owner_1",
+      ownerName: "Fazendeiro",
+      mode: "bulkShop",
+      modeChangedAt: 1000,
+      animals: {},
+      stock: {
+        stk_1: { item: "crop_corn", qty: 5, price: 20, currency: "bronze" },
+        stk_2: { item: "crop_beans", qty: 3, price: 30, currency: "bronze" }
+      },
+      luckPrice: 5,
+      luckCurrency: "bronze",
+      pendingEarnings: { bronze: 0, silver: 0, gold: 0 },
+      updatedAt: 2000
+    };
+
+    assert.equal(mergeRemoteLandOpIntoDb("L1", remoteOp, "owner_1"), true);
+    // Stale overwrite with older updatedAt must be rejected
+    assert.equal(mergeRemoteLandOpIntoDb("L1", { ...remoteOp, mode: "farm", updatedAt: 1500 }, "owner_1"), false);
+    assert.equal(dbState.landOperations.L1.mode, "bulkShop");
+
+    // Buyer purchase event on another instance applies idempotently and removes bought item + credits earnings
+    const ev = {
+      action: "buyBulk",
+      landId: "L1",
+      ownerUid: "owner_1",
+      stockKey: "stk_1",
+      price: 20,
+      currency: "bronze",
+      ts: 2500
+    };
+    assert.equal(applyRemoteLandEventIntoDb("ev_2500_abc", ev), true);
+    assert.equal(applyRemoteLandEventIntoDb("ev_2500_abc", ev), false, "Duplicate event must be ignored");
+    assert.equal(dbState.landOperations.L1.stock.stk_1, undefined);
+    assert.equal(dbState.landOperations.L1.stock.stk_2.qty, 3);
+    assert.equal(dbState.landOperations.L1.pendingEarnings.bronze, 20);
+  } finally {
+    dbState.landOperations = prevLandOps;
+    dbState.processedLandEvents = prevProcessed;
   }
 });
 
