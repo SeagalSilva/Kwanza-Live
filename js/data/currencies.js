@@ -1,4 +1,5 @@
 import { t } from "../i18n.js";
+import { svgCurrencyIcon } from "./icons.js";
 
 // pp     = "Pool Points": used with the Game Market (NPC) and to buy land.
 // coins  = used only in the Player Market.
@@ -14,10 +15,10 @@ export const EXCHANGES = [
 ];
 
 export const curIcon = (c) =>
-  c === "pp" ? `<i class="ico pp">🌾</i>` : `<i class="coin ${c}"></i>`;
+  `<i class="ico-cur ${c}">${svgCurrencyIcon(c)}</i>`;
 
 export const curName = (c) => t(`cur.${c}`);
 
-/** "12 🥉" style HTML chip. */
+/** "12 [coin]" style HTML chip. */
 export const money = (amount, c) =>
   `<span class="money">${curIcon(c)}<b>${Number(amount).toLocaleString()}</b></span>`;

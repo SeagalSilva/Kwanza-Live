@@ -9,8 +9,9 @@ import { drawCharacter } from "./character.js";
 import { drawSpeechBubble } from "./renderer.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
-import { itemIcon, itemName } from "../data/items.js";
+import { itemEmoji, itemName } from "../data/items.js";
 import { getEffectiveActionStats } from "../data/tools.js";
+import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnMineHitFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 
 export const MINES_W = 26;
@@ -228,7 +229,8 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
     if (!rock || rock.hp <= 0) return;
     const cfg = rockConfigs[rock.tier] || { cost: 1 };
     const pickId = equippedTool("pickaxe");
-    const stats = getEffectiveActionStats("pickaxe", cfg.cost, pickId);
+    const skills = getPlayerSkillSummary();
+    const stats = getEffectiveActionStats("pickaxe", cfg.cost, pickId, skills);
     const curEnergy = energy().current;
 
     if (curEnergy < stats.energyCost) {
@@ -255,7 +257,11 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
           uid: S.uid,
           name: S.profile?.username || "Jogador",
           energyCurrent: curEnergy,
-          toolId: pickId
+          toolId: pickId,
+          skillBonuses: {
+            extraToolLootPct: skills.extraToolLootPct,
+            extraToolPower: skills.extraToolPower
+          }
         })
       });
       const data = await res.json();
@@ -310,7 +316,7 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
           for (const [oreId, qty] of Object.entries(loot.ores)) {
             if (qty > 0) {
               updates[savePath(S.uid, `inv/${oreId}`)] = increment(qty);
-              msgs.push(`+${qty} ${itemIcon(oreId)} ${itemName(oreId)}`);
+              msgs.push(`+${qty} ${itemEmoji(oreId)} ${itemName(oreId)}`);
             }
           }
         }
@@ -318,7 +324,7 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
           for (const [seedId, qty] of Object.entries(loot.seeds)) {
             if (qty > 0) {
               updates[savePath(S.uid, `inv/${seedId}`)] = increment(qty);
-              msgs.push(`+${qty} ${itemIcon(seedId)} ${itemName(seedId)}`);
+              msgs.push(`+${qty} ${itemEmoji(seedId)} ${itemName(seedId)}`);
             }
           }
         }
@@ -326,8 +332,12 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
         if (Object.keys(updates).length > 0) {
           await commit(updates);
         }
+        const xpByTier = { common: 8, uncommon: 11, rare: 15, epic: 20, legendary: 28 };
+        await grantSkillXp(xpByTier[rock.tier] || 8);
 
         toast(t("mines.rockBroken", { loot: msgs.join(" · ") }), "good", 5000);
+      } else {
+        await grantSkillXp(2);
       }
     } catch (_) {
       toast(t("msg.error"), "bad");

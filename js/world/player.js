@@ -7,6 +7,7 @@ import { isMinesBlocked } from "./minesRoom.js";
 import { isDungeonBlocked } from "./dungeonRoom.js";
 import { isWorkstationBlocked } from "./workstationRoom.js";
 import { isForestBlocked } from "./forestRoom.js";
+import { isBlacksmithBlocked } from "./blacksmithRoom.js";
 
 export const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -41,7 +42,9 @@ export const blocked = (tx, ty) =>
           ? isWorkstationBlocked(tx, ty)
           : S.room === "forest"
             ? isForestBlocked(tx, ty)
-            : (isBlockedStatic(tx, ty) || gateClosed(tx, ty));
+            : S.room === "blacksmith"
+              ? isBlacksmithBlocked(tx, ty)
+              : (isBlockedStatic(tx, ty) || gateClosed(tx, ty));
 
 function hits(px, py) {
   const r = 0.26, h = 0.18;

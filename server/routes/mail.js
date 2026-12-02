@@ -356,6 +356,70 @@ router.post("/claim-rollback", async (req, res) => {
   res.json({ success: true });
 });
 
+router.post("/send-gift", async (req, res) => {
+  const { senderUid, recipientQuery, bronzeAmount, message } = req.body || {};
+  if (!senderUid || !recipientQuery) {
+    return res.status(400).json({ error: "Sender and recipient required" });
+  }
+
+  const auth = await resolveOptionalFirebaseUid(req, senderUid);
+  const key = auth.verified ? auth.uid : String(senderUid);
+
+  const taxFee = 10; // bronze tax fee
+  const bronze = Math.max(0, Number(bronzeAmount) || 0);
+  const totalCost = bronze + taxFee;
+
+  if (!dbState.users || !dbState.users[key]) {
+    dbState.users = dbState.users || {};
+    dbState.users[key] = { wallet: { bronze: 0 } };
+  }
+  const senderUser = dbState.users[key];
+  if (!senderUser.wallet) senderUser.wallet = { bronze: 0 };
+  if (senderUser.wallet.bronze < totalCost) {
+    return res.status(400).json({ error: "Not enough bronze coins (includes 10 bronze tax fee)", needed: totalCost });
+  }
+
+  let recipientUid = null;
+  const cleanQ = String(recipientQuery).trim().toLowerCase();
+  if (dbState.userMail && dbState.userMail[recipientQuery]) {
+    recipientUid = recipientQuery;
+  } else {
+    for (const [uId, uData] of Object.entries(dbState.users || {})) {
+      if (String(uData.username || "").toLowerCase() === cleanQ || uId.toLowerCase() === cleanQ) {
+        recipientUid = uId;
+        break;
+      }
+    }
+  }
+
+  if (!recipientUid) {
+    recipientUid = cleanQ;
+  }
+
+  senderUser.wallet.bronze -= totalCost;
+
+  const recipientMails = ensureUserMailbox(recipientUid, "pt");
+  const giftId = `gift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  recipientMails.unshift({
+    id: giftId,
+    type: "gift",
+    sender: senderUser.username || key,
+    senderIcon: "🎁",
+    subject: `🎁 Presente de ${senderUser.username || "Amigo"}`,
+    body: message ? String(message) : "Recebeste um presente especial!",
+    reward: { bronze },
+    claimed: false,
+    read: false,
+    createdAt: Date.now()
+  });
+
+  saveDb();
+  if (key && auth.idToken) {
+    persistUserPoolToFirebase(key, auth.idToken).catch(() => {});
+  }
+  res.json({ success: true, taxCharged: taxFee, remainingBronze: senderUser.wallet.bronze });
+});
+
 router.post("/mark-read", (req, res) => {
   const { uid, mailId } = req.body || {};
   if (!uid || !mailId) return res.status(400).json({ error: "UID and mailId required" });

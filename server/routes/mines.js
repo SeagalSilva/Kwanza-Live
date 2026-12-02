@@ -153,7 +153,7 @@ router.get("/state", (req, res) => {
 });
 
 router.post("/hit", async (req, res) => {
-  const { rockId, uid: rawUid, name, energyCurrent, toolId } = req.body || {};
+  const { rockId, uid: rawUid, name, energyCurrent, toolId, skillBonuses } = req.body || {};
   if (!rockId || !rawUid) return res.status(400).json({ error: "Missing rockId or uid" });
 
   const auth = await resolveOptionalFirebaseUid(req, rawUid);
@@ -166,7 +166,13 @@ router.post("/hit", async (req, res) => {
   if (rock.hp <= 0) return res.status(400).json({ error: "Rock already broken" });
 
   const cfg = ROCK_CONFIGS[rock.tier];
-  const toolStats = getEffectiveActionStats("pickaxe", cfg.cost, toolId);
+  const boundedSkill = skillBonuses && typeof skillBonuses === "object"
+    ? {
+        extraToolLootPct: Math.max(0, Math.min(30, Number(skillBonuses.extraToolLootPct) || 0)),
+        extraToolPower: Math.max(0, Math.min(2, Number(skillBonuses.extraToolPower) || 0))
+      }
+    : null;
+  const toolStats = getEffectiveActionStats("pickaxe", cfg.cost, toolId, boundedSkill);
   const energyCost = toolStats.energyCost;
 
   if (Number(energyCurrent) < energyCost) {

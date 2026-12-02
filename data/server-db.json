@@ -1,12 +1,42 @@
 {
-  "chatMessages": [],
-  "nextMsgId": 4,
+  "chatMessages": [
+    {
+      "id": 4,
+      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+      "name": "SeagalSilva",
+      "text": "Olá",
+      "time": 1796237558919
+    },
+    {
+      "id": 5,
+      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+      "name": "SeagalSilva",
+      "text": "Alguem ONLINE?",
+      "time": 1796237570288
+    },
+    {
+      "id": 6,
+      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+      "name": "SeagalSilva",
+      "text": "OK",
+      "time": 1796237610447
+    }
+  ],
+  "nextMsgId": 7,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
+        {
+          "cycleId": 997908,
+          "depositedPP": 22958,
+          "bronzeEarned": 1147,
+          "completedAt": 1796236200000,
+          "claimed": true,
+          "claimedAt": 1796236382479
+        },
         {
           "cycleId": 997905,
           "depositedPP": 7366,
@@ -210,7 +240,8 @@
         "997874": 1796224141787,
         "997903": 1796227244409,
         "997904": 1796229055860,
-        "997905": 1796233603340
+        "997905": 1796233603340,
+        "997908": 1796236382479
       },
       "pendingShiftClaims": {},
       "claimedDailyDates": {
@@ -220,12 +251,12 @@
         "2026-12-01": 1796169632235
       },
       "pendingDailyClaims": {},
-      "updatedAt": 1796230309376,
+      "updatedAt": 1796236045871,
       "pendingDailyClaim": null,
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -261,7 +292,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -297,7 +328,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -326,7 +357,7 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 5614,
       "history": [
@@ -389,10 +420,18 @@
       "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997908,
-      "depositedPP": 0,
-      "readyToClaimBronze": 408,
+      "cycleId": 997909,
+      "depositedPP": 3465,
+      "readyToClaimBronze": 678,
       "history": [
+        {
+          "cycleId": 997908,
+          "depositedPP": 5418,
+          "bronzeEarned": 270,
+          "completedAt": 1796236200000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997907,
           "depositedPP": 2925,
@@ -449,10 +488,10 @@
         }
       ],
       "name": "KennyCosta",
-      "firstDepositedAt": 0
+      "firstDepositedAt": 1796236433000
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -499,7 +538,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -515,7 +554,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -532,7 +571,7 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997908,
+      "cycleId": 997909,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -560,18 +599,24 @@
   },
   "govState": {
     "president": {
-      "name": "EmersonLopes",
-      "uid": "nVgbe3bGEQRgDSkyk5zt2p4XJNG3"
+      "uid": "nVgbe3bGEQRgDSkyk5zt2p4XJNG3",
+      "name": "EmersonLopes"
     },
     "candidates": [
       {
         "name": "EmersonLopes",
         "uid": "nVgbe3bGEQRgDSkyk5zt2p4XJNG3",
         "votes": 1
+      },
+      {
+        "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+        "name": "SeagalSilva",
+        "votes": 1
       }
     ],
     "votedUids": [
-      "nVgbe3bGEQRgDSkyk5zt2p4XJNG3"
+      "nVgbe3bGEQRgDSkyk5zt2p4XJNG3",
+      "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1"
     ],
     "customLands": [],
     "cities": [
@@ -631,11 +676,15 @@
           "restaurant": {
             "x": 18,
             "y": 8
+          },
+          "blacksmith": {
+            "x": 29,
+            "y": 10
           }
         },
         "lands": {},
         "customLands": [],
-        "updatedAt": 1795888140633
+        "updatedAt": 1796235097513
       },
       "lubizi": {
         "width": 48,
@@ -680,6 +729,10 @@
           "restaurant": {
             "x": 13,
             "y": 4
+          },
+          "blacksmith": {
+            "x": 2,
+            "y": 12
           }
         },
         "lands": {},
@@ -730,11 +783,15 @@
         "restaurant": {
           "x": 18,
           "y": 8
+        },
+        "blacksmith": {
+          "x": 29,
+          "y": 10
         }
       },
       "lands": {},
       "customLands": [],
-      "updatedAt": 1795888140633
+      "updatedAt": 1796235097513
     },
     "signBannerBroadcast": {
       "byUid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
@@ -743,8 +800,8 @@
       "labelKey": "ad.signTitle",
       "triggeredAt": 1796233793299
     },
-    "updatedAt": 1796233793299,
-    "mapUpdatedAt": 1796170933262
+    "updatedAt": 1796237516166,
+    "mapUpdatedAt": 1796235097513
   },
   "landOperations": {
     "L1": {
@@ -759,7 +816,7 @@
           "firstFedAt": 1796228551930,
           "deadAt": 1796833351930,
           "fedUntil": 1796230452785,
-          "lastAt": 1796229852785
+          "lastAt": 1796235982552
         },
         "0abd16f8": {
           "type": "cow",
@@ -767,7 +824,7 @@
           "firstFedAt": 1796228555667,
           "deadAt": 1796833355667,
           "fedUntil": 1796230454517,
-          "lastAt": 1796229854517
+          "lastAt": 1796235983471
         },
         "0d6ecb45": {
           "type": "cow",
@@ -775,7 +832,7 @@
           "firstFedAt": 1796228556117,
           "deadAt": 1796833356117,
           "fedUntil": 1796230456352,
-          "lastAt": 1796229856352
+          "lastAt": 1796235984338
         },
         "2f7550fb": {
           "type": "cow",
@@ -783,7 +840,7 @@
           "firstFedAt": 1796228558841,
           "deadAt": 1796833358841,
           "fedUntil": 1796230457720,
-          "lastAt": 1796229857720
+          "lastAt": 1796235987442
         },
         "3dcebd57": {
           "type": "goat",
@@ -791,7 +848,7 @@
           "firstFedAt": 1796228558747,
           "deadAt": 1796833358747,
           "fedUntil": 1796230459432,
-          "lastAt": 1796229859432
+          "lastAt": 1796235986446
         },
         "a93339e8": {
           "type": "cow",
@@ -799,7 +856,7 @@
           "firstFedAt": 1796228559145,
           "deadAt": 1796833359145,
           "fedUntil": 1796230461304,
-          "lastAt": 1796229861304
+          "lastAt": 1796235989243
         }
       },
       "stock": {},
@@ -810,7 +867,7 @@
         "silver": 0,
         "gold": 0
       },
-      "updatedAt": 1796229861304
+      "updatedAt": 1796235989243
     }
   },
   "freeSeedVisits": {
@@ -1025,12 +1082,12 @@
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
-            "points": 200679,
-            "earnedPoints": 158981,
-            "unspentEarnedPoints": 8,
-            "depositedPoints": 200671,
+            "points": 223629,
+            "earnedPoints": 181931,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 223629,
             "firstEarnedAt": 1796169673563,
-            "updatedAt": 1796234180300
+            "updatedAt": 1796236045871
           },
           "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
             "name": "EmersonLopes",
@@ -1048,16 +1105,16 @@
             "unspentEarnedPoints": 0,
             "depositedPoints": 179215,
             "firstEarnedAt": 1796170905854,
-            "updatedAt": 1796234086876
+            "updatedAt": 1796237427311
           },
           "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
             "name": "KennyCosta",
-            "points": 13280,
-            "earnedPoints": 9476,
-            "unspentEarnedPoints": 5065,
-            "depositedPoints": 8215,
+            "points": 17098,
+            "earnedPoints": 12264,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 17098,
             "firstEarnedAt": 1796226225206,
-            "updatedAt": 1796234086876
+            "updatedAt": 1796237669529
           },
           "unk1mPzlBfdNX99EcomgXXrBKvS2": {
             "name": "FersonSantos23",
@@ -1187,196 +1244,196 @@
     "rocks": {
       "rock_1": {
         "id": "rock_1",
-        "tier": "uncommon",
+        "tier": "rare",
         "hp": 0,
-        "maxHp": 1,
+        "maxHp": 3,
         "x": 15,
         "y": 10,
-        "respawnAt": 1796168298460,
-        "spawnedAt": 1795695872192
+        "respawnAt": 1796236104266,
+        "spawnedAt": 1796235921579
       },
       "rock_2": {
         "id": "rock_2",
         "tier": "uncommon",
-        "hp": 2,
+        "hp": 0,
         "maxHp": 2,
         "x": 22,
         "y": 3,
-        "respawnAt": 0
+        "respawnAt": 1796236137938
       },
       "rock_3": {
         "id": "rock_3",
         "tier": "uncommon",
-        "hp": 1,
+        "hp": 0,
         "maxHp": 1,
         "x": 13,
         "y": 4,
-        "respawnAt": 0,
+        "respawnAt": 1796236125219,
         "spawnedAt": 1795691001045
       },
       "rock_4": {
         "id": "rock_4",
         "tier": "uncommon",
-        "hp": 2,
+        "hp": 0,
         "maxHp": 2,
         "x": 22,
         "y": 8,
-        "respawnAt": 0
+        "respawnAt": 1796236131737
       },
       "rock_5": {
         "id": "rock_5",
-        "tier": "rare",
+        "tier": "common",
         "hp": 0,
-        "maxHp": 5,
+        "maxHp": 2,
         "x": 16,
         "y": 9,
-        "respawnAt": 1796168301385,
-        "spawnedAt": 1795690997393
+        "respawnAt": 1796236107074,
+        "spawnedAt": 1796235921579
       },
       "rock_6": {
         "id": "rock_6",
         "tier": "rare",
-        "hp": 3,
+        "hp": 0,
         "maxHp": 3,
         "x": 16,
         "y": 3,
-        "respawnAt": 0
+        "respawnAt": 1796236128683
       },
       "rock_7": {
         "id": "rock_7",
         "tier": "uncommon",
-        "hp": 4,
+        "hp": 0,
         "maxHp": 4,
         "x": 5,
         "y": 11,
-        "respawnAt": 0
+        "respawnAt": 1796236114361
       },
       "rock_8": {
         "id": "rock_8",
         "tier": "common",
-        "hp": 2,
+        "hp": 0,
         "maxHp": 2,
         "x": 9,
         "y": 6,
-        "respawnAt": 0,
+        "respawnAt": 1796236122596,
         "spawnedAt": 1795691817990
       },
       "rock_9": {
         "id": "rock_9",
         "tier": "uncommon",
-        "hp": 2,
+        "hp": 0,
         "maxHp": 4,
         "x": 7,
         "y": 7,
-        "respawnAt": 0
+        "respawnAt": 1796236119452
       },
       "rock_10": {
         "id": "rock_10",
         "tier": "uncommon",
         "hp": 0,
-        "maxHp": 2,
+        "maxHp": 1,
         "x": 15,
         "y": 9,
-        "respawnAt": 1796168298932,
-        "spawnedAt": 1795695872192
+        "respawnAt": 1796236107940,
+        "spawnedAt": 1796235921579
       },
       "rock_11": {
         "id": "rock_11",
         "tier": "common",
-        "hp": 3,
+        "hp": 0,
         "maxHp": 3,
         "x": 15,
         "y": 7,
-        "respawnAt": 0,
+        "respawnAt": 1796236126225,
         "spawnedAt": 1795691814539
       },
       "rock_12": {
         "id": "rock_12",
         "tier": "common",
-        "hp": 3,
+        "hp": 0,
         "maxHp": 3,
         "x": 13,
         "y": 6,
-        "respawnAt": 0,
+        "respawnAt": 1796236124358,
         "spawnedAt": 1795691816110
       },
       "rock_13": {
         "id": "rock_13",
         "tier": "rare",
-        "hp": 2,
+        "hp": 0,
         "maxHp": 2,
         "x": 7,
         "y": 10,
-        "respawnAt": 0,
+        "respawnAt": 1796236111434,
         "spawnedAt": 1795689658299
       },
       "rock_14": {
         "id": "rock_14",
         "tier": "common",
-        "hp": 1,
+        "hp": 0,
         "maxHp": 2,
         "x": 3,
         "y": 5,
-        "respawnAt": 0
+        "respawnAt": 1796236120501
       },
       "rock_15": {
         "id": "rock_15",
-        "tier": "epic",
+        "tier": "common",
         "hp": 0,
-        "maxHp": 4,
+        "maxHp": 1,
         "x": 14,
         "y": 11,
-        "respawnAt": 1796168296579,
-        "spawnedAt": 0
+        "respawnAt": 1796236108540,
+        "spawnedAt": 1796235921579
       },
       "rock_16": {
         "id": "rock_16",
         "tier": "rare",
-        "hp": 2,
+        "hp": 0,
         "maxHp": 2,
         "x": 19,
         "y": 13,
-        "respawnAt": 0,
+        "respawnAt": 1796236134289,
         "spawnedAt": 0
       },
       "rock_17": {
         "id": "rock_17",
         "tier": "common",
-        "hp": 1,
+        "hp": 0,
         "maxHp": 1,
         "x": 3,
         "y": 13,
-        "respawnAt": 0,
+        "respawnAt": 1796236116612,
         "spawnedAt": 0
       },
       "rock_18": {
         "id": "rock_18",
         "tier": "uncommon",
-        "hp": 3,
+        "hp": 0,
         "maxHp": 3,
         "x": 8,
         "y": 13,
-        "respawnAt": 0,
+        "respawnAt": 1796236112200,
         "spawnedAt": 0
       },
       "rock_19": {
         "id": "rock_19",
         "tier": "rare",
-        "hp": 3,
+        "hp": 0,
         "maxHp": 3,
         "x": 13,
         "y": 4,
-        "respawnAt": 0,
+        "respawnAt": 1796236127130,
         "spawnedAt": 0
       },
       "rock_20": {
         "id": "rock_20",
         "tier": "common",
-        "hp": 1,
+        "hp": 0,
         "maxHp": 1,
         "x": 18,
         "y": 4,
-        "respawnAt": 0,
+        "respawnAt": 1796236129320,
         "spawnedAt": 0
       }
     }

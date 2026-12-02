@@ -1,5 +1,123 @@
-// Pickaxes & Axes crafted or bought at the Blacksmith (Ferreiro).
-// Valid RTDB inventory keys: "tool_pickaxe_<tier>" and "tool_axe_<tier>".
+// Blacksmith Forged Parts (Peças) & Assembled Pickaxes/Axes (Ferramentas).
+// Valid RTDB inventory keys:
+//   Parts: "part_<name>" (common) or "part_<name>--<rarity>"
+//   Tools: "tool_<type>_<tier>" (common · C) or "tool_<type>_<tier>--<rarity>--<class>"
+import { RARITIES, TOOL_CLASSES } from "./skills.js";
+
+export const PARTS = {
+  part_wood_handle: {
+    id: "part_wood_handle",
+    category: "handle",
+    tier: "wood",
+    emoji: "🪵",
+    i18nKey: "part.wood_handle",
+    yieldQty: 1,
+    craftFeeBronze: 5,
+    recipe: { wood_pine: 2 }
+  },
+  part_hardwood_handle: {
+    id: "part_hardwood_handle",
+    category: "handle",
+    tier: "hardwood",
+    emoji: "🌳",
+    i18nKey: "part.hardwood_handle",
+    yieldQty: 1,
+    craftFeeBronze: 12,
+    recipe: { wood_oak: 2, wood_mahogany: 1 }
+  },
+  part_elder_shaft: {
+    id: "part_elder_shaft",
+    category: "handle",
+    tier: "elder",
+    emoji: "✨",
+    i18nKey: "part.elder_shaft",
+    yieldQty: 1,
+    craftFeeBronze: 25,
+    recipe: { wood_elder: 2, wood_mahogany: 1 }
+  },
+  part_copper_head: {
+    id: "part_copper_head",
+    category: "metal",
+    tier: "copper",
+    emoji: "🟠",
+    i18nKey: "part.copper_head",
+    yieldQty: 1,
+    craftFeeBronze: 8,
+    recipe: { ore_copper: 2, ore_coal: 1 }
+  },
+  part_iron_ingot: {
+    id: "part_iron_ingot",
+    category: "metal",
+    tier: "iron",
+    emoji: "⛓️",
+    i18nKey: "part.iron_ingot",
+    yieldQty: 1,
+    craftFeeBronze: 15,
+    recipe: { ore_iron: 2, ore_coal: 2 }
+  },
+  part_gold_ingot: {
+    id: "part_gold_ingot",
+    category: "metal",
+    tier: "gold",
+    emoji: "🥇",
+    i18nKey: "part.gold_ingot",
+    yieldQty: 1,
+    craftFeeBronze: 30,
+    recipe: { ore_gold: 2, ore_silver: 2, ore_coal: 1 }
+  },
+  part_diamond_core: {
+    id: "part_diamond_core",
+    category: "core",
+    tier: "diamond",
+    emoji: "💎",
+    i18nKey: "part.diamond_core",
+    yieldQty: 1,
+    craftFeeBronze: 60,
+    recipe: { ore_diamond: 2, ore_gold: 1 }
+  }
+};
+
+export const PART_IDS = Object.keys(PARTS);
+
+export function makePartVariantId(baseId, rarity = "common") {
+  if (!PARTS[baseId]) return baseId;
+  const r = RARITIES[rarity] ? rarity : "common";
+  return r === "common" ? baseId : `${baseId}--${r}`;
+}
+
+export function parsePartId(partId) {
+  if (!partId || typeof partId !== "string") return null;
+  if (PARTS[partId]) {
+    return { baseId: partId, rarity: "common", isVariant: false };
+  }
+  const [baseId, rarity] = partId.split("--");
+  if (!PARTS[baseId] || !RARITIES[rarity]) return null;
+  return { baseId, rarity, isVariant: true };
+}
+
+export function getPartSpec(partId) {
+  const parsed = parsePartId(partId);
+  if (!parsed) return null;
+  const base = PARTS[parsed.baseId];
+  return {
+    ...base,
+    id: partId,
+    baseId: parsed.baseId,
+    rarity: parsed.rarity,
+    isVariant: parsed.isVariant
+  };
+}
+
+export function canCraftPart(partId, invMap = {}, bronzeBalance = 0) {
+  const parsed = parsePartId(partId);
+  const spec = parsed ? PARTS[parsed.baseId] : null;
+  if (!spec) return false;
+  if ((Number(bronzeBalance) || 0) < (Number(spec.craftFeeBronze) || 0)) return false;
+  for (const [resId, reqQty] of Object.entries(spec.recipe || {})) {
+    if ((Number(invMap?.[resId]) || 0) < (Number(reqQty) || 0)) return false;
+  }
+  return true;
+}
 
 export const TOOLS = {
   // ── Picaretas (Pickaxes) ────────────────────────────────────
@@ -17,8 +135,8 @@ export const TOOLS = {
     energySave: 0,
     lootBonusPct: 10,
     buyBronze: 60,
-    craftFeeBronze: 15,
-    recipe: { wood_pine: 4 }
+    craftFeeBronze: 10,
+    recipe: { part_wood_handle: 2 }
   },
   tool_pickaxe_iron: {
     id: "tool_pickaxe_iron",
@@ -34,8 +152,8 @@ export const TOOLS = {
     energySave: 1,
     lootBonusPct: 25,
     buyBronze: 220,
-    craftFeeBronze: 40,
-    recipe: { ore_iron: 3, ore_coal: 3, wood_oak: 2 }
+    craftFeeBronze: 25,
+    recipe: { part_iron_ingot: 2, part_hardwood_handle: 1 }
   },
   tool_pickaxe_gold: {
     id: "tool_pickaxe_gold",
@@ -51,8 +169,8 @@ export const TOOLS = {
     energySave: 2,
     lootBonusPct: 45,
     buyBronze: 650,
-    craftFeeBronze: 90,
-    recipe: { ore_gold: 3, ore_silver: 3, wood_mahogany: 2 }
+    craftFeeBronze: 55,
+    recipe: { part_gold_ingot: 2, part_hardwood_handle: 1 }
   },
   tool_pickaxe_diamond: {
     id: "tool_pickaxe_diamond",
@@ -68,8 +186,8 @@ export const TOOLS = {
     energySave: 3,
     lootBonusPct: 75,
     buyBronze: 1500,
-    craftFeeBronze: 180,
-    recipe: { ore_diamond: 2, ore_gold: 3, wood_elder: 2 }
+    craftFeeBronze: 110,
+    recipe: { part_diamond_core: 1, part_gold_ingot: 1, part_elder_shaft: 1 }
   },
 
   // ── Machados (Axes) ─────────────────────────────────────────
@@ -88,7 +206,7 @@ export const TOOLS = {
     lootBonusPct: 10,
     buyBronze: 55,
     craftFeeBronze: 10,
-    recipe: { wood_pine: 3, ore_copper: 2 }
+    recipe: { part_wood_handle: 1, part_copper_head: 1 }
   },
   tool_axe_iron: {
     id: "tool_axe_iron",
@@ -104,8 +222,8 @@ export const TOOLS = {
     energySave: 1,
     lootBonusPct: 25,
     buyBronze: 210,
-    craftFeeBronze: 35,
-    recipe: { ore_iron: 3, wood_oak: 3, ore_coal: 2 }
+    craftFeeBronze: 20,
+    recipe: { part_iron_ingot: 2, part_hardwood_handle: 1 }
   },
   tool_axe_gold: {
     id: "tool_axe_gold",
@@ -121,8 +239,8 @@ export const TOOLS = {
     energySave: 2,
     lootBonusPct: 45,
     buyBronze: 620,
-    craftFeeBronze: 85,
-    recipe: { ore_gold: 3, wood_mahogany: 3, ore_silver: 2 }
+    craftFeeBronze: 50,
+    recipe: { part_gold_ingot: 2, part_hardwood_handle: 1 }
   },
   tool_axe_diamond: {
     id: "tool_axe_diamond",
@@ -138,8 +256,8 @@ export const TOOLS = {
     energySave: 3,
     lootBonusPct: 75,
     buyBronze: 1450,
-    craftFeeBronze: 170,
-    recipe: { ore_diamond: 2, wood_elder: 3, ore_gold: 2 }
+    craftFeeBronze: 100,
+    recipe: { part_diamond_core: 1, part_gold_ingot: 1, part_elder_shaft: 1 }
   }
 };
 
@@ -147,29 +265,110 @@ export const TOOL_IDS = Object.keys(TOOLS);
 export const PICKAXE_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "pickaxe");
 export const AXE_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "axe");
 
-export function getToolSpec(toolId, expectedCategory = null) {
+export function makeToolVariantId(baseId, rarity = "common", itemClass = "C") {
+  if (!TOOLS[baseId]) return baseId;
+  const r = RARITIES[rarity] ? rarity : "common";
+  const c = TOOL_CLASSES[itemClass] ? itemClass : "C";
+  return `${baseId}--${r}--${c}`;
+}
+
+export function parseToolId(toolId) {
   if (!toolId || typeof toolId !== "string") return null;
-  const spec = TOOLS[toolId] || null;
-  if (!spec) return null;
-  if (expectedCategory && spec.category !== expectedCategory) return null;
-  return spec;
+  if (TOOLS[toolId]) {
+    return { baseId: toolId, rarity: "common", itemClass: "C", isVariant: false };
+  }
+  const [baseId, rarity, itemClass] = toolId.split("--");
+  if (!TOOLS[baseId] || !RARITIES[rarity] || !TOOL_CLASSES[itemClass]) return null;
+  return { baseId, rarity, itemClass, isVariant: true };
+}
+
+export function getToolRankScore(toolId) {
+  const parsed = parseToolId(toolId);
+  if (!parsed) return 0;
+  const base = TOOLS[parsed.baseId];
+  const r = RARITIES[parsed.rarity] || RARITIES.common;
+  const c = TOOL_CLASSES[parsed.itemClass] || TOOL_CLASSES.C;
+  return base.rank * 100 + r.rank * 12 + c.rank * 2;
+}
+
+export function getToolSpec(toolId, expectedCategory = null) {
+  const parsed = parseToolId(toolId);
+  if (!parsed) return null;
+  const base = TOOLS[parsed.baseId];
+  if (expectedCategory && base.category !== expectedCategory) return null;
+  const rar = RARITIES[parsed.rarity] || RARITIES.common;
+  const cls = TOOL_CLASSES[parsed.itemClass] || TOOL_CLASSES.C;
+  return {
+    ...base,
+    id: toolId,
+    baseId: parsed.baseId,
+    rarity: parsed.rarity,
+    itemClass: parsed.itemClass,
+    isVariant: parsed.isVariant,
+    power: base.power + rar.powerBonus + cls.powerBonus,
+    energySave: base.energySave + rar.energySaveBonus + cls.energySaveBonus,
+    lootBonusPct: base.lootBonusPct + rar.lootBonusPct + cls.lootBonusPct,
+    scoreRank: getToolRankScore(toolId)
+  };
+}
+
+export function listOwnedToolVariants(invMap = {}, category = null) {
+  const rows = [];
+  for (const [id, qtyRaw] of Object.entries(invMap || {})) {
+    const qty = Number(qtyRaw) || 0;
+    if (qty < 1) continue;
+    const spec = getToolSpec(id, category);
+    if (!spec) continue;
+    rows.push({ itemId: id, qty, spec });
+  }
+  rows.sort((a, b) => b.spec.scoreRank - a.spec.scoreRank || a.itemId.localeCompare(b.itemId));
+  return rows;
+}
+
+export function listOwnedPartVariants(invMap = {}, basePartId = null) {
+  const rows = [];
+  for (const [id, qtyRaw] of Object.entries(invMap || {})) {
+    const qty = Number(qtyRaw) || 0;
+    if (qty < 1) continue;
+    const spec = getPartSpec(id);
+    if (!spec) continue;
+    if (basePartId && spec.baseId !== basePartId) continue;
+    const rRank = (RARITIES[spec.rarity] || RARITIES.common).rank;
+    rows.push({ itemId: id, qty, spec, rarityRank: rRank });
+  }
+  rows.sort((a, b) => b.rarityRank - a.rarityRank || a.itemId.localeCompare(b.itemId));
+  return rows;
+}
+
+export function countOwnedBaseItem(invMap = {}, baseId) {
+  if (!invMap || !baseId) return 0;
+  let total = 0;
+  for (const [id, qtyRaw] of Object.entries(invMap)) {
+    const qty = Number(qtyRaw) || 0;
+    if (qty < 1) continue;
+    const parsedPart = parsePartId(id);
+    if (parsedPart && parsedPart.baseId === baseId) {
+      total += qty;
+      continue;
+    }
+    const parsedTool = parseToolId(id);
+    if (parsedTool && parsedTool.baseId === baseId) {
+      total += qty;
+    }
+  }
+  return total;
 }
 
 export function getBestOwnedTool(invMap = {}, category = "pickaxe") {
-  const list = category === "axe" ? AXE_IDS : PICKAXE_IDS;
-  let best = null;
-  for (const id of list) {
-    if ((Number(invMap?.[id]) || 0) > 0) {
-      const spec = TOOLS[id];
-      if (!best || spec.rank > best.rank) best = spec;
-    }
-  }
-  return best;
+  const owned = listOwnedToolVariants(invMap, category);
+  return owned.length > 0 ? owned[0].spec : null;
 }
 
-export function getEffectiveActionStats(category, baseEnergyCost, toolId = null) {
+export function getEffectiveActionStats(category, baseEnergyCost, toolId = null, bonusOverrides = null) {
   const spec = getToolSpec(toolId, category);
   const base = Math.max(1, Number(baseEnergyCost) || 1);
+  const extraLoot = Math.max(0, Number(bonusOverrides?.extraToolLootPct) || 0);
+  const extraPower = Math.max(0, Number(bonusOverrides?.extraToolPower) || 0);
   if (!spec) {
     return {
       tool: null,
@@ -181,19 +380,72 @@ export function getEffectiveActionStats(category, baseEnergyCost, toolId = null)
   }
   return {
     tool: spec,
-    power: spec.power,
+    power: spec.power + extraPower,
     energyCost: Math.max(1, base - spec.energySave),
     energySave: spec.energySave,
-    lootBonusPct: spec.lootBonusPct
+    lootBonusPct: spec.lootBonusPct + extraLoot
   };
 }
 
 export function canCraftTool(toolId, invMap = {}, bronzeBalance = 0) {
-  const spec = getToolSpec(toolId);
-  if (!spec) return false;
-  if ((Number(bronzeBalance) || 0) < (Number(spec.craftFeeBronze) || 0)) return false;
-  for (const [resId, reqQty] of Object.entries(spec.recipe || {})) {
-    if ((Number(invMap?.[resId]) || 0) < (Number(reqQty) || 0)) return false;
+  const parsed = parseToolId(toolId);
+  const base = parsed ? TOOLS[parsed.baseId] : null;
+  if (!base) return false;
+  if ((Number(bronzeBalance) || 0) < (Number(base.craftFeeBronze) || 0)) return false;
+  for (const [partId, reqQty] of Object.entries(base.recipe || {})) {
+    if (countOwnedBaseItem(invMap, partId) < (Number(reqQty) || 0)) return false;
   }
   return true;
 }
+
+/**
+ * Resolve exact inventory deductions for a tool recipe when player may own
+ * multiple rarity variants of a required part (e.g. part_iron_ingot--rare).
+ */
+export function resolvePartConsumption(recipe, invMap = {}, chosenVariants = null) {
+  const deductions = {};
+  const usedRarities = [];
+
+  for (const [reqPartId, reqQtyRaw] of Object.entries(recipe || {})) {
+    let remaining = Math.max(0, Math.floor(Number(reqQtyRaw) || 0));
+    if (remaining === 0) continue;
+
+    // 1. Honor explicit chosen variant ids first if valid and available
+    const explicitList = Array.isArray(chosenVariants?.[reqPartId])
+      ? chosenVariants[reqPartId]
+      : (chosenVariants?.[reqPartId] ? [chosenVariants[reqPartId]] : []);
+
+    for (const candidateId of explicitList) {
+      if (remaining <= 0) break;
+      const parsed = parsePartId(candidateId);
+      if (!parsed || parsed.baseId !== reqPartId) continue;
+      const avail = Math.max(0, (Number(invMap?.[candidateId]) || 0) - (deductions[candidateId] || 0));
+      if (avail <= 0) continue;
+      const take = Math.min(remaining, avail);
+      deductions[candidateId] = (deductions[candidateId] || 0) + take;
+      for (let i = 0; i < take; i++) usedRarities.push(parsed.rarity);
+      remaining -= take;
+    }
+
+    // 2. Fill any remaining units from owned variants (highest rarity first)
+    if (remaining > 0) {
+      const variants = listOwnedPartVariants(invMap, reqPartId);
+      for (const v of variants) {
+        if (remaining <= 0) break;
+        const avail = Math.max(0, v.qty - (deductions[v.itemId] || 0));
+        if (avail <= 0) continue;
+        const take = Math.min(remaining, avail);
+        deductions[v.itemId] = (deductions[v.itemId] || 0) + take;
+        for (let i = 0; i < take; i++) usedRarities.push(v.spec.rarity);
+        remaining -= take;
+      }
+    }
+
+    if (remaining > 0) {
+      return null;
+    }
+  }
+
+  return { deductions, usedRarities };
+}
+

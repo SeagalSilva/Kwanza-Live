@@ -9,6 +9,7 @@ import { toast } from "../ui/toast.js";
 import { fmtTime } from "../utils.js";
 import { commit, savePath } from "./db.js";
 import { playPlant, playHarvest } from "./audio.js";
+import { grantSkillXp } from "./skills.js";
 import { triggerPlayerAction, spawnPlantFx, spawnHarvestFx, spawnClearFx } from "../world/actionFx.js";
 
 export { getCropPhase };
@@ -92,6 +93,7 @@ async function plant(scope, key, actor = null) {
       playPlant();
       if (actor) triggerPlayerAction(actor, "plant", { tx, ty, cropId });
       spawnPlantFx({ room: "world", tx, ty, cropId, fromX: actor?.x, fromY: actor?.y });
+      await grantSkillXp(4);
       toast(t("msg.planted", { crop: t(`crop.${cropId}`) }), "good");
     }
   });
@@ -120,6 +122,7 @@ async function harvest(scope, key, tile, actor = null) {
         toY: actor?.y
       });
       toast(t("msg.harvested", { n: c.yield, crop: t(`crop.${tile.crop}`), icon: c.emoji }), "good");
+      await grantSkillXp(7);
     }
   });
 }

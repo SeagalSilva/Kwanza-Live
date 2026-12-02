@@ -5,6 +5,7 @@ const blankSave = () => ({
   wallet: { pp: 0, bronze: 0, silver: 0, gold: 0 },
   inv: {},
   tools: { pickaxe: null, axe: null },
+  skills: { xp: 0, level: 1, points: 1, unlocked: {} },
   energy: { current: 100, max: 100, lastRegen: Date.now() },
   adExemptUntil: 0,
   workstation: { claimedDailyDates: {}, claimedShiftCycles: {} }

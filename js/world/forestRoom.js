@@ -10,8 +10,9 @@ import { drawCharacter } from "./character.js";
 import { drawSpeechBubble } from "./renderer.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
-import { itemIcon, itemName } from "../data/items.js";
+import { itemEmoji, itemName } from "../data/items.js";
 import { getEffectiveActionStats } from "../data/tools.js";
+import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
 import { getForestExit } from "./map.js";
 import { hash2 } from "../utils.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnTreeChopFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
@@ -255,7 +256,8 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
     if (!tree || tree.hp <= 0) return;
     const cfg = treeConfigs[tree.tier] || { cost: 3 };
     const axeId = equippedTool("axe");
-    const stats = getEffectiveActionStats("axe", cfg.cost, axeId);
+    const skills = getPlayerSkillSummary();
+    const stats = getEffectiveActionStats("axe", cfg.cost, axeId, skills);
     const curEnergy = energy().current;
 
     if (curEnergy < stats.energyCost) {
@@ -282,7 +284,11 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
           uid: S.uid,
           name: S.profile?.username || "Jogador",
           energyCurrent: curEnergy,
-          toolId: axeId
+          toolId: axeId,
+          skillBonuses: {
+            extraToolLootPct: skills.extraToolLootPct,
+            extraToolPower: skills.extraToolPower
+          }
         })
       });
       const data = await res.json();
@@ -325,7 +331,7 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
           for (const [woodId, qty] of Object.entries(loot.woods)) {
             if (qty > 0) {
               updates[savePath(S.uid, `inv/${woodId}`)] = increment(qty);
-              msgs.push(`+${qty} ${itemIcon(woodId)} ${itemName(woodId)}`);
+              msgs.push(`+${qty} ${itemEmoji(woodId)} ${itemName(woodId)}`);
             }
           }
         }
@@ -333,7 +339,7 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
           for (const [seedId, qty] of Object.entries(loot.seeds)) {
             if (qty > 0) {
               updates[savePath(S.uid, `inv/${seedId}`)] = increment(qty);
-              msgs.push(`+${qty} ${itemIcon(seedId)} ${itemName(seedId)}`);
+              msgs.push(`+${qty} ${itemEmoji(seedId)} ${itemName(seedId)}`);
             }
           }
         }
@@ -341,8 +347,12 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
         if (Object.keys(updates).length > 0) {
           await commit(updates);
         }
+        const xpByTier = { pine: 8, oak: 12, mahogany: 16, elder: 24 };
+        await grantSkillXp(xpByTier[tree.tier] || 8);
 
         toast(t("forest.treeFelled", { loot: msgs.join(" · ") }), "good", 5000);
+      } else {
+        await grantSkillXp(2);
       }
     } catch (_) {
       toast(t("msg.error"), "bad");

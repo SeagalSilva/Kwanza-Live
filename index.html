@@ -26,9 +26,12 @@
   </div>
 
   <!-- Loading -->
-  <main id="screen-loading" class="screen active">
-    <div class="loader"></div>
+  <main id="screen-loading" class="screen active" style="text-align: center;">
+    <div class="loader" style="margin: 0 auto 16px auto;"></div>
     <p data-i18n="loading">Loading…</p>
+    <button id="loading-force-btn" class="btn gold small" type="button" style="margin-top: 24px; display: none; font-weight: 700;" onclick="location.reload()">
+      Entrar / Recarregar Jogo
+    </button>
   </main>
 
   <!-- Login -->
@@ -145,6 +148,7 @@
 
       <div class="hud-side">
         <button id="btn-inv" class="round" type="button" data-i18n-title="hud.inventory">🎒</button>
+        <button id="btn-skills" class="round" type="button" data-i18n-title="hud.skills">🌟<span id="skills-pts-dot" class="hud-skills-dot" hidden></span></button>
         <button id="btn-wallet" class="round" type="button" data-i18n-title="hud.wallet">👛</button>
         <button id="btn-mail" class="round" type="button" data-i18n-title="hud.mail">📮<span id="mail-unread-dot" class="hud-mail-dot" hidden></span></button>
         <button id="btn-chat" class="round" type="button" data-i18n-title="hud.chat">💬</button>

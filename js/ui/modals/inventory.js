@@ -3,16 +3,20 @@ import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { CROP_IDS } from "../../data/crops.js";
 import { ORE_IDS, WOOD_IDS, ANIMAL_PRODUCT_IDS } from "../../data/resources.js";
-import { TOOLS, TOOL_IDS } from "../../data/tools.js";
+import { listOwnedToolVariants, listOwnedPartVariants } from "../../data/tools.js";
+import { RARITIES, TOOL_CLASSES } from "../../data/skills.js";
 import { seedId, cropItemId, itemIcon, itemName } from "../../data/items.js";
+import { svgUiIcon } from "../../data/icons.js";
 import { equipTool, unequipTool } from "../../systems/blacksmith.js";
 import { openModal } from "../modal.js";
 
 export function openInventory() {
   openModal({
+    icon: () => svgUiIcon("inv"),
     title: () => t("inv.title"),
     events: ["save", "lang", "selected"],
     render(body) {
+      const invMap = S.save?.inv || {};
       const row = (id, isSeed) => {
         const n = inv(id);
         if (n < 1) return "";
@@ -28,21 +32,38 @@ export function openInventory() {
 
       const curPick = equippedTool("pickaxe");
       const curAxe = equippedTool("axe");
-      const toolsHtml = TOOL_IDS.map((id) => {
-        const n = inv(id);
-        if (n < 1) return "";
-        const spec = TOOLS[id];
-        const isEq = curPick === id || curAxe === id;
+      const ownedTools = listOwnedToolVariants(invMap);
+      const toolsHtml = ownedTools.map(({ itemId, qty, spec }) => {
+        const isEq = curPick === itemId || curAxe === itemId;
+        const rar = RARITIES[spec.rarity] || RARITIES.common;
+        const cls = TOOL_CLASSES[spec.itemClass] || TOOL_CLASSES.C;
         return `<div class="row">
-          <span class="ico-lg">${itemIcon(id)}</span>
+          <span class="ico-lg">${itemIcon(itemId)}</span>
           <div class="grow">
-            <b>${esc(itemName(id))}</b>
+            <div>
+              <b style="color:${rar.color};">${esc(t(spec.i18nKey))}</b>
+              <span class="inv-tag" style="color:${rar.color}; border-color:${rar.border};">${esc(t(rar.i18nKey))}</span>
+              <span class="inv-tag" style="color:${cls.color}; border-color:${cls.color};">${esc(t("smith.classShort", { cls: spec.itemClass }))}</span>
+            </div>
             <small>${esc(t("smith.statsLine", { power: spec.power, save: spec.energySave, bonus: spec.lootBonusPct }))}</small>
           </div>
-          <span class="qty">×${fmtNum(n)}</span>
+          <span class="qty">×${fmtNum(qty)}</span>
           ${isEq
             ? `<button class="btn small gold" data-uneq="${spec.category}" type="button">★ ${esc(t("inv.equipped"))}</button>`
-            : `<button class="btn small" data-eq="${id}" type="button">${esc(t("inv.equip"))}</button>`}
+            : `<button class="btn small" data-eq="${esc(itemId)}" type="button">${esc(t("inv.equip"))}</button>`}
+        </div>`;
+      }).join("");
+
+      const ownedParts = listOwnedPartVariants(invMap);
+      const parts = ownedParts.map(({ itemId, qty, spec }) => {
+        const rar = RARITIES[spec.rarity] || RARITIES.common;
+        return `<div class="row">
+          <span class="ico-lg">${itemIcon(itemId)}</span>
+          <div class="grow">
+            <b style="color:${rar.color};">${esc(t(spec.i18nKey))}</b>
+            <span class="inv-tag" style="color:${rar.color}; border-color:${rar.border};">${esc(t(rar.i18nKey))}</span>
+          </div>
+          <span class="qty">×${fmtNum(qty)}</span>
         </div>`;
       }).join("");
 
@@ -54,6 +75,7 @@ export function openInventory() {
 
       body.innerHTML = `
         <h3>${esc(t("inv.tools"))}</h3>${toolsHtml || `<p class="muted">${esc(t("inv.none"))}</p>`}
+        <h3>${esc(t("inv.parts"))}</h3>${parts || `<p class="muted">${esc(t("inv.none"))}</p>`}
         <h3>${esc(t("inv.seeds"))}</h3>${seeds || `<p class="muted">${esc(t("inv.none"))}</p>`}
         <h3>${esc(t("inv.crops"))}</h3>${crops || `<p class="muted">${esc(t("inv.none"))}</p>`}
         <h3>${esc(t("inv.animalProducts"))}</h3>${animalProducts || `<p class="muted">${esc(t("inv.none"))}</p>`}

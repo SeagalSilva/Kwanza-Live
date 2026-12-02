@@ -3,7 +3,7 @@ import { t, fmtNum } from "../../i18n.js";
 import { esc, fmtTime } from "../../utils.js";
 import { LAND_META } from "../../world/map.js";
 import { COINS, money, curName } from "../../data/currencies.js";
-import { ALL_ITEM_IDS, itemIcon, itemName } from "../../data/items.js";
+import { ALL_ITEM_IDS, itemIcon, itemEmoji, itemName } from "../../data/items.js";
 import { LAND_PRICE_GOLD, LAND_PRICE_BRONZE_EQUIV } from "../../data/lands.js";
 import {
   ANIMAL_TYPES,
@@ -202,7 +202,7 @@ export function openLand(id) {
                   ? `🍖 ${t("land.animalFedLeft", { time: fmtTime(st.fedRemainingMs / 1000) })}`
                   : `🍽️ ${t("land.animalNeedsFood")}`;
                 const prodLine = st.canCollect
-                  ? `✅ ${t("land.animalReady", { n: cfg.yieldQty, item: `${itemIcon(cfg.yieldItem)} ${itemName(cfg.yieldItem)}` })}`
+                  ? `✅ ${t("land.animalReady", { n: cfg.yieldQty, item: `${itemEmoji(cfg.yieldItem)} ${itemName(cfg.yieldItem)}` })}`
                   : (st.enoughFeedForNext
                     ? `⏱️ ${fmtTime(st.prodLeftMs / 1000)}`
                     : `⏸️ ${t("land.animalPausedFeed")}`);

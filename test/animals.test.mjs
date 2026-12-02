@@ -11,7 +11,7 @@ import {
   applyAnimalMarketConfig,
   getAnimalStatus
 } from "../js/data/animals.js";
-import { parseItem, itemIcon, itemName, ALL_ITEM_IDS } from "../js/data/items.js";
+import { parseItem, itemIcon, itemEmoji, itemName, ALL_ITEM_IDS } from "../js/data/items.js";
 import { setLang } from "../js/i18n.js";
 import {
   createDefaultAnimalMarketConfig,
@@ -32,7 +32,8 @@ test("animal products are registered as distinct items in RESOURCES, ALL_ITEM_ID
     assert.ok(ALL_ITEM_IDS.includes(id), `${id} must be in ALL_ITEM_IDS`);
     const parsed = parseItem(id);
     assert.deepEqual(parsed, { kind: "resource", category: "animal", resource: id });
-    assert.equal(itemIcon(id), RESOURCES[id].emoji);
+    assert.equal(itemEmoji(id), RESOURCES[id].emoji);
+    assert.match(itemIcon(id), /^<svg\b/);
     assert.ok(RESOURCES[id].sellPp > 0, `${id} must have a positive sellPp`);
   }
 

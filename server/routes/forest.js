@@ -156,7 +156,7 @@ router.get("/state", (req, res) => {
 });
 
 router.post("/chop", async (req, res) => {
-  const { treeId, uid: rawUid, name, energyCurrent, toolId } = req.body || {};
+  const { treeId, uid: rawUid, name, energyCurrent, toolId, skillBonuses } = req.body || {};
   if (!treeId || !rawUid) return res.status(400).json({ error: "Missing treeId or uid" });
 
   const auth = await resolveOptionalFirebaseUid(req, rawUid);
@@ -169,7 +169,13 @@ router.post("/chop", async (req, res) => {
   if (tree.hp <= 0) return res.status(400).json({ error: "Tree already felled" });
 
   const cfg = TREE_CONFIGS[tree.tier] || TREE_CONFIGS.pine;
-  const toolStats = getEffectiveActionStats("axe", cfg.cost, toolId);
+  const boundedSkill = skillBonuses && typeof skillBonuses === "object"
+    ? {
+        extraToolLootPct: Math.max(0, Math.min(30, Number(skillBonuses.extraToolLootPct) || 0)),
+        extraToolPower: Math.max(0, Math.min(2, Number(skillBonuses.extraToolPower) || 0))
+      }
+    : null;
+  const toolStats = getEffectiveActionStats("axe", cfg.cost, toolId, boundedSkill);
   const energyCost = toolStats.energyCost;
 
   if (Number(energyCurrent) < energyCost) {

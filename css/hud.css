@@ -20,6 +20,9 @@
   position: absolute;
   top: calc(82px + var(--safe-t));
   left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 4px 10px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -32,12 +35,17 @@
   z-index: 69;
   letter-spacing: 0.03em;
 }
+.hud-utc .gi-svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+}
 
 .hud-side {
   position: absolute; top: calc(60px + var(--safe-t)); right: 10px; display: flex; flex-direction: column; gap: 8px;
 }
-#btn-mail { position: relative; }
-.hud-mail-dot {
+#btn-mail, #btn-skills { position: relative; }
+.hud-mail-dot, .hud-skills-dot {
   position: absolute; top: -4px; right: -4px;
   min-width: 18px; height: 18px; padding: 0 4px;
   border-radius: 999px; background: #e74c3c; color: #fff;
@@ -45,7 +53,10 @@
   border: 2px solid var(--bg, #0e1712);
   box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
 }
-.hud-mail-dot[hidden] { display: none; }
+.hud-skills-dot {
+  background: #27ae60;
+}
+.hud-mail-dot[hidden], .hud-skills-dot[hidden] { display: none; }
 
 /* seed hotbar */
 .hotbar {
@@ -87,7 +98,15 @@
   position: relative; width: 46px; height: 52px; border-radius: 12px; background: var(--panel-2);
   border: 2px solid transparent; display: grid; place-items: center;
 }
-.slot .ico { font-size: 24px; }
+.slot .ico {
+  font-size: 24px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.slot .ico .gi-svg { width: 100%; height: 100%; }
 .slot .key { position: absolute; top: 2px; left: 5px; font-size: 9px; color: var(--mut); }
 .slot .n { position: absolute; bottom: 1px; right: 4px; font-size: 11px; }
 .slot.empty .ico { opacity: .35; filter: grayscale(.8); }

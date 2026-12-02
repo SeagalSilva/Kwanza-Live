@@ -6,7 +6,7 @@ import { FREE_SEED_LINK } from "../../config.js";
 import { CROPS, CROP_IDS, MIN_SEED_PACK } from "../../data/crops.js";
 import { ANIMALS, ANIMAL_IDS } from "../../data/animals.js";
 import { RESOURCES, RESOURCE_IDS } from "../../data/resources.js";
-import { cropItemId, itemIcon, itemName } from "../../data/items.js";
+import { seedId, cropItemId, itemIcon, itemName } from "../../data/items.js";
 import { money } from "../../data/currencies.js";
 import {
   buySeeds,
@@ -90,7 +90,7 @@ export function openGameMarket() {
         const packPrice = Math.max(1, Math.floor(Number(c.packPrice) || 1));
         const can = (packs) => bal("bronze") >= packPrice * packs;
         return `<div class="row">
-          <span class="ico-lg">${c.emoji}</span>
+          <span class="ico-lg">${itemIcon(seedId(id))}</span>
           <div class="grow"><b>${esc(t(`crop.${id}`))}</b>
             <small>${esc(t("gm.packInfo", { time: c.grow, yield: c.yield, pack: packSize }))}</small></div>
           <div class="btns">
@@ -104,7 +104,7 @@ export function openGameMarket() {
       const sellCropsHtml = owned.map((id) => {
         const c = CROPS[id], n = inv(cropItemId(id));
         return `<div class="row">
-          <span class="ico-lg">${c.emoji}</span>
+          <span class="ico-lg">${itemIcon(cropItemId(id))}</span>
           <div class="grow"><b>${esc(t(`crop.${id}`))}</b> <span class="qty">×${fmtNum(n)}</span>
             <small>${esc(t("gm.each"))} ${money(c.sell, "pp")}</small></div>
           <div class="btns">
@@ -141,7 +141,7 @@ export function openGameMarket() {
             return `
               <div class="gm-admin-card" data-crop-card="${id}">
                 <div class="gm-admin-head">
-                  <span class="ico-lg">${c.emoji}</span>
+                  <span class="ico-lg">${itemIcon(cropItemId(id))}</span>
                   <strong>${esc(t(`crop.${id}`))}</strong>
                   <span class="gm-admin-grow">${c.grow}s</span>
                 </div>

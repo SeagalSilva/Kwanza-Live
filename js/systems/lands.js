@@ -15,7 +15,7 @@ import { LAND_PRICE_BRONZE_EQUIV, LAND_PRICE_GOLD } from "../data/lands.js";
 export const landPriceBronze = (meta) =>
   Math.max(1, Math.round(((meta?.priceGold || LAND_PRICE_GOLD) / LAND_PRICE_GOLD) * LAND_PRICE_BRONZE_EQUIV));
 import { COINS } from "../data/currencies.js";
-import { parseItem, itemIcon, itemName } from "../data/items.js";
+import { parseItem, itemEmoji, itemName } from "../data/items.js";
 import { ANIMALS, ANIMAL_FEED_DURATION_MS, ANIMAL_LIFESPAN_MS, getAnimalStatus } from "../data/animals.js";
 import { t } from "../i18n.js";
 import { toast } from "../ui/toast.js";
@@ -404,7 +404,7 @@ export async function collectAnimal(id, animalKey) {
         t("land.animalCollected", {
           n: data.yieldQty,
           item: itemName(data.yieldItem),
-          icon: itemIcon(data.yieldItem)
+          icon: itemEmoji(data.yieldItem)
         }),
         "good"
       );

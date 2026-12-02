@@ -7,6 +7,7 @@ import { applyServerMapIfChanged, syncMapFromServer } from "./government.js";
 import { applyServerMarketIfChanged } from "./economy.js";
 import { isDraggingMapItem } from "../world/editor.js";
 import { handleServerBannerBroadcast } from "./adSign.js";
+import { normalizeSkillsState } from "../data/skills.js";
 
 let offs = [];
 
@@ -52,6 +53,7 @@ export function startSync(uid) {
             pickaxe: v.tools?.pickaxe || null,
             axe: v.tools?.axe || null
           },
+          skills: normalizeSkillsState(v.skills),
           energy: { current: 100, max: 100, lastRegen: Date.now(), ...(v.energy || {}) },
           adExemptUntil: v.adExemptUntil || 0,
           cityId: typeof v.cityId === "string" && v.cityId ? v.cityId : null,

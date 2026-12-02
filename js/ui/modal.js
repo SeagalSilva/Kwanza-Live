@@ -13,6 +13,9 @@ export function closeModal(force = false) {
   const prev = current;
   current = null;
   prev.offs.forEach((off) => off());
+  if (typeof prev.runCleanup === "function") {
+    try { prev.runCleanup(); } catch (_) {}
+  }
   prev.root.remove();
   if (typeof prev.onClose === "function") {
     try { prev.onClose(); } catch (_) {}
@@ -21,9 +24,9 @@ export function closeModal(force = false) {
 }
 
 /**
- * openModal({ title: () => string, render(body, api), events: ['save','lang'], shouldRepaint(evt), onClose, closable })
+ * openModal({ title: () => string, icon?: string | (() => string), render(body, api), events: ['save','lang'], shouldRepaint(evt), onClose, closable })
  */
-export function openModal({ title, render, events = ["lang"], shouldRepaint = () => true, onClose = null, closable = true }) {
+export function openModal({ title, icon = null, render, events = ["lang"], shouldRepaint = () => true, onClose = null, closable = true }) {
   closeModal(true);
   const root = document.createElement("div");
   root.className = `modal-backdrop${closable ? "" : " unclosable"}`;
@@ -36,10 +39,32 @@ export function openModal({ title, render, events = ["lang"], shouldRepaint = ()
 
   const h2 = root.querySelector("h2");
   const body = root.querySelector(".modal-body");
-  const api = { close: () => closeModal(true), repaint: () => paint() };
+  let activeCleanup = null;
+  const runCleanup = () => {
+    if (typeof activeCleanup === "function") {
+      try { activeCleanup(); } catch (_) {}
+      activeCleanup = null;
+    }
+  };
+  const api = {
+    close: () => closeModal(true),
+    repaint: () => paint(),
+    onCleanup: (fn) => {
+      runCleanup();
+      activeCleanup = typeof fn === "function" ? fn : null;
+    }
+  };
 
   function paint() {
-    h2.innerHTML = esc(title());
+    runCleanup();
+    const iconHtml = typeof icon === "function" ? icon() : (icon || "");
+    const titleStr = String(title() ?? "");
+    if (iconHtml) {
+      h2.innerHTML = `<span class="modal-title-ico">${iconHtml}</span><span class="modal-title-txt"></span>`;
+      h2.querySelector(".modal-title-txt").textContent = titleStr;
+    } else {
+      h2.textContent = titleStr;
+    }
     const scroll = body.scrollTop;
     body.onclick = null;
     body.replaceChildren();
@@ -52,8 +77,8 @@ export function openModal({ title, render, events = ["lang"], shouldRepaint = ()
     root.querySelector(".x").onclick = () => closeModal();
   }
 
-  const offs = events.map((evt) => on(evt, () => { if (shouldRepaint(evt)) paint(); }));
-  current = { root, offs, onClose, closable };
+  const offs = events.map((evt) => on(evt, (payload) => { if (shouldRepaint(evt, payload)) paint(); }));
+  current = { root, offs, onClose, closable, runCleanup };
   paint();
   emit("modal", true);
   return api;

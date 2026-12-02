@@ -13,7 +13,7 @@ import { requestCaptchaVerification } from "./captchaModal.js";
 import { commit, savePath } from "../../systems/db.js";
 import { CROPS, CROP_IDS } from "../../data/crops.js";
 import { RESOURCES, ANIMAL_PRODUCT_IDS } from "../../data/resources.js";
-import { cropItemId, itemName, itemIcon } from "../../data/items.js";
+import { cropItemId, itemName, itemIcon, itemEmoji } from "../../data/items.js";
 
 function localizedCropLabel(foodId) {
   if (RESOURCES[foodId]) return itemName(foodId);
@@ -135,7 +135,7 @@ export function openRestaurantModal() {
           for (const item of listArr) {
             hasPlayerItems = true;
             const cInfo = CROPS[foodId];
-            const icon = cInfo?.emoji || itemIcon(foodId) || "🍲";
+            const icon = cInfo ? itemIcon(cropItemId(foodId)) : (itemIcon(foodId) || "🍲");
             const name = localizedCropLabel(foodId);
 
             contentHtml += `
@@ -195,7 +195,7 @@ export function openRestaurantModal() {
           const count = inv(animalItemId);
           if (count > 0) {
             cropsFound++;
-            contentHtml += `<option value="${animalItemId}">${esc(t("rest.cropOwnedOption", { emoji: itemIcon(animalItemId), name: itemName(animalItemId), count }))}</option>`;
+            contentHtml += `<option value="${animalItemId}">${esc(t("rest.cropOwnedOption", { emoji: itemEmoji(animalItemId), name: itemName(animalItemId), count }))}</option>`;
           }
         }
 

@@ -70,6 +70,21 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       leanX = faceDirSign * r * 2.2;
       bodyTilt = faceDirSign * r * 0.1;
     }
+  } else if (actKind === "attack") {
+    const lunge = Math.sin(actT * Math.PI);
+    leanX = faceDirSign * lunge * 4.5;
+    bodyTilt = faceDirSign * lunge * 0.25;
+    actionBob = -lunge * 1.5;
+  } else if (actKind === "exhausted") {
+    const droop = Math.sin(actT * Math.PI * 0.5);
+    actionBob = droop * 4.2;
+    bodyTilt = 0.22;
+  } else if (actKind === "talk" || actKind === "emote") {
+    const bounce = Math.abs(Math.sin(actT * Math.PI * 3));
+    actionBob = -bounce * 2.4;
+  } else if (actKind === "wave") {
+    const armW = Math.sin(actT * Math.PI * 4);
+    bodyTilt = armW * 0.08;
   }
 
   const bob = (moving ? Math.abs(Math.sin(phase)) * 1.6 : Math.sin(phase * 0.6) * 0.35) + actionBob;

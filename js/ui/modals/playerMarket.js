@@ -3,7 +3,7 @@ import { S, now, inv, bal } from "../../state.js";
 import { t, fmtNum } from "../../i18n.js";
 import { esc, fmtTime } from "../../utils.js";
 import { COINS, money, curName } from "../../data/currencies.js";
-import { ALL_ITEM_IDS, itemIcon, itemName } from "../../data/items.js";
+import { ALL_ITEM_IDS, listSellableItems, itemIcon, itemName } from "../../data/items.js";
 import { MAX_LISTING_PRICE, MAX_PLAYER_LISTINGS, LISTING_TTL_MS } from "../../config.js";
 import { createListing, cancelListing, buyListing, isListingExpired, myActiveListingsCount } from "../../systems/market.js";
 import { openModal } from "../modal.js";
@@ -66,7 +66,7 @@ export function openPlayerMarket() {
       } else {
         const activeCount = myActiveListingsCount();
         const atLimit = activeCount >= MAX_PLAYER_LISTINGS;
-        const items = ALL_ITEM_IDS.filter((id) => inv(id) > 0);
+        const items = listSellableItems(S.save?.inv || {});
         content = `
           <p class="muted" style="font-size: 12px;">${esc(t("pm.activeSlots", { n: activeCount, max: MAX_PLAYER_LISTINGS }))} · ${esc(t("pm.ttlNote"))}</p>
         ` + (items.length ? `

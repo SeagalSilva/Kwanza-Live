@@ -2,15 +2,17 @@
 //  Correio Central (Post Office) Modal
 //  - View letters, shift rewards, and daily pool prizes
 //  - Claim individual rewards or "Receber Tudo" in 1 click
+//  - Send gifts with bronze coin tax fee to other online players
 // ─────────────────────────────────────────────────────────────
 import { openModal } from "../modal.js";
 import { t, fmtNum, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
-import { getMailState, fetchInbox, claimMail, claimAllMail, markMailRead } from "../../systems/mail.js";
+import { getMailState, fetchInbox, claimMail, claimAllMail, markMailRead, sendGiftMail } from "../../systems/mail.js";
+import { toast } from "../ui/toast.js";
 
 export function openPostOffice() {
   fetchInbox(); // Refresh fresh mail data from server
-  let filter = "all"; // "all" | "rewards" | "unread"
+  let filter = "all"; // "all" | "rewards" | "unread" | "gift"
   let expandedMailId = null;
 
   openModal({
@@ -34,7 +36,7 @@ export function openPostOffice() {
 
       // Claim all banner
       let claimAllBanner = "";
-      if (totalClaimable > 0) {
+      if (totalClaimable > 0 && filter !== "gift") {
         claimAllBanner = `
           <div class="mail-claim-all-box">
             <div class="mail-claim-info">
@@ -63,16 +65,40 @@ export function openPostOffice() {
           <button class="${filter === "unread" ? "on" : ""}" data-tab="unread" type="button">
             ✉️ ${esc(t("mail.tabUnread"))} ${unreadCount > 0 ? `<span class="mail-badge-count">${unreadCount}</span>` : ""}
           </button>
+          <button class="${filter === "gift" ? "on" : ""}" data-tab="gift" type="button">
+            🎁 ${esc(t("mail.tabGift"))}
+          </button>
         </div>
       `;
 
-      // Letters list
+      // Letters list or Gift form
       let listHtml = "";
-      if (filtered.length === 0) {
+      if (filter === "gift") {
         listHtml = `
-          <div class="mail-empty-state">
+          <div class="mail-gift-form-wrap" style="padding: 12px; background: rgba(25,32,40,0.4); border-radius: 10px;">
+            <div class="field-group">
+              <label style="font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px;">${esc(t("mail.giftRecipient"))}</label>
+              <input id="gift-recipient-input" type="text" class="input-text" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" placeholder="username..." />
+            </div>
+            <div class="field-group" style="margin-top: 12px;">
+              <label style="font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px;">${esc(t("mail.giftBronze"))}</label>
+              <input id="gift-bronze-input" type="number" min="1" class="input-text" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" value="50" />
+            </div>
+            <div class="field-group" style="margin-top: 12px;">
+              <label style="font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px;">${esc(t("mail.giftMessage"))}</label>
+              <textarea id="gift-message-input" class="input-textarea" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" placeholder="Mensagem para o amigo..." rows="3"></textarea>
+            </div>
+            <p class="mail-gift-fee-notice" style="font-size: 12px; color: #f5c518; margin-top: 10px;">⚠️ ${esc(t("mail.giftFeeNote"))}</p>
+            <button id="mail-send-gift-btn" class="btn good" type="button" style="width: 100%; margin-top: 14px; font-weight: 700; padding: 10px;">
+              🎁 ${esc(t("mail.btnSendGift"))}
+            </button>
+          </div>
+        `;
+      } else if (filtered.length === 0) {
+        listHtml = `
+          <div class="mail-empty-state" style="text-align: center; padding: 32px; color: rgba(255,255,255,0.6);">
             <span style="font-size: 38px;">📭</span>
-            <p>${esc(t("mail.empty"))}</p>
+            <p style="margin-top: 8px;">${esc(t("mail.empty"))}</p>
           </div>
         `;
       } else {
@@ -148,6 +174,27 @@ export function openPostOffice() {
           if (getMailState().claiming) return;
           claimAllBtn.disabled = true;
           claimAllMail();
+        };
+      }
+
+      const sendBtn = body.querySelector("#mail-send-gift-btn");
+      if (sendBtn) {
+        sendBtn.onclick = async () => {
+          const recipient = body.querySelector("#gift-recipient-input")?.value?.trim();
+          const bronze = Number(body.querySelector("#gift-bronze-input")?.value) || 0;
+          const msg = body.querySelector("#gift-message-input")?.value?.trim() || "";
+          if (!recipient || bronze <= 0) {
+            toast(t("mail.giftError"), "bad");
+            return;
+          }
+          sendBtn.disabled = true;
+          const ok = await sendGiftMail(recipient, bronze, msg);
+          if (ok) {
+            filter = "all";
+            api.repaint();
+          } else {
+            sendBtn.disabled = false;
+          }
         };
       }
 

@@ -13,6 +13,9 @@ import { renderMinesRoom } from "./minesRoom.js";
 import { renderDungeonRoom } from "./dungeonRoom.js";
 import { renderWorkstationRoom } from "./workstationRoom.js";
 import { renderForestRoom } from "./forestRoom.js";
+import { renderBlacksmithRoom } from "./blacksmithRoom.js";
+import { renderMarketRoom } from "./marketRoom.js";
+import { renderPostOfficeRoom } from "./postOfficeRoom.js";
 import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisuals.js";
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
@@ -340,6 +343,27 @@ export function render(ctx, g) {
       myLook: sanitizeLook(S.profile?.look)
     });
   }
+  if (S.room === "blacksmith") {
+    return renderBlacksmithRoom(ctx, view, g, {
+      sanitizeLook,
+      drawSpeechBubble,
+      myLook: sanitizeLook(S.profile?.look)
+    });
+  }
+  if (S.room === "marketRoom") {
+    return renderMarketRoom(ctx, view, g, {
+      sanitizeLook,
+      drawSpeechBubble,
+      myLook: sanitizeLook(S.profile?.look)
+    });
+  }
+  if (S.room === "postOffice") {
+    return renderPostOfficeRoom(ctx, view, g, {
+      sanitizeLook,
+      drawSpeechBubble,
+      myLook: sanitizeLook(S.profile?.look)
+    });
+  }
 
   const { cw, ch, zoom, dpr } = view;
   const vw = cw / zoom, vh = ch / zoom, worldW = mapSize.w * TILE, worldH = mapSize.h * TILE;
@@ -421,6 +445,7 @@ export function render(ctx, g) {
   const look = sanitizeLook(S.profile?.look);
   const actNowMs = Date.now();
   for (const o of g.others) {
+    if ((o.p.room || "world") !== "world") continue;
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {

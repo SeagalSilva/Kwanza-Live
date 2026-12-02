@@ -5,7 +5,8 @@ import { t, fmtNum } from "../i18n.js";
 import { $, esc, isTouch } from "../utils.js";
 import { CROPS, CROP_IDS } from "../data/crops.js";
 import { ALL_CURRENCIES, curIcon } from "../data/currencies.js";
-import { seedId } from "../data/items.js";
+import { seedId, itemIcon } from "../data/items.js";
+import { svgUiIcon } from "../data/icons.js";
 import { sanitizeLook } from "../data/character.js";
 import { drawCharacter } from "../world/character.js";
 import { initAudio, isMuted, toggleMute, playCoin, playPoolPoints } from "../systems/audio.js";
@@ -13,6 +14,7 @@ import { commit, savePath } from "../systems/db.js";
 import { openInventory } from "./modals/inventory.js";
 import { openWallet } from "./modals/wallet.js";
 import { openPostOffice } from "./modals/postOffice.js";
+import { openSkillTreeModal } from "./modals/skills.js";
 import { getMailState } from "../systems/mail.js";
 import { initChatUI } from "./chat.js";
 
@@ -24,21 +26,31 @@ function formatUtcClock() {
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
   const ss = String(d.getUTCSeconds()).padStart(2, "0");
-  return `🕒 ${hh}:${mm}:${ss} UTC`;
+  return `${hh}:${mm}:${ss} UTC`;
+}
+
+function setBtnIcon(sel, svg) {
+  const btn = $(sel);
+  if (!btn) return;
+  const dot = btn.querySelector(".hud-mail-dot, .hud-skills-dot");
+  btn.innerHTML = `<span class="hud-btn-ico">${svg}</span>`;
+  if (dot) btn.appendChild(dot);
 }
 
 function updateUtcClock() {
   const el = $("#hud-utc");
-  if (el) {
-    el.textContent = formatUtcClock();
-    el.title = t("hud.utcNote");
+  if (!el) return;
+  if (!el.dataset.clockReady) {
+    el.dataset.clockReady = "1";
+    el.innerHTML = `${svgUiIcon("clock")}<span id="hud-utc-text"></span>`;
   }
+  const span = el.querySelector("#hud-utc-text");
+  if (span) span.textContent = formatUtcClock();
+  el.title = t("hud.utcNote");
 }
 
 function updateSoundButton() {
-  const btn = $("#btn-sound");
-  if (!btn) return;
-  btn.textContent = isMuted() ? "🔇" : "🔊";
+  setBtnIcon("#btn-sound", svgUiIcon(isMuted() ? "sound_off" : "sound_on"));
 }
 
 function pulseWalletCard() {
@@ -127,7 +139,16 @@ function animatePpReceived({ pp = 0 }) {
 
 export function initHud() {
   initAudio();
+  setBtnIcon("#btn-inv", svgUiIcon("inv"));
+  setBtnIcon("#btn-skills", svgUiIcon("skills"));
+  setBtnIcon("#btn-wallet", svgUiIcon("wallet"));
+  setBtnIcon("#btn-mail", svgUiIcon("mail"));
+  setBtnIcon("#btn-chat", svgUiIcon("chat"));
+  setBtnIcon("#logoutBtn", svgUiIcon("logout"));
+
   $("#btn-inv").onclick = openInventory;
+  const skillsBtn = $("#btn-skills");
+  if (skillsBtn) skillsBtn.onclick = openSkillTreeModal;
   $("#btn-wallet").onclick = openWallet;
   const mailBtn = $("#btn-mail");
   if (mailBtn) mailBtn.onclick = openPostOffice;
@@ -151,7 +172,7 @@ export function initHud() {
   bar.innerHTML =
     CROP_IDS.map((id, i) =>
       `<button class="slot" data-crop="${id}" type="button">
-         <span class="key">${i + 1}</span><span class="ico">${CROPS[id].emoji}</span><b class="n"></b>
+         <span class="key">${i + 1}</span><span class="ico">${itemIcon(seedId(id))}</span><b class="n"></b>
        </button>`).join("") +
     `<div id="hotbar-empty" class="hotbar-empty" hidden>${esc(t("hud.hotbarEmpty"))}</div>`;
 
@@ -214,7 +235,7 @@ export function refreshHud() {
   $("#hud-wallet").innerHTML =
     ALL_CURRENCIES.map((c) =>
       `<span class="chip" title="${esc(t(`cur.${c}`))}">${curIcon(c)}<b>${fmtNum(bal(c))}</b></span>`).join("") +
-    `<span class="chip" title="${esc(t("mines.energyTitle"))}">⚡ <b>${en.current}/${en.max}</b></span>`;
+    `<span class="chip" title="${esc(t("mines.energyTitle"))}">${svgUiIcon("energy")}<b>${en.current}/${en.max}</b></span>`;
 
   let availableCount = 0;
   document.querySelectorAll("#hotbar .slot").forEach((el) => {
@@ -232,6 +253,13 @@ export function refreshHud() {
   if (emptyEl) {
     emptyEl.textContent = t("hud.hotbarEmpty");
     emptyEl.hidden = availableCount > 0;
+  }
+
+  const ptsDot = $("#skills-pts-dot");
+  if (ptsDot) {
+    const pts = Number(S.save?.skills?.points) || 0;
+    ptsDot.hidden = pts < 1;
+    ptsDot.textContent = pts > 9 ? "9+" : (pts > 0 ? String(pts) : "");
   }
 }
 

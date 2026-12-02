@@ -1,7 +1,7 @@
 // Visual rendering for private land modes: farm, animals, bulkShop (barraca), and luckShop (barraca da sorte).
 import { TILE } from "../config.js";
 import { LAND_SIZE } from "../data/lands.js";
-import { itemIcon } from "../data/items.js";
+import { itemEmoji } from "../data/items.js";
 import { ANIMAL_TYPES } from "../systems/lands.js";
 import { hash2 } from "../utils.js";
 
@@ -409,7 +409,7 @@ function drawBulkShopStall(ctx, l, op) {
     const step = (frontW - 34) / Math.max(1, shown.length - 1);
     shown.forEach((entry, idx) => {
       const ix = shown.length === 1 ? sx + frontW / 2 : sx + 20 + idx * step;
-      drawEmoji(ctx, itemIcon(entry.item), ix, sy + 33, 13);
+      drawEmoji(ctx, itemEmoji(entry.item), ix, sy + 33, 13);
     });
   } else {
     ctx.fillStyle = "#8a5a2b";
