@@ -110,40 +110,6 @@ export const RESOURCES = {
     emoji: "🥛",
     i18nKey: "res.animal_cow_milk",
     sellPp: 22
-  },
-
-  // ── Fish & Seafood (Peixes da Pesca) ───────────────────────
-  fish_sardine: {
-    id: "fish_sardine",
-    category: "fish",
-    tier: "common",
-    emoji: "🐟",
-    i18nKey: "res.fish_sardine",
-    sellPp: 4
-  },
-  fish_salmon: {
-    id: "fish_salmon",
-    category: "fish",
-    tier: "uncommon",
-    emoji: "🍣",
-    i18nKey: "res.fish_salmon",
-    sellPp: 10
-  },
-  fish_tuna: {
-    id: "fish_tuna",
-    category: "fish",
-    tier: "rare",
-    emoji: "🐠",
-    i18nKey: "res.fish_tuna",
-    sellPp: 20
-  },
-  fish_golden: {
-    id: "fish_golden",
-    category: "fish",
-    tier: "legendary",
-    emoji: "✨🐟",
-    i18nKey: "res.fish_golden",
-    sellPp: 60
   }
 };
 
@@ -151,4 +117,3 @@ export const RESOURCE_IDS = Object.keys(RESOURCES);
 export const ORE_IDS = RESOURCE_IDS.filter((id) => RESOURCES[id].category === "ore");
 export const WOOD_IDS = RESOURCE_IDS.filter((id) => RESOURCES[id].category === "wood");
 export const ANIMAL_PRODUCT_IDS = RESOURCE_IDS.filter((id) => RESOURCES[id].category === "animal");
-export const FISH_IDS = RESOURCE_IDS.filter((id) => RESOURCES[id].category === "fish");

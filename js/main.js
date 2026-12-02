@@ -28,12 +28,6 @@ $("#langBtn").onclick = toggleLang;
 $("#logoutBtn").onclick = async () => { teardown(); await logout(); };
 initLogin();
 
-// Show force-continue button on loading screen if taking more than 2.5s
-setTimeout(() => {
-  const btn = document.getElementById("loading-force-btn");
-  if (btn) btn.style.display = "inline-block";
-}, 2500);
-
 function teardown() {
   stopGame();
   stopAdScheduler();
@@ -45,32 +39,10 @@ function teardown() {
 }
 
 async function enterGame() {
-  try {
-    await Promise.race([
-      Promise.all([syncMapFromServer(), syncLandsFromServer(), syncMarketConfigFromServer()]),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("sync timeout")), 3500))
-    ]);
-  } catch (e) {
-    console.warn("[main] Sync timeout or error, proceeding:", e);
-  }
-
-  let hasSave = false;
-  try {
-    hasSave = await Promise.race([
-      startSync(S.uid),
-      new Promise((resolve) => setTimeout(() => resolve(false), 3000))
-    ]);
-  } catch (e) {
-    console.warn("[main] startSync timeout:", e);
-  }
-
-  if (!hasSave) {
-    try {
-      await ensureSave(S.uid);
-    } catch (_) {}
-  }
-
-  verifyAdExemptionOnLogin(S.uid).catch(() => {});
+  await Promise.all([syncMapFromServer(), syncLandsFromServer(), syncMarketConfigFromServer()]);
+  const hasSave = await startSync(S.uid);
+  if (!hasSave) await ensureSave(S.uid);
+  await verifyAdExemptionOnLogin(S.uid);
   startChatSync();
   startMapSync();
   startMailSync();
@@ -88,25 +60,13 @@ watchAuth(async (user) => {
   S.user = user;
   showScreen("loading");
   try {
-    let profile = null;
-    try {
-      profile = await Promise.race([
-        loadProfile(user.uid),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("profile timeout")), 3500))
-      ]);
-    } catch (e) {
-      console.warn("[main] loadProfile timeout or error:", e);
-    }
-
-    if (!profile) {
-      startOnboarding(user, enterGame);
-      return;
-    }
+    const profile = await loadProfile(user.uid);
+    if (!profile) { startOnboarding(user, enterGame); return; }
     S.profile = profile;
     await enterGame();
   } catch (e) {
-    console.warn("[main] Fallback profile load due to:", e);
-    S.profile = { username: user.displayName || "Jogador", look: { skin: 0, hairColor: 0, hairStyle: 0, shirt: 0 } };
-    await enterGame();
+    console.error(e);
+    toast(t("msg.loadError", { msg: e.message || e }), "bad", 6000);
+    showScreen("login");
   }
 });

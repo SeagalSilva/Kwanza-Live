@@ -127,11 +127,9 @@ export const TOOL_CLASSES = {
 };
 
 export const SKILL_BRANCHES = [
-  { id: "forge",  i18nKey: "skills.branch.forge",  color: "#ff7a29", icon: "forge" },
-  { id: "farm",   i18nKey: "skills.branch.farm",   color: "#5ad64f", icon: "inv" },
-  { id: "gather", i18nKey: "skills.branch.gather", color: "#3fa9f5", icon: "anvil" },
-  { id: "combat", i18nKey: "skills.branch.combat", color: "#e74c3c", icon: "wallet" },
-  { id: "luck",   i18nKey: "skills.branch.luck",   color: "#f5c518", icon: "skills" }
+  { id: "forge", i18nKey: "skills.branch.forge", color: "#ff7a29", icon: "forge" },
+  { id: "craft", i18nKey: "skills.branch.craft", color: "#f5c518", icon: "anvil" },
+  { id: "luck",  i18nKey: "skills.branch.luck",  color: "#59d17a", icon: "skills" }
 ];
 
 export const SKILL_NODES = {
@@ -151,7 +149,7 @@ export const SKILL_NODES = {
     branch: "forge",
     tier: 2,
     maxRank: 3,
-    requires: { id: "forge_bellows", rank: 2 },
+    requires: { id: "forge_bellows", rank: 1 },
     emoji: "⚒️",
     titleKey: "skills.node.forge_temper.title",
     descKey: "skills.node.forge_temper.desc"
@@ -160,154 +158,90 @@ export const SKILL_NODES = {
     id: "forge_economy",
     branch: "forge",
     tier: 3,
-    maxRank: 3,
-    requires: { id: "forge_temper", rank: 2 },
+    maxRank: 2,
+    requires: { id: "forge_temper", rank: 1 },
     emoji: "🪙",
     titleKey: "skills.node.forge_economy.title",
     descKey: "skills.node.forge_economy.desc"
   },
 
-  // Branch 2: Farming & Animal Care (Plantação & Animais)
-  farm_greenthumb: {
-    id: "farm_greenthumb",
-    branch: "farm",
+  // Branch 2: Assembly & Mastery (Minigame 2 - Tool Class)
+  craft_precision: {
+    id: "craft_precision",
+    branch: "craft",
     tier: 1,
     maxRank: 3,
     requires: null,
-    emoji: "🌾",
-    titleKey: "skills.node.farm_greenthumb.title",
-    descKey: "skills.node.farm_greenthumb.desc"
+    emoji: "🎯",
+    titleKey: "skills.node.craft_precision.title",
+    descKey: "skills.node.craft_precision.desc"
   },
-  farm_husbandry: {
-    id: "farm_husbandry",
-    branch: "farm",
+  craft_ergonomics: {
+    id: "craft_ergonomics",
+    branch: "craft",
     tier: 2,
     maxRank: 3,
-    requires: { id: "farm_greenthumb", rank: 2 },
-    emoji: "🐄",
-    titleKey: "skills.node.farm_husbandry.title",
-    descKey: "skills.node.farm_husbandry.desc"
+    requires: { id: "craft_precision", rank: 1 },
+    emoji: "💎",
+    titleKey: "skills.node.craft_ergonomics.title",
+    descKey: "skills.node.craft_ergonomics.desc"
   },
-  farm_bounty: {
-    id: "farm_bounty",
-    branch: "farm",
+  craft_masterwork: {
+    id: "craft_masterwork",
+    branch: "craft",
     tier: 3,
-    maxRank: 3,
-    requires: { id: "farm_husbandry", rank: 2 },
-    emoji: "🧺",
-    titleKey: "skills.node.farm_bounty.title",
-    descKey: "skills.node.farm_bounty.desc"
+    maxRank: 2,
+    requires: { id: "craft_ergonomics", rank: 1 },
+    emoji: "👑",
+    titleKey: "skills.node.craft_masterwork.title",
+    descKey: "skills.node.craft_masterwork.desc"
   },
 
-  // Branch 3: Gathering, Woodcutting & Mining (Coleta, Mineração & Pesca)
-  gather_prospector: {
-    id: "gather_prospector",
-    branch: "gather",
-    tier: 1,
-    maxRank: 3,
-    requires: null,
-    emoji: "⛏️",
-    titleKey: "skills.node.gather_prospector.title",
-    descKey: "skills.node.gather_prospector.desc"
-  },
-  gather_lumber: {
-    id: "gather_lumber",
-    branch: "gather",
-    tier: 2,
-    maxRank: 3,
-    requires: { id: "gather_prospector", rank: 2 },
-    emoji: "🪓",
-    titleKey: "skills.node.gather_lumber.title",
-    descKey: "skills.node.gather_lumber.desc"
-  },
-  gather_fishing: {
-    id: "gather_fishing",
-    branch: "gather",
-    tier: 3,
-    maxRank: 3,
-    requires: { id: "gather_lumber", rank: 2 },
-    emoji: "🎣",
-    titleKey: "skills.node.gather_fishing.title",
-    descKey: "skills.node.gather_fishing.desc"
-  },
-
-  // Branch 4: Combat & Cooking (Luta, Dungeon & Culinária)
-  combat_vigor: {
-    id: "combat_vigor",
-    branch: "combat",
-    tier: 1,
-    maxRank: 3,
-    requires: null,
-    emoji: "❤️",
-    titleKey: "skills.node.combat_vigor.title",
-    descKey: "skills.node.combat_vigor.desc"
-  },
-  combat_striking: {
-    id: "combat_striking",
-    branch: "combat",
-    tier: 2,
-    maxRank: 3,
-    requires: { id: "combat_vigor", rank: 2 },
-    emoji: "⚔️",
-    titleKey: "skills.node.combat_striking.title",
-    descKey: "skills.node.combat_striking.desc"
-  },
-  combat_cooking: {
-    id: "combat_cooking",
-    branch: "combat",
-    tier: 3,
-    maxRank: 3,
-    requires: { id: "combat_striking", rank: 2 },
-    emoji: "🍳",
-    titleKey: "skills.node.combat_cooking.title",
-    descKey: "skills.node.combat_cooking.desc"
-  },
-
-  // Branch 5: Luck & Fortune (Sorte & Fortuna)
+  // Branch 3: Luck & Gathering (Luck % + Skill XP)
   luck_clover: {
     id: "luck_clover",
     branch: "luck",
     tier: 1,
-    maxRank: 4,
+    maxRank: 5,
     requires: null,
     emoji: "🍀",
     titleKey: "skills.node.luck_clover.title",
     descKey: "skills.node.luck_clover.desc"
   },
-  luck_fortune: {
-    id: "luck_fortune",
+  luck_prospector: {
+    id: "luck_prospector",
     branch: "luck",
     tier: 2,
     maxRank: 3,
-    requires: { id: "luck_clover", rank: 2 },
+    requires: { id: "luck_clover", rank: 1 },
+    emoji: "⛏️",
+    titleKey: "skills.node.luck_prospector.title",
+    descKey: "skills.node.luck_prospector.desc"
+  },
+  luck_fortune: {
+    id: "luck_fortune",
+    branch: "luck",
+    tier: 3,
+    maxRank: 2,
+    requires: { id: "luck_prospector", rank: 1 },
     emoji: "🌟",
     titleKey: "skills.node.luck_fortune.title",
     descKey: "skills.node.luck_fortune.desc"
-  },
-  luck_master: {
-    id: "luck_master",
-    branch: "luck",
-    tier: 3,
-    maxRank: 3,
-    requires: { id: "luck_fortune", rank: 2 },
-    emoji: "👑",
-    titleKey: "skills.node.luck_master.title",
-    descKey: "skills.node.luck_master.desc"
   }
 };
 
 export const SKILL_NODE_IDS = Object.keys(SKILL_NODES);
 
-/** 5x steeper difficulty curve for high-level progression */
 export function xpForLevel(level = 1) {
   const lvl = Math.max(1, Math.floor(Number(level) || 1));
-  return 350 + (lvl - 1) * 280 + Math.pow(lvl, 1.4) * 65;
+  return 40 + (lvl - 1) * 35;
 }
 
 export function normalizeSkillsState(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   const level = Math.max(1, Math.floor(Number(src.level) || 1));
   const xp = Math.max(0, Math.floor(Number(src.xp) || 0));
+  // Default 1 starter skill point when skills object is freshly initialized
   const hasExplicitPoints = src.points !== undefined && src.points !== null;
   const points = hasExplicitPoints ? Math.max(0, Math.floor(Number(src.points) || 0)) : 1;
   const unlocked = {};
@@ -320,6 +254,9 @@ export function normalizeSkillsState(raw) {
   return { xp, level, points, unlocked };
 }
 
+/**
+ * Pure state transition for awarding Skill XP (supports multi-level-ups).
+ */
 export function applySkillXp(skillsState, amount) {
   const st = normalizeSkillsState(skillsState);
   const gain = Math.max(0, Math.round(Number(amount) || 0));
@@ -366,64 +303,59 @@ export function getSkillBonuses(skillsState) {
   const forgeTemper = u.forge_temper || 0;
   const forgeEconomy = u.forge_economy || 0;
 
-  const farmGreen = u.farm_greenthumb || 0;
-  const farmHus = u.farm_husbandry || 0;
-  const farmBou = u.farm_bounty || 0;
+  const craftPrecision = u.craft_precision || 0;
+  const craftErgonomics = u.craft_ergonomics || 0;
+  const craftMasterwork = u.craft_masterwork || 0;
 
-  const gatherPros = u.gather_prospector || 0;
-  const gatherLum = u.gather_lumber || 0;
-  const gatherVein = u.gather_vein || 0;
+  const luckClover = u.luck_clover || 0;
+  const luckProspector = u.luck_prospector || 0;
+  const luckFortune = u.luck_fortune || 0;
 
-  const combatVig = u.combat_vigor || 0;
-  const combatStr = u.combat_striking || 0;
-  const combatCrit = u.combat_crit || 0;
-
-  const luckClov = u.luck_clover || 0;
-  const luckFort = u.luck_fortune || 0;
-  const luckMast = u.luck_master || 0;
-
-  const luckPct = 4 + (st.level - 1) * 1.5 + luckClov * 4 + luckFort * 7 + luckMast * 10;
-  const forgeSkillRank = forgeBellows + forgeTemper * 1.3;
-  const craftSkillRank = farmGreen + farmBou * 1.4;
+  const luckPct = 5 + (st.level - 1) * 2 + luckClover * 5 + luckFortune * 10;
+  const forgeSkillRank = forgeBellows + forgeTemper * 1.4;
+  const craftSkillRank = craftPrecision + craftMasterwork * 1.5;
 
   return {
     level: st.level,
     xp: st.xp,
-    nextXp: Math.round(xpForLevel(st.level)),
+    nextXp: xpForLevel(st.level),
     points: st.points,
     unlocked: st.unlocked,
-    luckPct: Math.round(luckPct * 10) / 10,
+    luckPct,
     forgeSkillRank,
     craftSkillRank,
-    forgeZoneBonusPct: forgeBellows * 4,
-    forgeSaveChancePct: forgeEconomy * 12,
-    cropYieldBonus: farmGreen * 1,
-    animalYieldBonus: farmHus * 1,
-    feedDiscountPct: farmBou * 10,
-    miningPowerBonus: gatherPros * 1,
-    woodYieldBonus: gatherLum * 1,
-    rareGatherChancePct: gatherVein * 5,
-    maxHpBonus: combatVig * 25,
-    attackDmgBonus: combatStr * 4,
-    critChancePct: combatCrit * 6,
-    gatherXpMult: 1 + (gatherPros + farmGreen) * 0.05
+    forgeZoneBonusPct: forgeBellows * 5,
+    craftZoneBonusPct: craftPrecision * 5,
+    forgeSaveChancePct: forgeEconomy * 15,
+    extraToolLootPct: craftErgonomics * 8,
+    extraToolPower: craftMasterwork >= 2 ? 1 : 0,
+    gatherXpMult: 1 + luckProspector * 0.12
   };
 }
 
+/**
+ * Compute Forged Part Rarity from the Parts Forging Minigame score (0..100),
+ * player Luck %, and Forge Skill rank.
+ */
 export function computeForgedPartRarity({ minigameScore = 50, luckPct = 5, forgeSkillRank = 0, rng = Math.random } = {}) {
   const clamped = Math.max(0, Math.min(100, Number(minigameScore) || 0));
-  const luckBonus = Math.min(24, (Number(luckPct) || 0) * 0.38);
-  const skillBonus = Math.min(22, (Number(forgeSkillRank) || 0) * 4);
+  const luckBonus = Math.min(28, (Number(luckPct) || 0) * 0.45);
+  const skillBonus = Math.min(24, (Number(forgeSkillRank) || 0) * 4.5);
   const rollVariance = (typeof rng === "function" ? rng() : 0.5) * 18;
   const total = clamped * 0.72 + luckBonus + skillBonus + rollVariance;
 
-  if (clamped >= 70 && total >= 96) return "legendary";
-  if (clamped >= 55 && total >= 80) return "epic";
-  if (clamped >= 40 && total >= 62) return "rare";
-  if (total >= 44) return "uncommon";
+  if (clamped >= 70 && total >= 98) return "legendary";
+  if (clamped >= 55 && total >= 82) return "epic";
+  if (clamped >= 40 && total >= 64) return "rare";
+  if (total >= 45) return "uncommon";
   return "common";
 }
 
+/**
+ * Compute Assembled Tool Rarity strictly from the rarities of the parts consumed.
+ * Every part contributes its rarity rank (0..4); the resulting tool rarity is the
+ * rounded average across all parts used.
+ */
 export function computeAssembledToolRarity(partRarities = []) {
   if (!Array.isArray(partRarities) || partRarities.length === 0) return "common";
   let sum = 0;
@@ -438,19 +370,25 @@ export function computeAssembledToolRarity(partRarities = []) {
   return RARITY_ORDER[avgIdx];
 }
 
+/**
+ * Compute Assembled Tool Class ("D" .. "SS") from:
+ * - Assembly minigame precision score (0..100)
+ * - Player Luck (luckPct)
+ * - Player Assembly Skill (craftSkillRank)
+ */
 export function computeAssembledToolClass({ minigameScore = 50, luckPct = 5, craftSkillRank = 0, rng = Math.random } = {}) {
   const clamped = Math.max(0, Math.min(100, Number(minigameScore) || 0));
-  const luckBonus = Math.min(25, (Number(luckPct) || 0) * 0.38);
-  const skillBonus = Math.min(25, (Number(craftSkillRank) || 0) * 4.5);
+  const luckBonus = Math.min(28, (Number(luckPct) || 0) * 0.42);
+  const skillBonus = Math.min(28, (Number(craftSkillRank) || 0) * 5);
   const rollVariance = (typeof rng === "function" ? rng() : 0.5) * 14;
   const classScore = clamped * 0.68 + luckBonus + skillBonus + rollVariance;
 
   let itemClass = "D";
-  if (clamped >= 72 && classScore >= 98) itemClass = "SS";
-  else if (clamped >= 58 && classScore >= 83) itemClass = "S";
-  else if (clamped >= 45 && classScore >= 68) itemClass = "A";
-  else if (classScore >= 52) itemClass = "B";
-  else if (classScore >= 35) itemClass = "C";
+  if (clamped >= 72 && classScore >= 100) itemClass = "SS";
+  else if (clamped >= 58 && classScore >= 85) itemClass = "S";
+  else if (clamped >= 45 && classScore >= 70) itemClass = "A";
+  else if (classScore >= 53) itemClass = "B";
+  else if (classScore >= 36) itemClass = "C";
 
   return {
     itemClass,

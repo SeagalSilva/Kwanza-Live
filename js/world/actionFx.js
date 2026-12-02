@@ -7,12 +7,7 @@ export const ACTION_DURATIONS = {
   plant: 430,
   harvest: 480,
   mine: 380,
-  chop: 400,
-  attack: 350,
-  exhausted: 1200,
-  talk: 800,
-  wave: 700,
-  emote: 600
+  chop: 400
 };
 
 const TIER_SPARK_PALETTES = {

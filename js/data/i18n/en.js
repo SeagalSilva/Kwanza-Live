@@ -807,19 +807,5 @@ export default {
   "skills.node.luck_prospector.title": "Prospector's Eye",
   "skills.node.luck_prospector.desc": "+12% Skill XP gain per rank across all gathering and crafting.",
   "skills.node.luck_fortune.title": "Artisan's Star",
-  "skills.node.luck_fortune.desc": "+10% massive Luck per rank to help roll Class S and SS!",
-
-  "mail.tabGift": "Send Gift",
-  "mail.giftRecipient": "Recipient Username / UID",
-  "mail.giftBronze": "Bronze Coins Amount",
-  "mail.giftMessage": "Custom Message",
-  "mail.giftFeeNote": "Note: Sending a gift charges a 10 bronze coin tax fee.",
-  "mail.btnSendGift": "Send Gift Now",
-  "mail.giftSentSuccess": "Gift successfully sent to {name}!",
-  "mail.giftError": "Could not send gift. Check recipient and bronze balance.",
-  "mail.welcomeRoom": "Welcome to the Post Office! Manage mail or mail gifts to friends.",
-  "mail.npcName": "Postal Clerk",
-  "mail.npcBubble1": "Welcome to the Central Post Office! Want to send a gift to a friend?",
-  "mail.npcBubble2N": "Remember that mailing gifts charges a small bronze coin tax fee.",
-  "mail.npcBubble3": "Check your inbox for 30-min shift rewards and Daily Pool prizes!"
+  "skills.node.luck_fortune.desc": "+10% massive Luck per rank to help roll Class S and SS!"
 };
