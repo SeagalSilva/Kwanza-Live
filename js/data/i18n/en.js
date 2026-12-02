@@ -136,6 +136,11 @@ export default {
   "gov.landAdded": "New land added to the world!",
   "gov.mapUpdated": "Map configuration updated successfully!",
   "gov.adminOnly": "Only the game creator (seagalsilva@gmail.com) can use this tool.",
+  "gov.adBannerTestLabel": "Test Billboard Banners",
+  "gov.adBannerTestDesc": "Billboards appear every 5–6 min with a countdown. Press 'L' to trigger the banner chronometer for all online players.",
+  "gov.btnTestBanner5m": "Test 5 min Cycle",
+  "gov.btnTestBannerNow": "Trigger for All (L)",
+  "gov.banner5mScheduled": "Test scheduled: the banner chronometer will start in 5 minutes.",
 
   // Actions
   "act.plant": "Plant",

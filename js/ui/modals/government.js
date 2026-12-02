@@ -15,6 +15,7 @@ import {
   adminDeleteCity
 } from "../../systems/government.js";
 import { enterMapEditMode } from "../../world/editor.js";
+import { triggerAdminSignBanner, triggerAdminSignBanner5Min } from "../../systems/ads.js";
 import { openModal } from "../modal.js";
 import { toast } from "../toast.js";
 
@@ -154,6 +155,14 @@ export function openGovernment() {
                   </div>
                 `).join("")}
               </div>
+              <div style="display: grid; gap: 6px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px;">
+                <label style="font-size: 12px; margin: 0;">🪧 ${esc(t("gov.adBannerTestLabel"))}</label>
+                <p class="muted" style="font-size: 11px; margin: 0; line-height: 1.35;">${esc(t("gov.adBannerTestDesc"))}</p>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <button id="admin-test-banner-5m" class="btn alt small" type="button" style="flex: 1;">⏱️ ${esc(t("gov.btnTestBanner5m"))}</button>
+                  <button id="admin-test-banner-now" class="btn gold small" type="button" style="flex: 1;">🪧 ${esc(t("gov.btnTestBannerNow"))}</button>
+                </div>
+              </div>
             </div>
           ` : ""}
         </div>
@@ -238,6 +247,19 @@ export function openGovernment() {
         if (editBtn) {
           api.close();
           enterMapEditMode();
+          return;
+        }
+
+        if (e.target.closest("#admin-test-banner-5m")) {
+          triggerAdminSignBanner5Min();
+          api.close();
+          toast(t("gov.banner5mScheduled"), "good", 4000);
+          return;
+        }
+
+        if (e.target.closest("#admin-test-banner-now")) {
+          api.close();
+          triggerAdminSignBanner();
           return;
         }
 

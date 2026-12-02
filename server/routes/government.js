@@ -125,6 +125,13 @@ async function maybeHydrateFromRtdb(req) {
       ...(normalizedRtdb.playerCities || {}),
       ...(dbState.govState.playerCities || {})
     };
+    if (
+      normalizedRtdb.signBannerBroadcast &&
+      Number(normalizedRtdb.signBannerBroadcast.triggeredAt || 0) >
+      Number(dbState.govState.signBannerBroadcast?.triggeredAt || 0)
+    ) {
+      dbState.govState.signBannerBroadcast = normalizedRtdb.signBannerBroadcast;
+    }
     dbState.govState.updatedAt = rtdbUpdatedAt;
     dirty = true;
   }
@@ -554,6 +561,37 @@ router.post("/admin/add-land", async (req, res) => {
     cityMaps: dbState.govState.cityMaps,
     customLands: cityMap.customLands,
     mapConfig: cityMap,
+    govState: dbState.govState
+  });
+});
+
+router.post("/admin/trigger-banner", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ error: auth.error || "Unauthorized admin" });
+  }
+
+  const triggeredAt = Date.now();
+  const broadcast = {
+    id: `${triggeredAt}_${Math.random().toString(36).slice(2, 7)}`,
+    triggeredAt,
+    countdownMs: 10000,
+    labelKey: "ad.signTitle",
+    byUid: auth.uid || ""
+  };
+
+  dbState.govState.signBannerBroadcast = broadcast;
+  nextGovTimestamp();
+  saveDb();
+
+  await pushGovStateToRtdb(dbState.govState, {
+    idToken: auth.idToken,
+    adminUid: auth.uid || req.body?.uid
+  });
+
+  res.json({
+    success: true,
+    broadcast,
     govState: dbState.govState
   });
 });

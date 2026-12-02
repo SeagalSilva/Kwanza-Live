@@ -136,6 +136,11 @@ export default {
   "gov.landAdded": "Novo terreno adicionado ao mundo!",
   "gov.mapUpdated": "Configuração do mapa atualizada com sucesso!",
   "gov.adminOnly": "Apenas o criador do jogo (seagalsilva@gmail.com) pode usar esta ferramenta.",
+  "gov.adBannerTestLabel": "Testar Banners das Placas",
+  "gov.adBannerTestDesc": "As placas aparecem a cada 5 a 6 min com cronómetro. Clica em 'L' para acionar o banner com cronómetro para todos os jogadores online.",
+  "gov.btnTestBanner5m": "Testar Ciclo 5 min",
+  "gov.btnTestBannerNow": "Acionar para Todos (L)",
+  "gov.banner5mScheduled": "Teste agendado: o cronómetro do banner vai iniciar dentro de 5 minutos.",
 
   // Actions
   "act.plant": "Semear",

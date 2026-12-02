@@ -3,7 +3,7 @@ import { emit } from "../bus.js";
 import { CROP_IDS } from "../data/crops.js";
 import { isModalOpen, closeModal } from "../ui/modal.js";
 import { isAdmin } from "../systems/government.js";
-import { triggerAdminInterstitial } from "../systems/ads.js";
+import { triggerAdminInterstitial, triggerAdminSignBanner } from "../systems/ads.js";
 
 export const input = { up: false, down: false, left: false, right: false };
 
@@ -31,6 +31,12 @@ export function initInput(canvas, { onInteract, onTap, onPointerDown, onPointerM
     if ((e.code === "KeyP" || e.key?.toLowerCase() === "p") && !e.repeat && isAdmin()) {
       e.preventDefault();
       triggerAdminInterstitial();
+      return;
+    }
+    if ((e.code === "KeyL" || e.key?.toLowerCase() === "l") && !e.repeat && isAdmin()) {
+      e.preventDefault();
+      if (isModalOpen()) closeModal();
+      triggerAdminSignBanner();
       return;
     }
     if (isModalOpen()) return;

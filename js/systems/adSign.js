@@ -26,6 +26,7 @@ let currentSignLabelKey = null;
 let currentSignLabel = null;
 let currentTimerLabelKey = null;
 let currentTimerLabel = null;
+let lastHandledBroadcastId = null;
 
 function getGameSignEl() {
   return typeof document !== "undefined" ? document.getElementById("game-ad-sign") : null;
@@ -238,7 +239,8 @@ function clearSignCycleTimer() {
 
 export function scheduleNextGameSign(customDelayMs = null, options = {}) {
   clearSignCycleTimer();
-  if (!signCycleActive) return;
+  if (!signCycleActive && !options.forceSchedule) return;
+  if (options.forceSchedule) signCycleActive = true;
 
   const delay = customDelayMs !== null && customDelayMs !== undefined
     ? Math.max(0, Number(customDelayMs))
@@ -251,14 +253,14 @@ export function scheduleNextGameSign(customDelayMs = null, options = {}) {
     const alreadyBusy = Boolean(signCountdownTimer) || Boolean(getGameSignEl()?.classList?.contains("visible"));
     if (!alreadyBusy && S.uid && S.profile) {
       showAdCountdownAndTrigger(null, {
-        manual: false,
+        manual: Boolean(options.manual),
         labelKey: "ad.signTitle",
         countdownMs: options.countdownMs
       });
     }
 
     const nextDelay = options.repeatDelayMs !== undefined ? options.repeatDelayMs : null;
-    scheduleNextGameSign(nextDelay, options);
+    scheduleNextGameSign(nextDelay, { countdownMs: options.countdownMs, repeatDelayMs: options.repeatDelayMs });
   }, delay);
 }
 
@@ -298,6 +300,44 @@ export function stopGameAdSign() {
   clearSignCycleTimer();
   clearSignCountdownTimer();
   hideSignBannerOnly();
+}
+
+export function resetHandledBannerBroadcast() {
+  lastHandledBroadcastId = null;
+}
+
+export function handleServerBannerBroadcast(broadcast, options = {}) {
+  if (!broadcast || typeof broadcast !== "object" || !broadcast.id) return false;
+  if (!S.uid || !S.profile) return false;
+
+  const id = String(broadcast.id);
+  if (lastHandledBroadcastId === id) return false;
+
+  const approxServerNow = Date.now() + (Number(S.offset) || 0);
+  const triggeredAt = Number(broadcast.triggeredAt) || 0;
+  const ageMs = approxServerNow - triggeredAt;
+
+  // Ignore stale broadcasts from previous sessions (> 25s old)
+  if (ageMs > 25000) {
+    lastHandledBroadcastId = id;
+    return false;
+  }
+
+  lastHandledBroadcastId = id;
+  const baseCountdown = Math.max(100, Number(broadcast.countdownMs) || GAME_SIGN_COUNTDOWN_MS);
+  const remainingCountdown = ageMs > 0
+    ? Math.max(1000, baseCountdown - ageMs)
+    : baseCountdown;
+
+  const labelKey = typeof broadcast.labelKey === "string" && broadcast.labelKey
+    ? broadcast.labelKey
+    : "ad.signTitle";
+
+  return showAdCountdownAndTrigger(t(labelKey), {
+    manual: true,
+    labelKey,
+    countdownMs: options.countdownMs ?? remainingCountdown
+  });
 }
 
 export function syncGameAdSignProximity() {

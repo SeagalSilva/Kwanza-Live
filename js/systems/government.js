@@ -10,6 +10,7 @@ import { applyMapConfig } from "../world/map.js";
 import { isDraggingMapItem } from "../world/editor.js";
 import { syncLandsFromServer } from "./lands.js";
 import { syncMarketConfigFromServer, applyServerMarketIfChanged } from "./economy.js";
+import { handleServerBannerBroadcast } from "./adSign.js";
 
 const ADMIN_EMAIL = "seagalsilva@gmail.com";
 
@@ -51,6 +52,7 @@ function sanitizeRtdbGovState(state) {
     cityDecrees: state.cityDecrees && typeof state.cityDecrees === "object" ? state.cityDecrees : {},
     cityMaps: state.cityMaps && typeof state.cityMaps === "object" ? state.cityMaps : {},
     mapConfig: state.mapConfig && typeof state.mapConfig === "object" ? state.mapConfig : null,
+    signBannerBroadcast: state.signBannerBroadcast && typeof state.signBannerBroadcast === "object" ? state.signBannerBroadcast : null,
     updatedAt: Number(state.updatedAt) || Date.now(),
     mapUpdatedAt: Number(state.mapUpdatedAt) || Number(state.updatedAt) || Date.now()
   }));
@@ -250,6 +252,9 @@ export async function getGovernmentState({ skipSyncGuard = false } = {}) {
     if (!res.ok) throw new Error("HTTP error " + res.status);
     const data = await res.json();
     const finalData = await reconcileGovStateWithRtdb(data);
+    if (finalData?.signBannerBroadcast && typeof finalData.signBannerBroadcast === "object") {
+      handleServerBannerBroadcast(finalData.signBannerBroadcast);
+    }
     if (skipSyncGuard || (!isDraggingMapItem() && pendingAdminWrites === 0)) {
       applyServerMapIfChanged(finalData);
     }

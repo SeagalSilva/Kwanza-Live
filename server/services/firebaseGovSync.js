@@ -98,6 +98,9 @@ export function buildRtdbGovSnapshot(govState, extra = {}) {
     updatedAt: Number(govState.updatedAt) || Date.now(),
     mapUpdatedAt: Number(govState.mapUpdatedAt) || 0
   };
+  if (govState.signBannerBroadcast && typeof govState.signBannerBroadcast === "object") {
+    snap.signBannerBroadcast = govState.signBannerBroadcast;
+  }
   if (rawMarket && typeof rawMarket === "object") {
     snap.marketConfig = normalizeMarketConfig(rawMarket);
     snap.marketUpdatedAt = rawMarketUpdatedAt;

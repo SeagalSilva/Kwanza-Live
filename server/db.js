@@ -285,6 +285,9 @@ export function normalizeGovState(loadedGov, defGov = createDefaultData().govSta
     cityDecrees: gov.cityDecrees && typeof gov.cityDecrees === "object" ? gov.cityDecrees : {},
     cityMaps,
     mapConfig: primaryMap,
+    signBannerBroadcast: gov.signBannerBroadcast && typeof gov.signBannerBroadcast === "object"
+      ? gov.signBannerBroadcast
+      : null,
     updatedAt: inferredUpdatedAt,
     mapUpdatedAt: inferredMapUpdatedAt
   };

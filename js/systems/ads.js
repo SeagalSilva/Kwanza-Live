@@ -9,8 +9,14 @@ import { t } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 import { emit, on } from "../bus.js";
 import { commit, savePath } from "./db.js";
-import { increment } from "../firebase.js";
+import { db, ref, update, increment } from "../firebase.js";
 import { isAdmin } from "./government.js";
+import {
+  GAME_SIGN_MIN_INTERVAL_MS,
+  showAdCountdownAndTrigger,
+  scheduleNextGameSign,
+  handleServerBannerBroadcast
+} from "./adSign.js";
 import {
   ADSLAB_INT_ID,
   ADSLAB_SDK_URL,
@@ -281,6 +287,58 @@ export async function triggerAdminInterstitial() {
   return showInterstitialAd({ force: true });
 }
 
+export async function triggerAdminSignBanner(options = {}) {
+  if (!isAdmin()) return false;
+
+  let broadcast = null;
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (S.user && typeof S.user.getIdToken === "function") {
+      const token = await S.user.getIdToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+    const res = await fetch("/api/government/admin/trigger-banner", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ uid: S.uid, adminEmail: S.user?.email })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.broadcast?.id) broadcast = data.broadcast;
+    }
+  } catch (err) {
+    console.warn("[ads] triggerAdminSignBanner server request failed:", err);
+  }
+
+  if (!broadcast) {
+    const triggeredAt = Date.now();
+    broadcast = {
+      id: `${triggeredAt}_${Math.random().toString(36).slice(2, 7)}`,
+      triggeredAt,
+      countdownMs: 10000,
+      labelKey: "ad.signTitle",
+      byUid: S.uid || ""
+    };
+  }
+
+  if (S.uid) {
+    update(ref(db, "world/govState"), { signBannerBroadcast: broadcast }).catch(() => {});
+  }
+
+  return handleServerBannerBroadcast(broadcast, options);
+}
+
+export function triggerAdminSignBanner5Min(options = {}) {
+  if (!isAdmin()) return false;
+  const delayMs = options.delayMs !== undefined ? options.delayMs : GAME_SIGN_MIN_INTERVAL_MS;
+  scheduleNextGameSign(delayMs, {
+    manual: true,
+    forceSchedule: true,
+    countdownMs: options.countdownMs
+  });
+  return true;
+}
+
 export {
   getRandomSignInterval,
   scheduleNextGameSign,
@@ -288,6 +346,8 @@ export {
   hideGameAdSign,
   showGameAdSign,
   showAdCountdownAndTrigger,
+  handleServerBannerBroadcast,
+  resetHandledBannerBroadcast,
   initGameAdSign,
   stopGameAdSign,
   syncGameAdSignProximity

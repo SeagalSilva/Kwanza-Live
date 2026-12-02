@@ -10,7 +10,10 @@ import {
   GAME_SIGN_MIN_INTERVAL_MS,
   GAME_SIGN_MAX_INTERVAL_MS,
   getRandomSignInterval,
+  scheduleNextGameSign,
   formatChronometerTime,
+  handleServerBannerBroadcast,
+  resetHandledBannerBroadcast,
   initGameAdSign,
   stopGameAdSign,
   showAdCountdownAndTrigger,
@@ -239,6 +242,124 @@ test("periodic billboards schedule every 5-6 minutes with chronometer countdown 
     assert.equal(elements["game-ad-timer"].classList.contains("visible"), false);
     assert.equal(elements["game-ad-sign"].classList.contains("visible"), false);
   } finally {
+    stopGameAdSign();
+    hideGameAdSign();
+    S.uid = prevUid;
+    S.profile = prevProfile;
+    S.save.adExemptUntil = prevExempt || 0;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test("admin can schedule 5-min test banner or trigger immediately via L key and admin panel", async () => {
+  const inputJs = fs.readFileSync(path.join(ROOT_DIR, "js/world/input.js"), "utf8");
+  const govJs = fs.readFileSync(path.join(ROOT_DIR, "js/ui/modals/government.js"), "utf8");
+  const adsJs = fs.readFileSync(path.join(ROOT_DIR, "js/systems/ads.js"), "utf8");
+
+  assert.match(inputJs, /e\.code === "KeyL"[\s\S]*isAdmin\(\)[\s\S]*triggerAdminSignBanner\(\)/);
+  assert.match(govJs, /admin-test-banner-5m/);
+  assert.match(govJs, /admin-test-banner-now/);
+  assert.match(adsJs, /export function triggerAdminSignBanner/);
+  assert.match(adsJs, /export function triggerAdminSignBanner5Min/);
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevUid = S.uid;
+  const prevProfile = S.profile;
+  const prevExempt = S.save?.adExemptUntil;
+  const { elements, doc } = createMockDom();
+  globalThis.document = doc;
+  globalThis.window = { adslab_banners: [] };
+  S.uid = "admin_1";
+  S.profile = { username: "admin" };
+  S.save.adExemptUntil = Date.now() + 86400000;
+
+  try {
+    initGameAdSign({ initialDelayMs: 600000 });
+    // Admin forced 5-min test runs even if account has VIP exemption
+    scheduleNextGameSign(50, { manual: true, forceSchedule: true, countdownMs: 120, repeatDelayMs: 600000 });
+    await new Promise((r) => setTimeout(r, 85));
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), true);
+    await new Promise((r) => setTimeout(r, 260));
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), true);
+  } finally {
+    stopGameAdSign();
+    hideGameAdSign();
+    S.uid = prevUid;
+    S.profile = prevProfile;
+    S.save.adExemptUntil = prevExempt || 0;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test("global admin banner broadcast triggers all online users once and ignores stale replays", async () => {
+  const { buildRtdbGovSnapshot } = await import("../server/services/firebaseGovSync.js");
+  const { normalizeGovState } = await import("../server/db.js");
+  const govRoute = fs.readFileSync(path.join(ROOT_DIR, "server/routes/government.js"), "utf8");
+  const syncJs = fs.readFileSync(path.join(ROOT_DIR, "js/systems/sync.js"), "utf8");
+
+  assert.match(govRoute, /\/admin\/trigger-banner/);
+  assert.match(govRoute, /authorizeAdminRequest\(req\)/);
+  assert.match(syncJs, /handleServerBannerBroadcast\(/);
+
+  const sampleBroadcast = {
+    id: "bc_123",
+    triggeredAt: Date.now(),
+    countdownMs: 10000,
+    labelKey: "ad.signTitle",
+    byUid: "admin_1"
+  };
+  const norm = normalizeGovState({ signBannerBroadcast: sampleBroadcast });
+  assert.deepEqual(norm.signBannerBroadcast, sampleBroadcast);
+  const snap = buildRtdbGovSnapshot(norm);
+  assert.deepEqual(snap.signBannerBroadcast, sampleBroadcast);
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevUid = S.uid;
+  const prevProfile = S.profile;
+  const prevExempt = S.save?.adExemptUntil;
+  const { elements, doc } = createMockDom();
+  globalThis.document = doc;
+  globalThis.window = { adslab_banners: [] };
+  S.uid = "online_player_9";
+  S.profile = { username: "player9" };
+  S.save.adExemptUntil = Date.now() + 86400000;
+  resetHandledBannerBroadcast();
+
+  try {
+    // Stale broadcast (> 25s old) is ignored
+    const staleOk = handleServerBannerBroadcast({
+      id: "stale_bc",
+      triggeredAt: Date.now() - 40000,
+      countdownMs: 10000,
+      labelKey: "ad.signTitle"
+    });
+    assert.equal(staleOk, false);
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), false);
+
+    // Fresh broadcast triggers chronometer for online player, then slowly reveals banner
+    const freshOk = handleServerBannerBroadcast(
+      { id: "fresh_bc", triggeredAt: Date.now(), countdownMs: 120, labelKey: "ad.signTitle" },
+      { countdownMs: 120 }
+    );
+    assert.equal(freshOk, true);
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), true);
+
+    // Duplicate delivery from poll/RTDB with same id does not restart countdown
+    const dupOk = handleServerBannerBroadcast(
+      { id: "fresh_bc", triggeredAt: Date.now(), countdownMs: 120, labelKey: "ad.signTitle" },
+      { countdownMs: 120 }
+    );
+    assert.equal(dupOk, false);
+
+    await new Promise((r) => setTimeout(r, 260));
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), false);
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), true);
+  } finally {
+    resetHandledBannerBroadcast();
     stopGameAdSign();
     hideGameAdSign();
     S.uid = prevUid;

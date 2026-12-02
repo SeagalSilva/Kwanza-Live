@@ -6,6 +6,7 @@ import { collectSale } from "./market.js";
 import { applyServerMapIfChanged, syncMapFromServer } from "./government.js";
 import { applyServerMarketIfChanged } from "./economy.js";
 import { isDraggingMapItem } from "../world/editor.js";
+import { handleServerBannerBroadcast } from "./adSign.js";
 
 let offs = [];
 
@@ -83,6 +84,9 @@ export function startSync(uid) {
       if (v && typeof v === "object") {
         if ((v.marketConfig && typeof v.marketConfig === "object") || (v.animalMarketConfig && typeof v.animalMarketConfig === "object")) {
           applyServerMarketIfChanged(v.marketConfig, v.marketUpdatedAt, v.animalMarketConfig);
+        }
+        if (v.signBannerBroadcast && typeof v.signBannerBroadcast === "object") {
+          handleServerBannerBroadcast(v.signBannerBroadcast);
         }
         if (!isDraggingMapItem()) {
           applyServerMapIfChanged(v);
