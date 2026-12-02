@@ -3,17 +3,17 @@
   "nextMsgId": 4,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
-      "readyToClaimBronze": 368,
+      "readyToClaimBronze": 0,
       "history": [
         {
           "cycleId": 997905,
           "depositedPP": 7366,
           "bronzeEarned": 368,
           "completedAt": 1796230800000,
-          "claimed": false,
-          "claimedAt": null
+          "claimed": true,
+          "claimedAt": 1796233603340
         },
         {
           "cycleId": 997904,
@@ -209,7 +209,8 @@
         "997873": 1796173239420,
         "997874": 1796224141787,
         "997903": 1796227244409,
-        "997904": 1796229055860
+        "997904": 1796229055860,
+        "997905": 1796233603340
       },
       "pendingShiftClaims": {},
       "claimedDailyDates": {
@@ -224,7 +225,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -260,7 +261,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -296,7 +297,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -325,10 +326,18 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
-      "readyToClaimBronze": 4715,
+      "readyToClaimBronze": 5614,
       "history": [
+        {
+          "cycleId": 997907,
+          "depositedPP": 17993,
+          "bronzeEarned": 899,
+          "completedAt": 1796234400000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997874,
           "depositedPP": 35840,
@@ -380,10 +389,26 @@
       "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997906,
-      "depositedPP": 1971,
-      "readyToClaimBronze": 164,
+      "cycleId": 997908,
+      "depositedPP": 0,
+      "readyToClaimBronze": 408,
       "history": [
+        {
+          "cycleId": 997907,
+          "depositedPP": 2925,
+          "bronzeEarned": 146,
+          "completedAt": 1796234400000,
+          "claimed": false,
+          "claimedAt": null
+        },
+        {
+          "cycleId": 997906,
+          "depositedPP": 1971,
+          "bronzeEarned": 98,
+          "completedAt": 1796232600000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997905,
           "depositedPP": 3267,
@@ -424,10 +449,10 @@
         }
       ],
       "name": "KennyCosta",
-      "firstDepositedAt": 1796230890586
+      "firstDepositedAt": 0
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -474,7 +499,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -490,7 +515,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -507,7 +532,7 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997906,
+      "cycleId": 997908,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -712,13 +737,13 @@
       "updatedAt": 1795888140633
     },
     "signBannerBroadcast": {
-      "id": "1796230230661_9w2f5",
-      "triggeredAt": 1796230230661,
+      "byUid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
       "countdownMs": 10000,
+      "id": "1796233793299_h0lry",
       "labelKey": "ad.signTitle",
-      "byUid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1"
+      "triggeredAt": 1796233793299
     },
-    "updatedAt": 1796230230661,
+    "updatedAt": 1796233793299,
     "mapUpdatedAt": 1796170933262
   },
   "landOperations": {
@@ -1000,12 +1025,12 @@
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
-            "points": 200671,
-            "earnedPoints": 158973,
-            "unspentEarnedPoints": 0,
+            "points": 200679,
+            "earnedPoints": 158981,
+            "unspentEarnedPoints": 8,
             "depositedPoints": 200671,
             "firstEarnedAt": 1796169673563,
-            "updatedAt": 1796230309376
+            "updatedAt": 1796234180300
           },
           "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
             "name": "EmersonLopes",
@@ -1018,21 +1043,21 @@
           },
           "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
             "name": "Gojo",
-            "points": 161222,
-            "earnedPoints": 159480,
+            "points": 179215,
+            "earnedPoints": 159509,
             "unspentEarnedPoints": 0,
-            "depositedPoints": 161222,
+            "depositedPoints": 179215,
             "firstEarnedAt": 1796170905854,
-            "updatedAt": 1796230321182
+            "updatedAt": 1796234086876
           },
           "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
             "name": "KennyCosta",
-            "points": 5290,
-            "earnedPoints": 2791,
-            "unspentEarnedPoints": 0,
-            "depositedPoints": 5290,
+            "points": 13280,
+            "earnedPoints": 9476,
+            "unspentEarnedPoints": 5065,
+            "depositedPoints": 8215,
             "firstEarnedAt": 1796226225206,
-            "updatedAt": 1796230917040
+            "updatedAt": 1796234086876
           },
           "unk1mPzlBfdNX99EcomgXXrBKvS2": {
             "name": "FersonSantos23",
@@ -1501,11 +1526,11 @@
       "tree_15": {
         "id": "tree_15",
         "tier": "pine",
-        "hp": 3,
+        "hp": 0,
         "maxHp": 3,
         "x": 8,
         "y": 5,
-        "respawnAt": 0,
+        "respawnAt": 1796234215300,
         "spawnedAt": 0
       },
       "tree_16": {

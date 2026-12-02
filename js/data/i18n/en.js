@@ -77,6 +77,14 @@ export default {
   "res.animal_egg": "Eggs",
   "res.animal_goat_milk": "Goat Milk",
   "res.animal_cow_milk": "Cow Milk",
+  "tool.pickaxe_wood": "Wooden Pickaxe",
+  "tool.pickaxe_iron": "Iron Pickaxe",
+  "tool.pickaxe_gold": "Golden Pickaxe",
+  "tool.pickaxe_diamond": "Diamond Pickaxe",
+  "tool.axe_wood": "Wooden Axe",
+  "tool.axe_iron": "Iron Axe",
+  "tool.axe_gold": "Golden Axe",
+  "tool.axe_diamond": "Diamond Axe",
 
   // Places
   "place.gameMarket": "Game Market",
@@ -88,6 +96,7 @@ export default {
   "place.postOffice": "Post Office",
   "place.dungeon": "Dungeon",
   "place.restaurant": "Restaurant",
+  "place.blacksmith": "Blacksmith",
   "place.publicFarm": "Public Farm",
 
   // Government
@@ -157,6 +166,7 @@ export default {
 
   // Inventory
   "inv.title": "Inventory",
+  "inv.tools": "Tools",
   "inv.seeds": "Seeds",
   "inv.crops": "Harvest",
   "inv.animalProducts": "Animal Products",
@@ -164,6 +174,8 @@ export default {
   "inv.woods": "Wood",
   "inv.none": "Nothing here yet.",
   "inv.use": "Select",
+  "inv.equip": "Equip",
+  "inv.equipped": "Equipped",
   "inv.tip": "The selected seed is planted when you act on an empty plot.",
 
   // Wallet
@@ -661,5 +673,23 @@ export default {
   "rest.invalidQty": "Invalid quantity or not enough in inventory",
   "rest.invalidPrice": "Invalid price",
   "rest.supplySuccess": "Supplied restaurant with {qty}× {name}!",
-  "rest.supplyError": "Could not supply restaurant"
+  "rest.supplyError": "Could not supply restaurant",
+
+  // Blacksmith
+  "smith.subtitle": "Forge pickaxes and axes with your mined ores and timber, or buy them with bronze to mine and chop faster!",
+  "smith.tabForge": "Forge",
+  "smith.tabBuy": "Buy",
+  "smith.tabEquip": "Equip",
+  "smith.noTool": "None",
+  "smith.statsLine": "Power {power} · -{save} ⚡ · +{bonus}% loot",
+  "smith.equippedBadge": "Equipped",
+  "smith.btnForge": "Forge",
+  "smith.btnBuy": "Buy",
+  "smith.btnEquip": "Equip",
+  "smith.btnUnequip": "Unequip",
+  "smith.noToolsOwned": "You don't own any pickaxes or axes yet. Forge or buy one in the tabs above!",
+  "smith.forgedSuccess": "🔥 Forged {tool}!",
+  "smith.boughtSuccess": "⚒️ Bought {tool}!",
+  "smith.equippedSuccess": "★ Equipped {tool}!",
+  "smith.unequippedSuccess": "Tool unequipped."
 };

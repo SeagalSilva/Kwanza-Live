@@ -2,6 +2,7 @@ import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { resolveOptionalFirebaseUid, persistUserPoolToFirebase } from "../services/firebasePoolSync.js";
+import { getEffectiveActionStats } from "../../js/data/tools.js";
 
 const router = Router();
 
@@ -152,7 +153,7 @@ router.get("/state", (req, res) => {
 });
 
 router.post("/hit", async (req, res) => {
-  const { rockId, uid: rawUid, name, energyCurrent } = req.body || {};
+  const { rockId, uid: rawUid, name, energyCurrent, toolId } = req.body || {};
   if (!rockId || !rawUid) return res.status(400).json({ error: "Missing rockId or uid" });
 
   const auth = await resolveOptionalFirebaseUid(req, rawUid);
@@ -165,19 +166,30 @@ router.post("/hit", async (req, res) => {
   if (rock.hp <= 0) return res.status(400).json({ error: "Rock already broken" });
 
   const cfg = ROCK_CONFIGS[rock.tier];
-  const energyCost = cfg.cost;
+  const toolStats = getEffectiveActionStats("pickaxe", cfg.cost, toolId);
+  const energyCost = toolStats.energyCost;
 
   if (Number(energyCurrent) < energyCost) {
     return res.status(400).json({ allowed: false, error: "Insufficient energy", energyCost });
   }
 
-  rock.hp -= 1;
+  rock.hp = Math.max(0, rock.hp - toolStats.power);
   let loot = null;
   let dailyPoints = null;
 
   if (rock.hp <= 0) {
     rock.respawnAt = now + 180_000; // 3 minutes respawn
     loot = rollLoot(rock.tier);
+    if (toolStats.lootBonusPct > 0) {
+      if (loot.pp > 0) {
+        loot.pp += Math.max(1, Math.round((loot.pp * toolStats.lootBonusPct) / 100));
+      }
+      const oreEntries = Object.keys(loot.ores || {});
+      if (oreEntries.length > 0 && Math.random() < toolStats.lootBonusPct / 100) {
+        const bonusOre = oreEntries[Math.floor(Math.random() * oreEntries.length)];
+        loot.ores[bonusOre] = (loot.ores[bonusOre] || 0) + 1;
+      }
+    }
     if (loot.pp > 0) {
       const updated = recordDailyPoints(uid, name, loot.pp, now);
       dailyPoints = updated?.points ?? null;
@@ -192,6 +204,7 @@ router.post("/hit", async (req, res) => {
   res.json({
     allowed: true,
     energyCost,
+    damage: toolStats.power,
     rock,
     broken: rock.hp <= 0,
     loot,

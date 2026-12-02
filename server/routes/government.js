@@ -18,7 +18,8 @@ const BUILDING_DIMS = {
   mines:       { w: 6, h: 4 },
   postOffice:  { w: 6, h: 4 },
   dungeon:     { w: 4, h: 4 },
-  restaurant:  { w: 5, h: 4 }
+  restaurant:  { w: 5, h: 4 },
+  blacksmith:  { w: 4, h: 4 }
 };
 
 let lastRtdbSyncMs = 0;

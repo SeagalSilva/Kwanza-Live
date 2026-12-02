@@ -247,3 +247,10 @@ export function playTreeFall() {
   tone(120, 48, 0.22, { type: "triangle", gain: 0.18, delay: 0.11 });
   tone(90, 42, 0.18, { type: "sine", gain: 0.12, delay: 0.14 });
 }
+
+/** Metallic hammer-on-anvil ring when forging or upgrading a tool at the Blacksmith. */
+export function playAnvilForge() {
+  tone(1046.5, 880, 0.16, { type: "triangle", gain: 0.17, delay: 0 });
+  tone(2093.0, 1760, 0.18, { type: "sine", gain: 0.12, delay: 0.01 });
+  tone(1318.5, 1174.7, 0.16, { type: "triangle", gain: 0.15, delay: 0.14 });
+}

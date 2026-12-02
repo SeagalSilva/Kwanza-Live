@@ -2,6 +2,7 @@ import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { resolveOptionalFirebaseUid, persistUserPoolToFirebase } from "../services/firebasePoolSync.js";
+import { getEffectiveActionStats } from "../../js/data/tools.js";
 
 const router = Router();
 
@@ -155,7 +156,7 @@ router.get("/state", (req, res) => {
 });
 
 router.post("/chop", async (req, res) => {
-  const { treeId, uid: rawUid, name, energyCurrent } = req.body || {};
+  const { treeId, uid: rawUid, name, energyCurrent, toolId } = req.body || {};
   if (!treeId || !rawUid) return res.status(400).json({ error: "Missing treeId or uid" });
 
   const auth = await resolveOptionalFirebaseUid(req, rawUid);
@@ -168,19 +169,30 @@ router.post("/chop", async (req, res) => {
   if (tree.hp <= 0) return res.status(400).json({ error: "Tree already felled" });
 
   const cfg = TREE_CONFIGS[tree.tier] || TREE_CONFIGS.pine;
-  const energyCost = cfg.cost;
+  const toolStats = getEffectiveActionStats("axe", cfg.cost, toolId);
+  const energyCost = toolStats.energyCost;
 
   if (Number(energyCurrent) < energyCost) {
     return res.status(400).json({ allowed: false, error: "Insufficient energy", energyCost });
   }
 
-  tree.hp -= 1;
+  tree.hp = Math.max(0, tree.hp - toolStats.power);
   let loot = null;
   let dailyPoints = null;
 
   if (tree.hp <= 0) {
     tree.respawnAt = now + 35_000;
     loot = rollTreeLoot(tree.tier);
+    if (toolStats.lootBonusPct > 0) {
+      if (loot.pp > 0) {
+        loot.pp += Math.max(1, Math.round((loot.pp * toolStats.lootBonusPct) / 100));
+      }
+      const woodEntries = Object.keys(loot.woods || {});
+      if (woodEntries.length > 0 && Math.random() < toolStats.lootBonusPct / 100) {
+        const bonusWood = woodEntries[Math.floor(Math.random() * woodEntries.length)];
+        loot.woods[bonusWood] = (loot.woods[bonusWood] || 0) + 1;
+      }
+    }
     if (loot.pp > 0) {
       const updated = recordDailyPoints(uid, name, loot.pp, now);
       dailyPoints = updated?.points ?? null;
@@ -195,6 +207,7 @@ router.post("/chop", async (req, res) => {
   res.json({
     allowed: true,
     energyCost,
+    damage: toolStats.power,
     tree,
     felled: tree.hp <= 0,
     loot,

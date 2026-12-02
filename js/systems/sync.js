@@ -48,6 +48,10 @@ export function startSync(uid) {
         S.save = {
           wallet: nextWallet,
           inv: v.inv || {},
+          tools: {
+            pickaxe: v.tools?.pickaxe || null,
+            axe: v.tools?.axe || null
+          },
           energy: { current: 100, max: 100, lastRegen: Date.now(), ...(v.energy || {}) },
           adExemptUntil: v.adExemptUntil || 0,
           cityId: typeof v.cityId === "string" && v.cityId ? v.cityId : null,

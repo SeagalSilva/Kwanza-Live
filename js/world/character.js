@@ -1,5 +1,6 @@
 // Procedural character drawing, used by the world, the HUD portrait and the creator.
 import { SKINS, HAIRS, SHIRTS } from "../data/character.js";
+import { TOOLS } from "../data/tools.js";
 
 function shadeHex(hex, amt) {
   const m = String(hex || "").replace("#", "");
@@ -53,7 +54,7 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       actionBob = lift * 3.4;
       leanX = -faceDirSign * lift * 0.8;
     }
-  } else if (actKind === "mine") {
+  } else if (actKind === "mine" || actKind === "chop") {
     if (actT < 0.40) {
       const w = actT / 0.40;
       leanX = -faceDirSign * w * 2.0;
@@ -159,7 +160,7 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     frontArmRot = (dir === "left" ? 0.75 : -0.75) * reach - lift * 0.4;
     backArmRot = -frontArmRot * 0.6;
     armRaiseY = reach * 2.2 - lift * 4.5;
-  } else if (actKind === "mine") {
+  } else if (actKind === "mine" || actKind === "chop") {
     const sgn = dir === "left" ? -1 : 1;
     if (actT < 0.40) {
       const w = actT / 0.40;
@@ -338,19 +339,23 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     }
   }
 
-  // Active tool / prop overlay for plant, harvest, and mine animations
-  if (actKind === "mine") {
+  // Active tool / prop overlay for plant, harvest, mine, and chop animations
+  if (actKind === "mine" || actKind === "chop") {
     const sgn = dir === "left" ? -1 : 1;
-    let pickAngle;
+    const toolSpec = action?.toolId ? TOOLS[action.toolId] : null;
+    const headCol = toolSpec?.bladeColor || (actKind === "chop" ? "#b0bec5" : "#cfd8dc");
+    const headHi = toolSpec?.bladeHi || "#ffffff";
+
+    let toolAngle;
     if (actT < 0.40) {
       const w = actT / 0.40;
-      pickAngle = -sgn * (0.45 + w * 1.45);
+      toolAngle = -sgn * (0.45 + w * 1.45);
     } else if (actT < 0.68) {
       const p = (actT - 0.40) / 0.28;
-      pickAngle = sgn * (-1.9 + p * 2.95);
+      toolAngle = sgn * (-1.9 + p * 2.95);
     } else {
       const r = 1 - (actT - 0.68) / 0.32;
-      pickAngle = sgn * (1.05 * r - 0.35 * (1 - r));
+      toolAngle = sgn * (1.05 * r - 0.35 * (1 - r));
     }
 
     const pivotX = dir === "left" ? -6.5 : dir === "right" ? 6.5 : 6.2;
@@ -361,7 +366,7 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       const arcAlpha = Math.sin(((actT - 0.38) / 0.30) * Math.PI) * 0.72;
       ctx.save();
       ctx.globalAlpha = arcAlpha;
-      ctx.strokeStyle = "#fff5c0";
+      ctx.strokeStyle = actKind === "chop" ? "#e6ffe0" : "#fff5c0";
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       if (dir === "left") ctx.arc(pivotX, pivotY, 17, Math.PI * 0.85, Math.PI * 1.45);
@@ -372,26 +377,48 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
 
     ctx.save();
     ctx.translate(pivotX, pivotY);
-    ctx.rotate(pickAngle);
-    // Wooden pickaxe shaft
+    ctx.rotate(toolAngle);
+    // Wooden handle shaft
     rrect(-1.3, -15.5, 2.6, 16.5, 1, "#7c4a21", outline, 0.7);
-    // Curved steel pick head
-    ctx.fillStyle = "#cfd8dc";
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(-8 * sgn, -13);
-    ctx.quadraticCurveTo(0, -18.5, 9.5 * sgn, -11.5);
-    ctx.lineTo(7.5 * sgn, -9.8);
-    ctx.quadraticCurveTo(0, -14.8, -6.2 * sgn, -11.2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Sharp gleaming edge tip
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(8.2 * sgn, -11.4, 1.2, 0, Math.PI * 2);
-    ctx.fill();
+
+    if (actKind === "mine") {
+      // Curved pickaxe head styled by equipped tier
+      ctx.fillStyle = headCol;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-8 * sgn, -13);
+      ctx.quadraticCurveTo(0, -18.5, 9.5 * sgn, -11.5);
+      ctx.lineTo(7.5 * sgn, -9.8);
+      ctx.quadraticCurveTo(0, -14.8, -6.2 * sgn, -11.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = headHi;
+      ctx.beginPath();
+      ctx.arc(8.2 * sgn, -11.4, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Heavy 2.5D Woodcutter's Axe blade styled by equipped tier
+      ctx.fillStyle = headCol;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-1.2 * sgn, -15.2);
+      ctx.lineTo(7.5 * sgn, -17.5);
+      ctx.quadraticCurveTo(9.8 * sgn, -13.2, 6.8 * sgn, -8.5);
+      ctx.lineTo(-1.2 * sgn, -10.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Gleaming sharp bevel edge
+      ctx.strokeStyle = headHi;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(6.8 * sgn, -16.8);
+      ctx.quadraticCurveTo(8.8 * sgn, -13.2, 6.4 * sgn, -9.2);
+      ctx.stroke();
+    }
     ctx.restore();
   } else if (actKind === "plant" && actT < 0.75) {
     const sgn = dir === "left" ? -1 : dir === "right" ? 1 : 0.4;

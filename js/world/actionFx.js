@@ -6,7 +6,8 @@ import { RESOURCES } from "../data/resources.js";
 export const ACTION_DURATIONS = {
   plant: 430,
   harvest: 480,
-  mine: 380
+  mine: 380,
+  chop: 400
 };
 
 const TIER_SPARK_PALETTES = {
@@ -15,6 +16,13 @@ const TIER_SPARK_PALETTES = {
   rare: ["#00bcd4", "#80f3ff", "#4a5f73"],
   epic: ["#ab47bc", "#f39cff", "#7d728a"],
   legendary: ["#f5c518", "#fff4a3", "#d4af37"]
+};
+
+const TREE_CHIP_PALETTES = {
+  pine: ["#d7a96d", "#8d582c", "#5ea84f"],
+  oak: ["#c99a5b", "#6e421e", "#43a047"],
+  mahogany: ["#c96e4b", "#7a301c", "#e67e22"],
+  elder: ["#e5dcc5", "#ffe066", "#38bfa7"]
 };
 
 const EFFECTS_BY_ROOM = new Map();
@@ -61,13 +69,14 @@ export function triggerPlayerAction(actor, kind, opts = {}, nowMs = Date.now()) 
     ty: typeof opts.ty === "number" ? opts.ty : null,
     cropId: opts.cropId || null,
     tier: opts.tier || null,
+    toolId: opts.toolId || null,
     seq: seqCounter
   };
   actor.action = action;
   return action;
 }
 
-/** Resolve active normalized action state `{ kind, t, dir, tx, ty }` or null if finished. */
+/** Resolve active normalized action state `{ kind, t, dir, tx, ty, toolId }` or null if finished. */
 export function getActivePlayerAction(actor, nowMs = Date.now()) {
   if (!actor) return null;
   const raw = actor.action;
@@ -82,7 +91,8 @@ export function getActivePlayerAction(actor, nowMs = Date.now()) {
         tx: raw.tx ?? null,
         ty: raw.ty ?? null,
         cropId: raw.cropId || null,
-        tier: raw.tier || null
+        tier: raw.tier || null,
+        toolId: raw.toolId || null
       };
     }
     actor.action = null;
@@ -101,7 +111,8 @@ export function getActivePlayerAction(actor, nowMs = Date.now()) {
         tx: typeof remote.tx === "number" ? remote.tx : null,
         ty: typeof remote.ty === "number" ? remote.ty : null,
         cropId: null,
-        tier: null
+        tier: null,
+        toolId: remote.tool || null
       };
     }
   }
@@ -419,6 +430,118 @@ export function spawnMineHitFx({
         vy: -24,
         text: badges.join(" "),
         color: tier === "legendary" ? "#fff078" : "#9ef7b0"
+      });
+    }
+  }
+}
+
+/** Spawn axe strike flash, flying wood splinters, canopy leaves, and loot badge in Forest. */
+export function spawnTreeChopFx({
+  room = "forest",
+  tree,
+  felled = false,
+  tier = "pine",
+  fromX = null,
+  fromY = null,
+  loot = null,
+  nowMs = Date.now()
+} = {}) {
+  if (!tree) return;
+  const tx = (tree.x + 0.5) * TILE;
+  const ty = (tree.y + 0.55) * TILE;
+  const baseAngle = typeof fromX === "number" && typeof fromY === "number"
+    ? Math.atan2(ty - fromY * TILE, tx - fromX * TILE)
+    : 0;
+  const palette = TREE_CHIP_PALETTES[tier] || TREE_CHIP_PALETTES.pine;
+
+  // 1. Crisp axe-on-trunk flash
+  pushEffect(room, {
+    kind: "impactFlash",
+    startedAt: nowMs,
+    durationMs: felled ? 300 : 200,
+    x: tx - Math.cos(baseAngle) * 5,
+    y: ty - Math.sin(baseAngle) * 4,
+    radius: felled ? 17 : 10,
+    color: felled ? "#e6ff9e" : "#fff5cc"
+  });
+
+  // 2. Ground shockwave ring
+  pushEffect(room, {
+    kind: "ring",
+    startedAt: nowMs,
+    durationMs: felled ? 500 : 310,
+    x: tx,
+    y: ty + 9,
+    rx0: 5,
+    ry0: 2.5,
+    rx1: felled ? 28 : 16,
+    ry1: felled ? 12 : 7,
+    color: felled ? "rgba(130, 224, 110, 0.9)" : "rgba(215, 170, 109, 0.78)",
+    lineWidth: felled ? 2.6 : 1.8
+  });
+
+  // 3. Spinning wood splinters & bark chips
+  const chipCount = felled ? 14 : 6;
+  for (let i = 0; i < chipCount; i++) {
+    const spread = ((i / chipCount) - 0.5) * Math.PI * 1.5;
+    const angle = baseAngle + spread;
+    const spd = (felled ? 26 : 16) + (i % 3) * 8;
+    pushEffect(room, {
+      kind: "shard",
+      startedAt: nowMs,
+      durationMs: (felled ? 580 : 380) + (i % 3) * 45,
+      x: tx,
+      y: ty,
+      vx: Math.cos(angle) * spd,
+      vy: -20 - (i % 4) * 6,
+      gravity: 96,
+      size: felled ? 3.1 : 2.2,
+      rot: i * 0.9,
+      vrot: (i % 2 === 0 ? 1 : -1) * 10,
+      color: palette[i % 2]
+    });
+  }
+
+  // 4. Drifting canopy leaves
+  const leafCount = felled ? 10 : 4;
+  for (let i = 0; i < leafCount; i++) {
+    const angle = (Math.PI * 2 * i) / leafCount + 0.2;
+    pushEffect(room, {
+      kind: "crumb",
+      startedAt: nowMs,
+      durationMs: 520 + (i % 3) * 60,
+      x: tx + Math.cos(angle) * 6,
+      y: ty - 18,
+      vx: Math.cos(angle) * (14 + (i % 3) * 5),
+      vy: -12 - (i % 2) * 8,
+      gravity: 42,
+      size: 2.3,
+      color: palette[2]
+    });
+  }
+
+  // 5. Felled loot pop badge
+  if (felled && loot) {
+    const badges = [];
+    if (loot.pp > 0) badges.push(`+${loot.pp} PP`);
+    if (loot.woods) {
+      for (const [woodId, qty] of Object.entries(loot.woods)) {
+        if (qty > 0) {
+          badges.push(`+${qty}${RESOURCES[woodId]?.emoji || "🪵"}`);
+          break;
+        }
+      }
+    }
+    if (badges.length > 0) {
+      pushEffect(room, {
+        kind: "floatText",
+        startedAt: nowMs + 60,
+        durationMs: 960,
+        x: tx,
+        y: ty - 18,
+        vy: -24,
+        text: badges.join(" "),
+        color: tier === "elder" ? "#a6ffe8" : "#c7ff9e"
       });
     }
   }

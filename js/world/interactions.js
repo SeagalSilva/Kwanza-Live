@@ -59,6 +59,7 @@ import { openGovernment } from "../ui/modals/government.js";
 import { openPostOffice } from "../ui/modals/postOffice.js";
 import { openDungeonModal } from "../ui/modals/dungeon.js";
 import { openRestaurantModal } from "../ui/modals/restaurant.js";
+import { openBlacksmithModal } from "../ui/modals/blacksmith.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { showAdCountdownAndTrigger } from "../systems/ads.js";
 
@@ -166,7 +167,7 @@ export function perform(f) {
     return performWorkstationAction(f, handleLeaveWorkstation);
   }
   if (S.room === "forest") {
-    return performForestAction(f, handleLeaveForest);
+    return performForestAction(f, handleLeaveForest, me);
   }
   if (f.kind === "forestExit") {
     enterForestRoom(me, exitMapEditMode);
@@ -183,6 +184,7 @@ export function perform(f) {
     if (f.id === "postOffice") return openPostOffice();
     if (f.id === "dungeon") return openDungeonModal({ me, exitEditFn: exitMapEditMode });
     if (f.id === "restaurant") return openRestaurantModal();
+    if (f.id === "blacksmith") return openBlacksmithModal();
     return;
   }
   if (f.kind === "land") {

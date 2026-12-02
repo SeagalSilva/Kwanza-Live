@@ -8,6 +8,7 @@ import {
   spawnHarvestFx,
   spawnClearFx,
   spawnMineHitFx,
+  spawnTreeChopFx,
   drawActionEffects,
   clearActionEffects,
   getEffectCount
@@ -48,7 +49,7 @@ function createMockCtx() {
   };
 }
 
-test("triggerPlayerAction and getActivePlayerAction track plant, harvest, and mine durations and remote snapshots", () => {
+test("triggerPlayerAction and getActivePlayerAction track plant, harvest, mine, and chop durations and remote snapshots", () => {
   const me = { x: 10, y: 10, dir: "down" };
   const t0 = 10_000;
 
@@ -64,17 +65,25 @@ test("triggerPlayerAction and getActivePlayerAction track plant, harvest, and mi
   triggerPlayerAction(me, "harvest", { tx: 10, ty: 11, cropId: "banana" }, t0);
   assert.equal(getActivePlayerAction(me, t0 + 100).kind, "harvest");
 
-  triggerPlayerAction(me, "mine", { tx: 4, ty: 5, tier: "legendary" }, t0);
-  assert.equal(getActivePlayerAction(me, t0 + 100).kind, "mine");
+  triggerPlayerAction(me, "mine", { tx: 4, ty: 5, tier: "legendary", toolId: "tool_pickaxe_diamond" }, t0);
+  const mineAct = getActivePlayerAction(me, t0 + 100);
+  assert.equal(mineAct.kind, "mine");
+  assert.equal(mineAct.toolId, "tool_pickaxe_diamond");
 
-  const remotePlayer = { d: "left", act: { k: "mine", at: t0, d: "left", tx: 4, ty: 5 } };
+  triggerPlayerAction(me, "chop", { tx: 8, ty: 6, tier: "elder", toolId: "tool_axe_gold" }, t0);
+  const chopAct = getActivePlayerAction(me, t0 + 100);
+  assert.equal(chopAct.kind, "chop");
+  assert.equal(chopAct.toolId, "tool_axe_gold");
+
+  const remotePlayer = { d: "left", act: { k: "chop", at: t0, d: "left", tx: 8, ty: 6, tool: "tool_axe_iron" } };
   const remoteActive = getActivePlayerAction(remotePlayer, t0 + 120);
-  assert.equal(remoteActive.kind, "mine");
+  assert.equal(remoteActive.kind, "chop");
   assert.equal(remoteActive.dir, "left");
+  assert.equal(remoteActive.toolId, "tool_axe_iron");
   assert.equal(getActivePlayerAction(remotePlayer, t0 + 1000), null);
 });
 
-test("plant, harvest, clear, and mining FX render cleanly and prune expired effects", () => {
+test("plant, harvest, clear, mining, and tree chop FX render cleanly and prune expired effects", () => {
   clearActionEffects();
   const t0 = 50_000;
 
@@ -104,6 +113,27 @@ test("plant, harvest, clear, and mining FX render cleanly and prune expired effe
   });
   assert.ok(getEffectCount("mines") > 20);
 
+  spawnTreeChopFx({
+    room: "forest",
+    tree: { id: "t1", x: 6, y: 7, tier: "pine" },
+    felled: false,
+    tier: "pine",
+    fromX: 5.1,
+    fromY: 7.2,
+    nowMs: t0
+  });
+  spawnTreeChopFx({
+    room: "forest",
+    tree: { id: "t2", x: 9, y: 7, tier: "elder" },
+    felled: true,
+    tier: "elder",
+    fromX: 8.1,
+    fromY: 7.2,
+    loot: { pp: 40, woods: { wood_elder: 2 } },
+    nowMs: t0
+  });
+  assert.ok(getEffectCount("forest") > 20);
+
   const worldCtx = createMockCtx();
   drawActionEffects(worldCtx, "world", t0 + 180);
   assert.ok(worldCtx.calls.includes("fill"));
@@ -114,21 +144,30 @@ test("plant, harvest, clear, and mining FX render cleanly and prune expired effe
   assert.ok(minesCtx.calls.includes("rotate"));
   assert.ok(minesCtx.calls.includes("fillText"));
 
+  const forestCtx = createMockCtx();
+  drawActionEffects(forestCtx, "forest", t0 + 120);
+  assert.ok(forestCtx.calls.includes("rotate"));
+  assert.ok(forestCtx.calls.includes("fillText"));
+
   drawActionEffects(worldCtx, "world", t0 + 5000);
   drawActionEffects(minesCtx, "mines", t0 + 5000);
+  drawActionEffects(forestCtx, "forest", t0 + 5000);
   assert.equal(getEffectCount("world"), 0);
   assert.equal(getEffectCount("mines"), 0);
+  assert.equal(getEffectCount("forest"), 0);
 });
 
-test("drawCharacter renders plant, harvest, and mine poses across all facing directions", () => {
+test("drawCharacter renders plant, harvest, mine, and chop poses across all facing directions", () => {
   const look = { skin: 1, hairColor: 2, hairStyle: 3, shirt: 4 };
   const dirs = ["down", "up", "left", "right"];
   const actions = [
     { kind: "plant", t: 0.45 },
     { kind: "harvest", t: 0.65 },
-    { kind: "mine", t: 0.25 },
-    { kind: "mine", t: 0.52 },
-    { kind: "mine", t: 0.85 }
+    { kind: "mine", t: 0.25, toolId: "tool_pickaxe_iron" },
+    { kind: "mine", t: 0.52, toolId: "tool_pickaxe_diamond" },
+    { kind: "chop", t: 0.30, toolId: "tool_axe_wood" },
+    { kind: "chop", t: 0.52, toolId: "tool_axe_gold" },
+    { kind: "chop", t: 0.85, toolId: "tool_axe_diamond" }
   ];
 
   for (const dir of dirs) {
@@ -136,9 +175,9 @@ test("drawCharacter renders plant, harvest, and mine poses across all facing dir
       const ctx = createMockCtx();
       drawCharacter(ctx, 160, 160, look, { dir, phase: 1.2, moving: false, action });
       assert.ok(ctx.calls.includes("fill"), `expected fills for ${action.kind} facing ${dir}`);
-      if (action.kind === "mine") {
-        assert.ok(ctx.calls.includes("rotate"), `expected pickaxe rotation facing ${dir}`);
-        assert.ok(ctx.calls.includes("stroke"), `expected pickaxe stroke facing ${dir}`);
+      if (action.kind === "mine" || action.kind === "chop") {
+        assert.ok(ctx.calls.includes("rotate"), `expected tool rotation facing ${dir}`);
+        assert.ok(ctx.calls.includes("stroke"), `expected tool stroke facing ${dir}`);
       }
     }
   }

@@ -4,6 +4,7 @@ import { emit } from "./bus.js";
 const blankSave = () => ({
   wallet: { pp: 0, bronze: 0, silver: 0, gold: 0 },
   inv: {},
+  tools: { pickaxe: null, axe: null },
   energy: { current: 100, max: 100, lastRegen: Date.now() },
   adExemptUntil: 0,
   workstation: { claimedDailyDates: {}, claimedShiftCycles: {} }
@@ -37,6 +38,11 @@ export const inv = (id) => (S.save.inv && S.save.inv[id]) || 0;
 export const bal = (cur) => (S.save.wallet && S.save.wallet[cur]) || 0;
 export const energy = () => S.save.energy || { current: 100, max: 100, lastRegen: Date.now() };
 export const isAdExempt = () => (S.save?.adExemptUntil || 0) > Date.now();
+export const equippedTool = (category) => {
+  const id = S.save?.tools?.[category] || null;
+  if (!id || inv(id) < 1) return null;
+  return id;
+};
 
 export function selectSeed(cropId) {
   S.selectedSeed = cropId;

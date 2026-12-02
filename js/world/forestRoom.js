@@ -2,7 +2,7 @@
 // Features volumetric 2.5D choppable trees (Pine, Oak, Mahogany, Elder), stumps during respawn,
 // Lumberjack NPC guide, falling leaf chop FX, and a western return trail back to Town.
 import { TILE } from "../config.js";
-import { S, energy } from "../state.js";
+import { S, energy, equippedTool } from "../state.js";
 import { t } from "../i18n.js";
 import { playEnterBuilding, playAxeHit, playTreeFall, playPreciousGem } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
@@ -11,8 +11,10 @@ import { drawSpeechBubble } from "./renderer.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
 import { itemIcon, itemName } from "../data/items.js";
+import { getEffectiveActionStats } from "../data/tools.js";
 import { getForestExit } from "./map.js";
 import { hash2 } from "../utils.js";
+import { triggerPlayerAction, getActivePlayerAction, spawnTreeChopFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 
 export const FOREST_W = 26;
 export const FOREST_H = 16;
@@ -100,6 +102,7 @@ export function startForestSync() {
   seenSpawnStamp.clear();
   treeRegrowAnims.clear();
   treeChopShake.clear();
+  clearActionEffects("forest");
   fetchForestState();
   syncTimer = setInterval(fetchForestState, 3000);
 }
@@ -109,6 +112,7 @@ export function stopForestSync() {
     clearInterval(syncTimer);
     syncTimer = null;
   }
+  clearActionEffects("forest");
 }
 
 async function fetchForestState() {
@@ -223,12 +227,15 @@ export function focusLabelForest(f) {
   if (f.kind === "npc") return `${t("act.inspect")} ${f.npc.name}`;
   if (f.kind === "tree") {
     const cfg = treeConfigs[f.tree.tier] || {};
-    return `🪓 ${t("forest.chopVerb")} (${cfg.name || f.tree.tier}) [⚡${cfg.cost || 3}]`;
+    const axeId = equippedTool("axe");
+    const stats = getEffectiveActionStats("axe", cfg.cost || 3, axeId);
+    const badge = stats.tool ? `${stats.tool.badgeEmoji} ` : "";
+    return `🪓 ${badge}${t("forest.chopVerb")} (${cfg.name || f.tree.tier}) [⚡${stats.energyCost}]`;
   }
   return null;
 }
 
-export async function performForestAction(f, handleLeaveForest) {
+export async function performForestAction(f, handleLeaveForest, actor = null) {
   if (!f) return;
   if (f.kind === "exit") {
     handleLeaveForest();
@@ -247,11 +254,21 @@ export async function performForestAction(f, handleLeaveForest) {
     const tree = remoteTrees[f.treeId];
     if (!tree || tree.hp <= 0) return;
     const cfg = treeConfigs[tree.tier] || { cost: 3 };
+    const axeId = equippedTool("axe");
+    const stats = getEffectiveActionStats("axe", cfg.cost, axeId);
     const curEnergy = energy().current;
 
-    if (curEnergy < cfg.cost) {
+    if (curEnergy < stats.energyCost) {
       toast(t("mines.notEnoughEnergy"), "bad");
       return;
+    }
+
+    if (actor) {
+      const dx = tree.x + 0.5 - actor.x;
+      const dy = tree.y + 0.5 - actor.y;
+      if (Math.abs(dx) > Math.abs(dy)) actor.dir = dx > 0 ? "right" : "left";
+      else if (Math.abs(dy) > 0.15) actor.dir = dy > 0 ? "down" : "up";
+      triggerPlayerAction(actor, "chop", { tx: tree.x, ty: tree.y, tier: tree.tier, toolId: axeId });
     }
 
     playAxeHit();
@@ -264,7 +281,8 @@ export async function performForestAction(f, handleLeaveForest) {
           treeId: tree.id,
           uid: S.uid,
           name: S.profile?.username || "Jogador",
-          energyCurrent: curEnergy
+          energyCurrent: curEnergy,
+          toolId: axeId
         })
       });
       const data = await res.json();
@@ -276,6 +294,15 @@ export async function performForestAction(f, handleLeaveForest) {
       remoteTrees[tree.id] = data.tree;
       prevTreeHp.set(tree.id, data.tree.hp);
       triggerTreeChopFx(tree.id, !!data.felled);
+      spawnTreeChopFx({
+        room: "forest",
+        tree,
+        felled: !!data.felled,
+        tier: tree.tier,
+        fromX: actor?.x,
+        fromY: actor?.y,
+        loot: data.loot
+      });
 
       const nextEnergy = Math.max(0, curEnergy - data.energyCost);
       S.save.energy.current = nextEnergy;
@@ -365,7 +392,7 @@ export function tickForestPending(me, handleLeaveForest) {
     if (Math.hypot(me.x - (tree.x + 0.5), me.y - (tree.y + 0.5)) <= 1.75) {
       me.pending = null;
       me.target = null;
-      performForestAction({ kind: "tree", treeId: tree.id, tree }, handleLeaveForest);
+      performForestAction({ kind: "tree", treeId: tree.id, tree }, handleLeaveForest, me);
     }
   }
 }
@@ -792,15 +819,26 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
     if ((o.p.room || "world") !== "forest") continue;
     entities.push({
       y: o.p.dy * TILE_SIZE,
-      draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, { dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m })
+      draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, {
+        dir: o.p.d || "down",
+        phase: o.p.phase,
+        moving: !!o.p.m,
+        action: getActivePlayerAction(o.p, nowMs)
+      })
     });
   }
   entities.push({
     y: g.me.y * TILE_SIZE,
-    draw: () => drawCharacter(ctx, g.me.x * TILE_SIZE, g.me.y * TILE_SIZE, look, { dir: g.me.dir, phase: g.me.phase, moving: g.me.moving })
+    draw: () => drawCharacter(ctx, g.me.x * TILE_SIZE, g.me.y * TILE_SIZE, look, {
+      dir: g.me.dir,
+      phase: g.me.phase,
+      moving: g.me.moving,
+      action: getActivePlayerAction(g.me, nowMs)
+    })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawActionEffects(ctx, "forest", nowMs);
 
   // Name tags & speech bubbles
   for (const npc of FOREST_NPCS) {

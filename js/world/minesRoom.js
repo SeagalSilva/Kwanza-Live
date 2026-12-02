@@ -1,7 +1,7 @@
 // Walkable interior room for the Public Mines (Minas Públicas).
 // Contains NPC miners, rocky cave walls, and interactable rocks (Common, Uncommon, Rare, Epic, Legendary).
 import { TILE } from "../config.js";
-import { S, energy } from "../state.js";
+import { S, energy, equippedTool } from "../state.js";
 import { t, fmtNum } from "../i18n.js";
 import { playEnterBuilding, playMineHit, playRockBreak, playRockLand, playPreciousGem } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
@@ -10,6 +10,7 @@ import { drawSpeechBubble } from "./renderer.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
 import { itemIcon, itemName } from "../data/items.js";
+import { getEffectiveActionStats } from "../data/tools.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnMineHitFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 
 export const MINES_W = 26;
@@ -199,7 +200,10 @@ export function focusLabelMines(f) {
   if (f.kind === "npc") return t("act.inspect") + " " + f.npc.name;
   if (f.kind === "rock") {
     const cfg = rockConfigs[f.rock.tier] || {};
-    return `⛏️ Bater (${cfg.name || f.rock.tier}) [⚡${cfg.cost || 1}]`;
+    const pickId = equippedTool("pickaxe");
+    const stats = getEffectiveActionStats("pickaxe", cfg.cost || 1, pickId);
+    const badge = stats.tool ? `${stats.tool.badgeEmoji} ` : "";
+    return `⛏️ ${badge}Bater (${cfg.name || f.rock.tier}) [⚡${stats.energyCost}]`;
   }
   return null;
 }
@@ -223,9 +227,11 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
     const rock = remoteRocks[f.rockId];
     if (!rock || rock.hp <= 0) return;
     const cfg = rockConfigs[rock.tier] || { cost: 1 };
+    const pickId = equippedTool("pickaxe");
+    const stats = getEffectiveActionStats("pickaxe", cfg.cost, pickId);
     const curEnergy = energy().current;
 
-    if (curEnergy < cfg.cost) {
+    if (curEnergy < stats.energyCost) {
       toast(t("mines.notEnoughEnergy"), "bad");
       return;
     }
@@ -235,7 +241,7 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
       const dy = rock.y + 0.5 - actor.y;
       if (Math.abs(dx) > Math.abs(dy)) actor.dir = dx > 0 ? "right" : "left";
       else if (Math.abs(dy) > 0.15) actor.dir = dy > 0 ? "down" : "up";
-      triggerPlayerAction(actor, "mine", { tx: rock.x, ty: rock.y, tier: rock.tier });
+      triggerPlayerAction(actor, "mine", { tx: rock.x, ty: rock.y, tier: rock.tier, toolId: pickId });
     }
 
     playMineHit();
@@ -248,7 +254,8 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
           rockId: rock.id,
           uid: S.uid,
           name: S.profile?.username || "Jogador",
-          energyCurrent: curEnergy
+          energyCurrent: curEnergy,
+          toolId: pickId
         })
       });
       const data = await res.json();

@@ -78,7 +78,8 @@ export function createDefaultCityMap(base = null, fallbackCustomLands = []) {
     mines: { x: 6, y: 4 },
     postOffice: { x: 38, y: 4 },
     dungeon: { x: 42, y: 12 },
-    restaurant: { x: 13, y: 4 }
+    restaurant: { x: 13, y: 4 },
+    blacksmith: { x: 2, y: 12 }
   };
   const src = base && typeof base === "object" ? base : {};
   const width = Math.max(20, Math.min(200, Math.round(Number(src.width)) || 48));

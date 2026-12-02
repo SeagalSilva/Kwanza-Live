@@ -517,9 +517,120 @@ export function drawDungeonBuilding(ctx, b, time = 0) {
   ctx.restore();
 }
 
+export function drawBlacksmithBuilding(ctx, b, time = 0) {
+  const x = b.x * TILE, y = b.y * TILE, w = b.w * TILE, h = b.h * TILE;
+  const rightDepth = 12;
+  const frontW = w - rightDepth;
+  ctx.save();
+
+  drawCastShadow(ctx, x, y, w, h, 14, 10);
+
+  // Dark soot & gravel smithy courtyard apron
+  ctx.fillStyle = "rgba(44, 38, 34, 0.55)";
+  ctx.beginPath();
+  ctx.ellipse(x + frontW / 2, y + h + 3, frontW * 0.48, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  draw3DBlockShell(ctx, x, y, w, h, "#cfc7ba", rightDepth, 1.05);
+  drawPitchedRoof25D(ctx, x, y, w, TILE * 1.1, "#a83823", rightDepth);
+
+  // Heavy stone & brick forge chimney on left roof with glowing embers & smoke
+  const chX = x + 14;
+  const chY = y - 10;
+  ctx.fillStyle = "#5c534b";
+  ctx.fillRect(chX, chY, 18, 28);
+  ctx.fillStyle = "#3f3832";
+  ctx.fillRect(chX + 14, chY - 2, 5, 28);
+  ctx.fillStyle = "#7a6f66";
+  ctx.fillRect(chX - 2, chY - 2, 22, 5);
+  // Warm chimney flue glow & rising smoke/sparks
+  const glow = 0.72 + Math.sin(time * 7) * 0.25;
+  ctx.fillStyle = `rgba(255, 138, 40, ${(0.35 * glow).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(chX + 9, chY - 2, 10, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    const p = (time * 0.5 + i * 0.33) % 1;
+    ctx.fillStyle = `rgba(195, 200, 205, ${(1 - p) * 0.42})`;
+    ctx.beginPath();
+    ctx.arc(chX + 9 + Math.sin(time * 2.6 + i * 2) * 3.5, chY - 6 - p * 18, 3.8 + p * 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 190, 60, ${(1 - p) * 0.8})`;
+    ctx.fillRect(chX + 6 + Math.cos(time * 4 + i) * 5, chY - 5 - p * 15, 2, 2);
+  }
+
+  // Timber smithy sign plaque
+  ctx.fillStyle = "#3c2313";
+  ctx.fillRect(x + frontW / 2 - 34, y + 12, 68, 16);
+  ctx.strokeStyle = "#f5c518";
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(x + frontW / 2 - 34, y + 12, 68, 16);
+  ctx.fillStyle = "#ffe082";
+  ctx.font = `700 8px ${UI_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("⚒️ FERREIRO", x + frontW / 2, y + 20);
+
+  // Glowing open stone furnace hearth on front-left facade
+  const fX = x + 12;
+  const fY = y + TILE * 2.05;
+  const fW = 30;
+  const fH = h - TILE * 2.05 - 5;
+  ctx.fillStyle = "#4d4640";
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(fX - 2, fY - 2, fW + 4, fH + 4, [12, 12, 2, 2]);
+  else ctx.rect(fX - 2, fY - 2, fW + 4, fH + 4);
+  ctx.fill();
+  ctx.fillStyle = "#1a0a04";
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(fX + 2, fY + 2, fW - 4, fH - 1, [9, 9, 0, 0]);
+  else ctx.rect(fX + 2, fY + 2, fW - 4, fH - 1);
+  ctx.fill();
+  const fireGrad = ctx.createRadialGradient(fX + fW / 2, fY + fH - 4, 2, fX + fW / 2, fY + fH - 4, 18);
+  fireGrad.addColorStop(0, `rgba(255, 238, 130, ${(0.95 * glow).toFixed(2)})`);
+  fireGrad.addColorStop(0.55, `rgba(255, 112, 24, ${(0.82 * glow).toFixed(2)})`);
+  fireGrad.addColorStop(1, "rgba(120, 20, 0, 0)");
+  ctx.fillStyle = fireGrad;
+  ctx.beginPath();
+  ctx.arc(fX + fW / 2, fY + fH - 3, 17, Math.PI, 0);
+  ctx.fill();
+
+  // Smithy door on right side
+  draw3DDoor(ctx, x + frontW - 30, y + h, 24, 27, "#3b2312", true);
+
+  // Outdoor 2.5D heavy iron anvil & quenching water barrel beside entrance
+  const ax = x + 14, ay = y + h + 1;
+  ctx.fillStyle = "#3a2314";
+  ctx.fillRect(ax + 3, ay - 9, 10, 8); // wooden stump base
+  ctx.fillStyle = "#37474f";
+  ctx.fillRect(ax + 1, ay - 14, 14, 5);
+  ctx.fillStyle = "#78909c";
+  ctx.beginPath();
+  ctx.moveTo(ax - 3, ay - 14);
+  ctx.lineTo(ax + 17, ay - 14);
+  ctx.lineTo(ax + 14, ay - 17);
+  ctx.lineTo(ax + 1, ay - 17);
+  ctx.closePath();
+  ctx.fill();
+
+  // Water quenching barrel
+  const bx = x + frontW - 10, by = y + h - 4;
+  ctx.fillStyle = "#5c3518";
+  ctx.beginPath();
+  ctx.ellipse(bx, by, 7, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#4fc3f7";
+  ctx.beginPath();
+  ctx.ellipse(bx, by - 5, 5, 2.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 export function drawBuilding(ctx, b, time = 0) {
   if (b.id === "mines") return drawMineBuilding(ctx, b, time);
   if (b.id === "dungeon") return drawDungeonBuilding(ctx, b, time);
+  if (b.id === "blacksmith") return drawBlacksmithBuilding(ctx, b, time);
 
   const x = b.x * TILE, y = b.y * TILE, w = b.w * TILE, h = b.h * TILE;
   const rightDepth = 12;

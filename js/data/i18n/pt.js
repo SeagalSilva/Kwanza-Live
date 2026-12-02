@@ -77,6 +77,14 @@ export default {
   "res.animal_egg": "Ovos",
   "res.animal_goat_milk": "Leite de Cabra",
   "res.animal_cow_milk": "Leite de Vaca",
+  "tool.pickaxe_wood": "Picareta de Madeira",
+  "tool.pickaxe_iron": "Picareta de Ferro",
+  "tool.pickaxe_gold": "Picareta de Ouro",
+  "tool.pickaxe_diamond": "Picareta de Diamante",
+  "tool.axe_wood": "Machado de Madeira",
+  "tool.axe_iron": "Machado de Ferro",
+  "tool.axe_gold": "Machado de Ouro",
+  "tool.axe_diamond": "Machado de Diamante",
 
   // Places
   "place.gameMarket": "Mercado do Jogo",
@@ -88,6 +96,7 @@ export default {
   "place.postOffice": "Correio",
   "place.dungeon": "Dungeon",
   "place.restaurant": "Restaurante",
+  "place.blacksmith": "Ferreiro",
   "place.publicFarm": "Quinta Pública",
 
   // Government
@@ -157,6 +166,7 @@ export default {
 
   // Inventory
   "inv.title": "Inventário",
+  "inv.tools": "Ferramentas",
   "inv.seeds": "Sementes",
   "inv.crops": "Colheita",
   "inv.animalProducts": "Produtos Animais",
@@ -164,6 +174,8 @@ export default {
   "inv.woods": "Madeiras",
   "inv.none": "Ainda não tens nada aqui.",
   "inv.use": "Escolher",
+  "inv.equip": "Equipar",
+  "inv.equipped": "Equipada",
   "inv.tip": "A semente escolhida é semeada quando atuas num lote vazio.",
 
   // Wallet
@@ -661,5 +673,23 @@ export default {
   "rest.invalidQty": "Quantidade inválida ou insuficiente no inventário",
   "rest.invalidPrice": "Preço inválido",
   "rest.supplySuccess": "Restaurante abastecido com {qty}× {name}!",
-  "rest.supplyError": "Erro ao abastecer restaurante"
+  "rest.supplyError": "Erro ao abastecer restaurante",
+
+  // Ferreiro (Blacksmith)
+  "smith.subtitle": "Forja picaretas e machados com os teus minérios e madeiras, ou compra com bronze para cortar e minerar mais rápido!",
+  "smith.tabForge": "Forjar",
+  "smith.tabBuy": "Comprar",
+  "smith.tabEquip": "Equipar",
+  "smith.noTool": "Nenhuma",
+  "smith.statsLine": "Poder {power} · -{save} ⚡ · +{bonus}% espólio",
+  "smith.equippedBadge": "Equipada",
+  "smith.btnForge": "Forjar",
+  "smith.btnBuy": "Comprar",
+  "smith.btnEquip": "Equipar",
+  "smith.btnUnequip": "Desequipar",
+  "smith.noToolsOwned": "Ainda não tens picaretas nem machados. Forja ou compra nas abas acima!",
+  "smith.forgedSuccess": "🔥 Forjaste {tool}!",
+  "smith.boughtSuccess": "⚒️ Compraste {tool}!",
+  "smith.equippedSuccess": "★ Equipaste {tool}!",
+  "smith.unequippedSuccess": "Ferramenta desequipada."
 };
