@@ -6,6 +6,9 @@ import { COINS, money, curName } from "../../data/currencies.js";
 import { ALL_ITEM_IDS, listSellableItems, itemIcon, itemName } from "../../data/items.js";
 import { MAX_LISTING_PRICE, MAX_PLAYER_LISTINGS, LISTING_TTL_MS } from "../../config.js";
 import { createListing, cancelListing, buyListing, isListingExpired, myActiveListingsCount } from "../../systems/market.js";
+import { commit, savePath } from "../../systems/db.js";
+import { toast } from "../toast.js";
+import { playCoin } from "../../systems/audio.js";
 import { openModal } from "../modal.js";
 
 function remainingText(l) {
@@ -22,10 +25,9 @@ export function openPlayerMarket() {
   openModal({
     title: () => t("place.bazaar"),
     events: ["listings", "save", "lang"],
-    // The "sell" form must not be rebuilt while the player is typing.
-    shouldRepaint: (evt) => !(tab === "sell" && evt !== "lang"),
+    shouldRepaint: (evt) => !(tab === "sell" || tab === "billboard" && evt !== "lang"),
     render(body, api) {
-      const all = Object.entries(S.listings)
+      const all = Object.entries(S.listings || {})
         .map(([id, l]) => ({ id, ...l }))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const open = all.filter((l) => !l.soldTo && !isListingExpired(l));
@@ -63,6 +65,19 @@ export function openPlayerMarket() {
                 ? `<div class="row"><span class="ico-lg">${itemIcon(l.item)}</span><div class="grow"><b>${esc(itemName(l.item))}</b> <span class="qty">×${fmtNum(l.qty)}</span><small>✔ ${esc(t("pm.sold"))}</small></div>${money(l.price, l.currency)}</div>`
                 : card(l, true)).join("")
             : `<p class="muted">${esc(t("pm.noneMine"))}</p>`);
+      } else if (tab === "billboard") {
+        const bronzeBal = bal("bronze");
+        const canPay = bronzeBal >= 50;
+        content = `
+          <div style="display:grid; gap:8px;">
+            <b>${esc(t("pm.billboardTitle"))}</b>
+            <p class="muted" style="font-size:12px; line-height:1.4;">${esc(t("pm.billboardDesc"))}</p>
+            <textarea id="pm-ad-msg" rows="3" placeholder="${esc(t("pm.billboardMsgPh"))}" style="width:100%; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.15); border-radius:6px; color:#fff; padding:8px; font-size:13px;"></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="qty">💳 ${esc(t("gm.balance"))} ${money(bronzeBal, "bronze")} (Tax: 50 🥉)</span>
+              <button class="btn gold" id="pm-publish-ad" type="button" ${canPay ? "" : "disabled"}>${esc(t("pm.billboardBtn"))}</button>
+            </div>
+          </div>`;
       } else {
         const activeCount = myActiveListingsCount();
         const atLimit = activeCount >= MAX_PLAYER_LISTINGS;
@@ -85,7 +100,7 @@ export function openPlayerMarket() {
 
       body.innerHTML = `
         <div class="tabs">
-          ${["browse", "sell", "mine"].map((k) => `<button class="${tab === k ? "on" : ""}" data-tab="${k}" type="button">${esc(t(`pm.tab.${k}`))}</button>`).join("")}
+          ${["browse", "sell", "mine", "billboard"].map((k) => `<button class="${tab === k ? "on" : ""}" data-tab="${k}" type="button">${esc(t(`pm.tab.${k}`))}</button>`).join("")}
         </div>${content}`;
 
       const filterEl = body.querySelector("#pm-filter");
@@ -106,6 +121,37 @@ export function openPlayerMarket() {
             currency: body.querySelector("#pm-cur").value
           });
           if (ok) { tab = "mine"; api.repaint(); }
+        }
+        if (e.target.id === "pm-publish-ad") {
+          const msgEl = body.querySelector("#pm-ad-msg");
+          const msg = String(msgEl?.value || "").trim();
+          if (!msg || msg.length < 3) {
+            toast(t("msg.badPrice"), "bad");
+            return;
+          }
+          if (bal("bronze") < 50) {
+            toast(t("msg.notEnough"), "bad");
+            return;
+          }
+          const adId = "ad_" + Date.now();
+          const adPayload = {
+            id: adId,
+            seller: S.uid,
+            sellerName: S.profile?.username || "Jogador",
+            text: msg,
+            createdAt: Date.now()
+          };
+          const ok = await commit({
+            [savePath(S.uid, "wallet/bronze")]: increment(-50),
+            [`world/govState/billboardAds/${adId}`]: adPayload
+          });
+          if (ok) {
+            playCoin();
+            toast(t("pm.billboardSuccess"), "good", 4500);
+            if (msgEl) msgEl.value = "";
+            tab = "browse";
+            api.repaint();
+          }
         }
       };
     }

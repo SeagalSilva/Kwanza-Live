@@ -807,5 +807,29 @@ export default {
   "skills.node.luck_prospector.title": "Olho de Garimpeiro",
   "skills.node.luck_prospector.desc": "+12% XP extra por nível em todas as atividades do mundo.",
   "skills.node.luck_fortune.title": "Estrela do Artesão",
-  "skills.node.luck_fortune.desc": "+10% Sorte massiva por nível para atingir Classe S e SS!"
+  "skills.node.luck_fortune.desc": "+10% Sorte massiva por nível para atingir Classe S e SS!",
+
+  "mail.tabGift": "Enviar Presente",
+  "mail.giftRecipient": "Utilizador / Destinatário",
+  "mail.giftBronze": "Quantidade de Bronze",
+  "mail.giftMessage": "Mensagem Personalizada",
+  "mail.giftFeeNote": "Nota: Enviar um presente cobra uma taxa de 10 moedas de bronze.",
+  "mail.btnSendGift": "Enviar Presente Agora",
+  "mail.giftSentSuccess": "Presente enviado com sucesso para {name}!",
+  "mail.giftError": "Não foi possível enviar o presente. Verifique o destinatário e saldo de bronze.",
+  "mail.welcomeRoom": "Bem-vindo aos Correios! Gere a correspondência ou envia presentes a amigos.",
+  "mail.npcName": "Carteiro Principal",
+  "mail.npcBubble1": "Bem-vindo aos Correios Centrais! Queres enviar um presente a um amigo?",
+  "mail.npcBubble2N": "Lembra-te que enviar presentes cobra uma pequena taxa em moedas de bronze.",
+  "mail.npcBubble3": "Verifica a caixa de entrada para recompensas de turnos e Pool Diária!",
+
+  "pm.tab.browse": "Comprar",
+  "pm.tab.sell": "Vender",
+  "pm.tab.mine": "Gerenciar",
+  "pm.tab.billboard": "Anúncios Placa",
+  "pm.billboardTitle": "Anúncios na Placa Central e Letreiro do Bazar",
+  "pm.billboardDesc": "Paga uma taxa de 50 moedas de bronze para publicar um anúncio em destaque (ex: Picaretas de ouro lendárias de classe A) visível na placa central da cidade e no letreiro do bazar.",
+  "pm.billboardMsgPh": "Ex: Vendo Picareta de Ouro Lendária de Classe A por 1000 moedas de prata...",
+  "pm.billboardBtn": "Publicar Anúncio (50 🥉)",
+  "pm.billboardSuccess": "Anúncio publicado com sucesso nas placas da cidade e do bazar!"
 };

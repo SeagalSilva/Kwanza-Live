@@ -51,7 +51,8 @@ export function startSync(uid) {
           inv: v.inv || {},
           tools: {
             pickaxe: v.tools?.pickaxe || null,
-            axe: v.tools?.axe || null
+            axe: v.tools?.axe || null,
+            rod: v.tools?.rod || null
           },
           skills: normalizeSkillsState(v.skills),
           energy: { current: 100, max: 100, lastRegen: Date.now(), ...(v.energy || {}) },

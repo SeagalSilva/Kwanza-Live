@@ -26,9 +26,12 @@
   </div>
 
   <!-- Loading -->
-  <main id="screen-loading" class="screen active">
-    <div class="loader"></div>
+  <main id="screen-loading" class="screen active" style="text-align: center;">
+    <div class="loader" style="margin: 0 auto 16px auto;"></div>
     <p data-i18n="loading">Loading…</p>
+    <button id="loading-force-btn" class="btn gold small" type="button" style="margin-top: 24px; display: none; font-weight: 700;" onclick="location.reload()">
+      Entrar / Recarregar Jogo
+    </button>
   </main>
 
   <!-- Login -->

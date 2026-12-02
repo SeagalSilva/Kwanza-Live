@@ -58,6 +58,24 @@ import {
   handleBlacksmithTap,
   tickBlacksmithPending
 } from "./blacksmithRoom.js";
+import {
+  enterMarketRoom,
+  exitMarketRoom,
+  computeMarketFocus,
+  focusLabelMarket,
+  performMarketAction,
+  handleMarketTap,
+  tickMarketPending
+} from "./marketRoom.js";
+import {
+  enterPostOfficeRoom,
+  exitPostOfficeRoom,
+  computePostOfficeFocus,
+  focusLabelPostOffice,
+  performPostOfficeAction,
+  handlePostOfficeTap,
+  tickPostOfficePending
+} from "./postOfficeRoom.js";
 import { interactTile, tileData, cropState, canUseScope, landModeOf } from "../systems/farming.js";
 import { CROPS } from "../data/crops.js";
 import { releaseSlotMachine, forfeitRouletteFreeSpins } from "../systems/casino.js";
@@ -111,6 +129,16 @@ function handleLeaveBlacksmith() {
   exitBlacksmithRoom(me, b);
 }
 
+function handleLeaveMarket() {
+  const b = BUILDINGS.find((x) => x.id === "bazaar");
+  exitMarketRoom(me, b);
+}
+
+function handleLeavePostOffice() {
+  const b = BUILDINGS.find((x) => x.id === "postOffice");
+  exitPostOfficeRoom(me, b);
+}
+
 /** Best thing to interact with right now (or null). */
 export function computeFocus() {
   if (S.room === "casino") return computeCasinoFocus(me);
@@ -119,6 +147,8 @@ export function computeFocus() {
   if (S.room === "workstation") return computeWorkstationFocus(me);
   if (S.room === "forest") return computeForestFocus(me);
   if (S.room === "blacksmith") return computeBlacksmithFocus(me);
+  if (S.room === "marketRoom") return computeMarketFocus(me);
+  if (S.room === "postOffice") return computePostOfficeFocus(me);
 
   const v = DIRV[me.dir];
   const probes = [[me.x + v[0] * 0.8, me.y + v[1] * 0.8], [me.x, me.y]];
@@ -159,6 +189,8 @@ export function focusLabel(f) {
   if (S.room === "workstation") return focusLabelWorkstation(f);
   if (S.room === "forest") return focusLabelForest(f);
   if (S.room === "blacksmith") return focusLabelBlacksmith(f);
+  if (S.room === "marketRoom") return focusLabelMarket(f);
+  if (S.room === "postOffice") return focusLabelPostOffice(f);
   if (f.kind === "building") return t("act.open", { place: t(`place.${f.id}`) });
   if (f.kind === "land") return t("act.viewLand", { id: f.id });
   if (f.kind === "adSign") return `🪧 ${t("ad.signInspect")}`;
@@ -194,6 +226,12 @@ export function perform(f) {
   if (S.room === "blacksmith") {
     return performBlacksmithAction(f, handleLeaveBlacksmith, BLACKSMITH_MODALS);
   }
+  if (S.room === "marketRoom") {
+    return performMarketAction(f, handleLeaveMarket);
+  }
+  if (S.room === "postOffice") {
+    return performPostOfficeAction(f, handleLeavePostOffice, openPostOffice);
+  }
   if (f.kind === "forestExit") {
     enterForestRoom(me, exitMapEditMode);
     return;
@@ -201,12 +239,12 @@ export function perform(f) {
   if (f.kind === "building") {
     playEnterBuilding();
     if (f.id === "gameMarket") return openGameMarket();
-    if (f.id === "bazaar") return openPlayerMarket();
+    if (f.id === "bazaar") return enterMarketRoom(me, exitMapEditMode);
     if (f.id === "workstation") return enterWorkstationRoom(me, exitMapEditMode);
     if (f.id === "government") return openGovernment();
     if (f.id === "casino") return enterCasinoRoom(me, exitMapEditMode);
     if (f.id === "mines") return enterMinesRoom(me, exitMapEditMode);
-    if (f.id === "postOffice") return openPostOffice();
+    if (f.id === "postOffice") return enterPostOfficeRoom(me, exitMapEditMode);
     if (f.id === "dungeon") return openDungeonModal({ me, exitEditFn: exitMapEditMode });
     if (f.id === "restaurant") return openRestaurantModal();
     if (f.id === "blacksmith") return enterBlacksmithRoom(me, exitMapEditMode);
@@ -236,6 +274,8 @@ export function handleTap(wx, wy) {
   if (S.room === "workstation") return handleWorkstationTap(wx, wy, me);
   if (S.room === "forest") return handleForestTap(wx, wy, me);
   if (S.room === "blacksmith") return handleBlacksmithTap(wx, wy, me);
+  if (S.room === "marketRoom") return handleMarketTap(wx, wy, me);
+  if (S.room === "postOffice") return handlePostOfficeTap(wx, wy, me);
 
   const tx = Math.floor(wx), ty = Math.floor(wy), key = `${tx}_${ty}`;
 
@@ -282,6 +322,8 @@ export function tickPending() {
   if (S.room === "workstation") return tickWorkstationPending(me, handleLeaveWorkstation);
   if (S.room === "forest") return tickForestPending(me, handleLeaveForest);
   if (S.room === "blacksmith") return tickBlacksmithPending(me, handleLeaveBlacksmith, BLACKSMITH_MODALS);
+  if (S.room === "marketRoom") return tickMarketPending(me, handleLeaveMarket);
+  if (S.room === "postOffice") return tickPostOfficePending(me, handleLeavePostOffice, openPostOffice);
 
   const p = me.pending;
   if (!p) return;

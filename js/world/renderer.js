@@ -14,6 +14,8 @@ import { renderDungeonRoom } from "./dungeonRoom.js";
 import { renderWorkstationRoom } from "./workstationRoom.js";
 import { renderForestRoom } from "./forestRoom.js";
 import { renderBlacksmithRoom } from "./blacksmithRoom.js";
+import { renderMarketRoom } from "./marketRoom.js";
+import { renderPostOfficeRoom } from "./postOfficeRoom.js";
 import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisuals.js";
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
@@ -343,6 +345,20 @@ export function render(ctx, g) {
   }
   if (S.room === "blacksmith") {
     return renderBlacksmithRoom(ctx, view, g, {
+      sanitizeLook,
+      drawSpeechBubble,
+      myLook: sanitizeLook(S.profile?.look)
+    });
+  }
+  if (S.room === "marketRoom") {
+    return renderMarketRoom(ctx, view, g, {
+      sanitizeLook,
+      drawSpeechBubble,
+      myLook: sanitizeLook(S.profile?.look)
+    });
+  }
+  if (S.room === "postOffice") {
+    return renderPostOfficeRoom(ctx, view, g, {
       sanitizeLook,
       drawSpeechBubble,
       myLook: sanitizeLook(S.profile?.look)

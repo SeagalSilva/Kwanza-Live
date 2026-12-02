@@ -211,6 +211,35 @@ export async function claimAllMail() {
   return processClaimRequest({ claimAll: true }, "mail.claimAllSuccess");
 }
 
+export async function sendGiftMail(recipientQuery, bronzeAmount, message) {
+  if (!S.uid) return false;
+  try {
+    const headers = await getAuthHeaders(true);
+    const res = await fetch("/api/mail/send-gift", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        senderUid: S.uid,
+        recipientQuery,
+        bronzeAmount,
+        message
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      toast(data.error || t("mail.giftError"), "bad");
+      return false;
+    }
+    toast(t("mail.giftSentSuccess", { name: recipientQuery }), "good");
+    fetchInbox();
+    return true;
+  } catch (err) {
+    console.error("[mail] Send gift failed:", err);
+    toast(t("mail.giftError"), "bad");
+    return false;
+  }
+}
+
 export async function markMailRead(mailId) {
   if (!S.uid || !mailId) return;
   const m = mailState.mails.find((x) => x.id === mailId);

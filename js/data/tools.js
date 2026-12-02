@@ -258,12 +258,174 @@ export const TOOLS = {
     buyBronze: 1450,
     craftFeeBronze: 100,
     recipe: { part_diamond_core: 1, part_gold_ingot: 1, part_elder_shaft: 1 }
+  },
+
+  // ── Canas de Pesca (Fishing Rods) ───────────────────────────
+  tool_rod_wood: {
+    id: "tool_rod_wood",
+    category: "rod",
+    tier: "wood",
+    rank: 1,
+    emoji: "🎣",
+    badgeEmoji: "🪵",
+    bladeColor: "#a67c52",
+    bladeHi: "#d4b08c",
+    i18nKey: "tool.rod_wood",
+    power: 2,
+    energySave: 0,
+    lootBonusPct: 10,
+    buyBronze: 50,
+    craftFeeBronze: 8,
+    recipe: { part_wood_handle: 2 }
+  },
+  tool_rod_iron: {
+    id: "tool_rod_iron",
+    category: "rod",
+    tier: "iron",
+    rank: 2,
+    emoji: "🎣",
+    badgeEmoji: "⛓️",
+    bladeColor: "#b0bec5",
+    bladeHi: "#ffffff",
+    i18nKey: "tool.rod_iron",
+    power: 3,
+    energySave: 1,
+    lootBonusPct: 25,
+    buyBronze: 190,
+    craftFeeBronze: 20,
+    recipe: { part_iron_ingot: 1, part_hardwood_handle: 1 }
+  },
+  tool_rod_gold: {
+    id: "tool_rod_gold",
+    category: "rod",
+    tier: "gold",
+    rank: 3,
+    emoji: "🎣",
+    badgeEmoji: "🥇",
+    bladeColor: "#f5c518",
+    bladeHi: "#fff7b2",
+    i18nKey: "tool.rod_gold",
+    power: 4,
+    energySave: 2,
+    lootBonusPct: 45,
+    buyBronze: 580,
+    craftFeeBronze: 45,
+    recipe: { part_gold_ingot: 1, part_elder_shaft: 1 }
+  },
+  tool_rod_diamond: {
+    id: "tool_rod_diamond",
+    category: "rod",
+    tier: "diamond",
+    rank: 4,
+    emoji: "🎣",
+    badgeEmoji: "💎",
+    bladeColor: "#00e5ff",
+    bladeHi: "#e0ffff",
+    i18nKey: "tool.rod_diamond",
+    power: 5,
+    energySave: 3,
+    lootBonusPct: 75,
+    buyBronze: 1350,
+    craftFeeBronze: 95,
+    recipe: { part_diamond_core: 1, part_elder_shaft: 1 }
+  },
+
+  // ── Espadas (Swords) ────────────────────────────────────────
+  tool_sword_iron: {
+    id: "tool_sword_iron",
+    category: "sword",
+    tier: "iron",
+    rank: 2,
+    emoji: "⚔️",
+    badgeEmoji: "⛓️",
+    bladeColor: "#b0bec5",
+    bladeHi: "#ffffff",
+    i18nKey: "tool.sword_iron",
+    power: 3,
+    energySave: 1,
+    lootBonusPct: 20,
+    buyBronze: 250,
+    craftFeeBronze: 30,
+    recipe: { part_iron_ingot: 2, part_hardwood_handle: 1 }
+  },
+  tool_sword_gold: {
+    id: "tool_sword_gold",
+    category: "sword",
+    tier: "gold",
+    rank: 3,
+    emoji: "⚔️",
+    badgeEmoji: "🥇",
+    bladeColor: "#f5c518",
+    bladeHi: "#fff7b2",
+    i18nKey: "tool.sword_gold",
+    power: 4,
+    energySave: 2,
+    lootBonusPct: 40,
+    buyBronze: 700,
+    craftFeeBronze: 60,
+    recipe: { part_gold_ingot: 2, part_hardwood_handle: 1 }
+  },
+  tool_sword_diamond: {
+    id: "tool_sword_diamond",
+    category: "sword",
+    tier: "diamond",
+    rank: 4,
+    emoji: "⚔️",
+    badgeEmoji: "💎",
+    bladeColor: "#00e5ff",
+    bladeHi: "#e0ffff",
+    i18nKey: "tool.sword_diamond",
+    power: 6,
+    energySave: 3,
+    lootBonusPct: 70,
+    buyBronze: 1600,
+    craftFeeBronze: 120,
+    recipe: { part_diamond_core: 1, part_gold_ingot: 1, part_elder_shaft: 1 }
+  },
+
+  // ── Armaduras (Armor) ───────────────────────────────────────
+  tool_armor_iron: {
+    id: "tool_armor_iron",
+    category: "armor",
+    tier: "iron",
+    rank: 2,
+    emoji: "🛡️",
+    badgeEmoji: "⛓️",
+    bladeColor: "#78909c",
+    bladeHi: "#cfd8dc",
+    i18nKey: "tool.armor_iron",
+    power: 3,
+    energySave: 2,
+    lootBonusPct: 15,
+    buyBronze: 300,
+    craftFeeBronze: 35,
+    recipe: { part_iron_ingot: 3 }
+  },
+  tool_armor_diamond: {
+    id: "tool_armor_diamond",
+    category: "armor",
+    tier: "diamond",
+    rank: 4,
+    emoji: "🛡️",
+    badgeEmoji: "💎",
+    bladeColor: "#00bcd4",
+    bladeHi: "#80f3ff",
+    i18nKey: "tool.armor_diamond",
+    power: 6,
+    energySave: 4,
+    lootBonusPct: 50,
+    buyBronze: 1800,
+    craftFeeBronze: 140,
+    recipe: { part_diamond_core: 2, part_gold_ingot: 2 }
   }
 };
 
 export const TOOL_IDS = Object.keys(TOOLS);
 export const PICKAXE_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "pickaxe");
 export const AXE_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "axe");
+export const ROD_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "rod");
+export const SWORD_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "sword");
+export const ARMOR_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "armor");
 
 export function makeToolVariantId(baseId, rarity = "common", itemClass = "C") {
   if (!TOOLS[baseId]) return baseId;
