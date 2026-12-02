@@ -1,5 +1,5 @@
-// Named natural resources obtained from Mines (ores) and the Forest (woods).
-// Item IDs use prefixes "ore_<name>" and "wood_<name>" and are valid RTDB inv keys.
+// Named natural resources obtained from Mines (ores), Forest (woods), and Animals (animal products).
+// Item IDs use prefixes "ore_<name>", "wood_<name>", and "animal_<name>" and are valid RTDB inv keys.
 
 export const RESOURCES = {
   // ── Mines Ores (Minérios das Minas) ─────────────────────────
@@ -84,9 +84,36 @@ export const RESOURCES = {
     emoji: "✨",
     i18nKey: "res.wood_elder",
     sellPp: 30
+  },
+
+  // ── Animal Products (Produtos Animais) ──────────────────────
+  animal_egg: {
+    id: "animal_egg",
+    category: "animal",
+    tier: "common",
+    emoji: "🥚",
+    i18nKey: "res.animal_egg",
+    sellPp: 6
+  },
+  animal_goat_milk: {
+    id: "animal_goat_milk",
+    category: "animal",
+    tier: "uncommon",
+    emoji: "🫙",
+    i18nKey: "res.animal_goat_milk",
+    sellPp: 12
+  },
+  animal_cow_milk: {
+    id: "animal_cow_milk",
+    category: "animal",
+    tier: "rare",
+    emoji: "🥛",
+    i18nKey: "res.animal_cow_milk",
+    sellPp: 22
   }
 };
 
 export const RESOURCE_IDS = Object.keys(RESOURCES);
 export const ORE_IDS = RESOURCE_IDS.filter((id) => RESOURCES[id].category === "ore");
 export const WOOD_IDS = RESOURCE_IDS.filter((id) => RESOURCES[id].category === "wood");
+export const ANIMAL_PRODUCT_IDS = RESOURCE_IDS.filter((id) => RESOURCES[id].category === "animal");

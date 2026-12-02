@@ -12,12 +12,14 @@ import { playEnterBuilding, playDungeonHeal } from "../../systems/audio.js";
 import { requestCaptchaVerification } from "./captchaModal.js";
 import { commit, savePath } from "../../systems/db.js";
 import { CROPS, CROP_IDS } from "../../data/crops.js";
+import { RESOURCES, ANIMAL_PRODUCT_IDS } from "../../data/resources.js";
 import { cropItemId, itemName, itemIcon } from "../../data/items.js";
 
-function localizedCropLabel(cropId) {
-  const c = CROPS[cropId];
-  if (!c) return itemName(cropId) || cropId;
-  return getLang() === "pt" ? (c.namePt || c.nameEn || cropId) : (c.nameEn || c.namePt || cropId);
+function localizedCropLabel(foodId) {
+  if (RESOURCES[foodId]) return itemName(foodId);
+  const c = CROPS[foodId];
+  if (!c) return itemName(foodId) || foodId;
+  return getLang() === "pt" ? (c.namePt || c.nameEn || foodId) : (c.nameEn || c.namePt || foodId);
 }
 
 export function openRestaurantModal() {
@@ -189,6 +191,13 @@ export function openRestaurantModal() {
             contentHtml += `<option value="${cropId}">${esc(t("rest.cropOwnedOption", { emoji: c.emoji, name: localizedCropLabel(cropId), count }))}</option>`;
           }
         }
+        for (const animalItemId of ANIMAL_PRODUCT_IDS) {
+          const count = inv(animalItemId);
+          if (count > 0) {
+            cropsFound++;
+            contentHtml += `<option value="${animalItemId}">${esc(t("rest.cropOwnedOption", { emoji: itemIcon(animalItemId), name: itemName(animalItemId), count }))}</option>`;
+          }
+        }
 
         if (cropsFound === 0) {
           contentHtml += `<option value="" disabled selected>${esc(t("rest.noCropsOption"))}</option>`;
@@ -352,7 +361,7 @@ export function openRestaurantModal() {
             toast(t("rest.pickCrop"), "bad");
             return;
           }
-          const itemId = cropItemId(cropId);
+          const itemId = RESOURCES[cropId] ? cropId : cropItemId(cropId);
           const currentOwned = inv(itemId);
           if (isNaN(qty) || qty < 1 || currentOwned < qty) {
             toast(t("rest.invalidQty"), "bad");

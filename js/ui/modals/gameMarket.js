@@ -4,6 +4,7 @@ import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { FREE_SEED_LINK } from "../../config.js";
 import { CROPS, CROP_IDS, MIN_SEED_PACK } from "../../data/crops.js";
+import { ANIMALS, ANIMAL_IDS } from "../../data/animals.js";
 import { RESOURCES, RESOURCE_IDS } from "../../data/resources.js";
 import { cropItemId, itemIcon, itemName } from "../../data/items.js";
 import { money } from "../../data/currencies.js";
@@ -34,10 +35,24 @@ function buildAdminDraft() {
   return out;
 }
 
+function buildAnimalAdminDraft() {
+  const out = {};
+  for (const id of ANIMAL_IDS) {
+    const a = ANIMALS[id];
+    out[id] = {
+      yieldQty: String(Math.max(1, Math.round(Number(a.yieldQty) || 1))),
+      sellPp: String(Math.max(1, Math.round(Number(a.sellPp) || 1))),
+      feedCostBronze: String(Math.max(1, Math.round(Number(a.feedCostBronze) || 1)))
+    };
+  }
+  return out;
+}
+
 export function openGameMarket() {
   let tab = "buy";
   let savingAdmin = false;
   let adminDraft = buildAdminDraft();
+  let adminAnimalDraft = buildAnimalAdminDraft();
 
   syncMarketConfigFromServer();
 
@@ -151,6 +166,42 @@ export function openGameMarket() {
               </div>`;
           }).join("")}
         </div>
+        <h3 style="margin: 14px 0 4px;">${esc(t("gm.adminAnimalsTitle"))}</h3>
+        <p class="muted" style="padding: 2px 2px 10px; font-size: 12.5px; line-height: 1.45;">
+          ${esc(t("gm.adminAnimalsDesc"))}
+        </p>
+        <div class="gm-admin-grid">
+          ${ANIMAL_IDS.map((id) => {
+            const a = ANIMALS[id];
+            const d = adminAnimalDraft[id] || {
+              yieldQty: String(a.yieldQty),
+              sellPp: String(a.sellPp),
+              feedCostBronze: String(a.feedCostBronze)
+            };
+            return `
+              <div class="gm-admin-card" data-animal-card="${id}">
+                <div class="gm-admin-head">
+                  <span class="ico-lg">${a.emoji}</span>
+                  <strong>${esc(t(`land.animal.${id}`))} → ${itemIcon(a.yieldItem)} ${esc(itemName(a.yieldItem))}</strong>
+                  <span class="gm-admin-grow">${Math.round(a.cooldownMs / 1000)}s</span>
+                </div>
+                <div class="gm-admin-fields">
+                  <label class="gm-admin-field">
+                    <span>${esc(t("gm.adminAnimalYield"))}</span>
+                    <input type="number" min="1" step="1" data-admin-animal="${id}" data-admin-field="yieldQty" value="${esc(d.yieldQty)}" />
+                  </label>
+                  <label class="gm-admin-field">
+                    <span>${esc(t("gm.adminAnimalSellPp"))}</span>
+                    <input type="number" min="1" step="1" data-admin-animal="${id}" data-admin-field="sellPp" value="${esc(d.sellPp)}" />
+                  </label>
+                  <label class="gm-admin-field">
+                    <span>${esc(t("gm.adminAnimalFeedCost"))}</span>
+                    <input type="number" min="1" step="1" data-admin-animal="${id}" data-admin-field="feedCostBronze" value="${esc(d.feedCostBronze)}" />
+                  </label>
+                </div>
+              </div>`;
+          }).join("")}
+        </div>
         <div class="gm-admin-actions">
           <button id="gm-admin-save" class="btn gold" type="button" ${savingAdmin ? "disabled" : ""}>💾 ${esc(t("gm.adminSave"))}</button>
         </div>` : "";
@@ -189,6 +240,14 @@ export function openGameMarket() {
           });
         });
 
+        body.querySelectorAll("[data-admin-animal]").forEach((inp) => {
+          inp.addEventListener("input", () => {
+            const animalId = inp.dataset.adminAnimal;
+            const field = inp.dataset.adminField;
+            if (adminAnimalDraft[animalId]) adminAnimalDraft[animalId][field] = inp.value;
+          });
+        });
+
         const saveBtn = body.querySelector("#gm-admin-save");
         if (saveBtn) {
           saveBtn.onclick = async () => {
@@ -212,12 +271,26 @@ export function openGameMarket() {
               payload[id] = { packPrice, packSize, yield: y, sell: sellVal };
             }
 
+            const animalsPayload = {};
+            for (const id of ANIMAL_IDS) {
+              const d = adminAnimalDraft[id] || {};
+              const yieldQty = Math.floor(Number(d.yieldQty));
+              const sellPp = Math.floor(Number(d.sellPp));
+              const feedCostBronze = Math.floor(Number(d.feedCostBronze));
+              if (!Number.isFinite(yieldQty) || yieldQty < 1 || !Number.isFinite(sellPp) || sellPp < 1 || !Number.isFinite(feedCostBronze) || feedCostBronze < 1) {
+                toast(t("msg.badPrice"), "bad");
+                return;
+              }
+              animalsPayload[id] = { yieldQty, sellPp, feedCostBronze };
+            }
+
             savingAdmin = true;
             saveBtn.disabled = true;
             try {
-              const ok = await updateMarketConfigAdmin(payload);
+              const ok = await updateMarketConfigAdmin(payload, animalsPayload);
               if (ok) {
                 adminDraft = buildAdminDraft();
+                adminAnimalDraft = buildAnimalAdminDraft();
                 api.repaint();
               }
             } finally {
@@ -232,7 +305,10 @@ export function openGameMarket() {
         const tabBtn = e.target.closest("[data-tab]");
         if (tabBtn) {
           tab = tabBtn.dataset.tab;
-          if (tab === "admin") adminDraft = buildAdminDraft();
+          if (tab === "admin") {
+            adminDraft = buildAdminDraft();
+            adminAnimalDraft = buildAnimalAdminDraft();
+          }
           api.repaint();
           return;
         }

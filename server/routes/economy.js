@@ -1,6 +1,7 @@
 import { Router } from "express";
 import crypto from "crypto";
-import { dbState, saveDb, MIN_SEED_PACK, normalizeMarketConfig } from "../db.js";
+import { dbState, saveDb, MIN_SEED_PACK, normalizeMarketConfig, normalizeAnimalMarketConfig } from "../db.js";
+import { ANIMAL_BY_PRODUCT } from "../../js/data/animals.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { verifyAdsLabToken } from "./captcha.js";
 import {
@@ -35,6 +36,11 @@ function ensureMarketConfig() {
   return dbState.marketConfig;
 }
 
+function ensureAnimalMarketConfig() {
+  dbState.animalMarketConfig = normalizeAnimalMarketConfig(dbState.animalMarketConfig);
+  return dbState.animalMarketConfig;
+}
+
 async function maybeHydrateMarketFromRtdb(req) {
   const now = Date.now();
   const curTs = Number(dbState.marketUpdatedAt) || 0;
@@ -44,14 +50,16 @@ async function maybeHydrateMarketFromRtdb(req) {
   const idToken = extractBearerToken(req);
   const adminUid = req?.query?.uid || req?.body?.uid || "";
   const rtdbRes = await fetchMarketConfigFromRtdb({ idToken, adminUid });
-  if (rtdbRes && rtdbRes.crops) {
+  if (rtdbRes && (rtdbRes.crops || rtdbRes.animals)) {
     const rtdbTs = Number(rtdbRes.updatedAt) || 0;
     if (rtdbTs > curTs || (curTs === 0 && rtdbTs > 0)) {
-      dbState.marketConfig = normalizeMarketConfig(rtdbRes.crops);
+      if (rtdbRes.crops) dbState.marketConfig = normalizeMarketConfig(rtdbRes.crops);
+      if (rtdbRes.animals) dbState.animalMarketConfig = normalizeAnimalMarketConfig(rtdbRes.animals);
       dbState.marketUpdatedAt = rtdbTs;
       saveDb();
     }
   }
+  ensureAnimalMarketConfig();
   return ensureMarketConfig();
 }
 
@@ -66,11 +74,13 @@ const FREE_SEED_STAY_MS = 5000;
 
 router.get("/market-config", async (req, res) => {
   const crops = await maybeHydrateMarketFromRtdb(req);
+  const animals = ensureAnimalMarketConfig();
   res.json({
     success: true,
     minPackSize: MIN_SEED_PACK,
     updatedAt: Number(dbState.marketUpdatedAt) || 0,
-    crops
+    crops,
+    animals
   });
 });
 
@@ -79,60 +89,95 @@ router.post("/admin/update-market", async (req, res) => {
   if (!auth.ok) {
     return res.status(403).json({ success: false, error: auth.error || "Unauthorized admin" });
   }
-  const { crops } = req.body || {};
-  if (!crops || typeof crops !== "object") {
-    return res.status(400).json({ success: false, error: "Invalid crops payload" });
+  const { crops, animals } = req.body || {};
+  if ((!crops || typeof crops !== "object") && (!animals || typeof animals !== "object")) {
+    return res.status(400).json({ success: false, error: "Invalid market payload" });
   }
 
   const current = ensureMarketConfig();
-  for (const [id, cur] of Object.entries(current)) {
-    const incoming = crops[id];
-    if (!incoming || typeof incoming !== "object") continue;
+  if (crops && typeof crops === "object") {
+    for (const [id, cur] of Object.entries(current)) {
+      const incoming = crops[id];
+      if (!incoming || typeof incoming !== "object") continue;
 
-    if (incoming.packPrice !== undefined) {
-      const p = Math.floor(Number(incoming.packPrice));
-      if (!Number.isFinite(p) || p < 1 || p > 10_000_000) {
-        return res.status(400).json({ success: false, error: `Invalid packPrice for ${id}` });
+      if (incoming.packPrice !== undefined) {
+        const p = Math.floor(Number(incoming.packPrice));
+        if (!Number.isFinite(p) || p < 1 || p > 10_000_000) {
+          return res.status(400).json({ success: false, error: `Invalid packPrice for ${id}` });
+        }
+        cur.packPrice = p;
       }
-      cur.packPrice = p;
+      if (incoming.packSize !== undefined) {
+        const ps = Math.floor(Number(incoming.packSize));
+        if (!Number.isFinite(ps) || ps < MIN_SEED_PACK || ps > 1000) {
+          return res.status(400).json({ success: false, error: `packSize must be at least ${MIN_SEED_PACK}` });
+        }
+        cur.packSize = ps;
+      }
+      if (incoming.yield !== undefined) {
+        const y = Math.floor(Number(incoming.yield));
+        if (!Number.isFinite(y) || y < 1 || y > 1000) {
+          return res.status(400).json({ success: false, error: `Invalid yield for ${id}` });
+        }
+        cur.yield = y;
+      }
+      if (incoming.sell !== undefined) {
+        const s = Math.floor(Number(incoming.sell));
+        if (!Number.isFinite(s) || s < 1 || s > 1_000_000) {
+          return res.status(400).json({ success: false, error: `Invalid sell PP for ${id}` });
+        }
+        cur.sell = s;
+      }
     }
-    if (incoming.packSize !== undefined) {
-      const ps = Math.floor(Number(incoming.packSize));
-      if (!Number.isFinite(ps) || ps < MIN_SEED_PACK || ps > 1000) {
-        return res.status(400).json({ success: false, error: `packSize must be at least ${MIN_SEED_PACK}` });
+  }
+
+  const currentAnimals = ensureAnimalMarketConfig();
+  if (animals && typeof animals === "object") {
+    for (const [id, cur] of Object.entries(currentAnimals)) {
+      const incoming = animals[id];
+      if (!incoming || typeof incoming !== "object") continue;
+
+      if (incoming.yieldQty !== undefined) {
+        const yq = Math.floor(Number(incoming.yieldQty));
+        if (!Number.isFinite(yq) || yq < 1 || yq > 1000) {
+          return res.status(400).json({ success: false, error: `Invalid yieldQty for ${id}` });
+        }
+        cur.yieldQty = yq;
       }
-      cur.packSize = ps;
-    }
-    if (incoming.yield !== undefined) {
-      const y = Math.floor(Number(incoming.yield));
-      if (!Number.isFinite(y) || y < 1 || y > 1000) {
-        return res.status(400).json({ success: false, error: `Invalid yield for ${id}` });
+      if (incoming.sellPp !== undefined) {
+        const sp = Math.floor(Number(incoming.sellPp));
+        if (!Number.isFinite(sp) || sp < 1 || sp > 1_000_000) {
+          return res.status(400).json({ success: false, error: `Invalid sellPp for ${id}` });
+        }
+        cur.sellPp = sp;
       }
-      cur.yield = y;
-    }
-    if (incoming.sell !== undefined) {
-      const s = Math.floor(Number(incoming.sell));
-      if (!Number.isFinite(s) || s < 1 || s > 1_000_000) {
-        return res.status(400).json({ success: false, error: `Invalid sell PP for ${id}` });
+      if (incoming.feedCostBronze !== undefined) {
+        const fc = Math.floor(Number(incoming.feedCostBronze));
+        if (!Number.isFinite(fc) || fc < 1 || fc > 1_000_000) {
+          return res.status(400).json({ success: false, error: `Invalid feedCostBronze for ${id}` });
+        }
+        cur.feedCostBronze = fc;
       }
-      cur.sell = s;
     }
   }
 
   const ts = Math.max(Date.now(), (Number(dbState.marketUpdatedAt) || 0) + 1);
   dbState.marketConfig = normalizeMarketConfig(current);
+  dbState.animalMarketConfig = normalizeAnimalMarketConfig(currentAnimals);
   dbState.marketUpdatedAt = ts;
   lastMarketRtdbSyncMs = Date.now();
   saveDb();
   await pushMarketConfigToRtdb(dbState.marketConfig, ts, {
     idToken: auth.idToken,
-    adminUid: auth.uid || req.body?.uid
+    adminUid: auth.uid || req.body?.uid,
+    animals: dbState.animalMarketConfig
   });
   res.json({
     success: true,
     minPackSize: MIN_SEED_PACK,
     updatedAt: ts,
-    crops: dbState.marketConfig
+    crops: dbState.marketConfig,
+    animals: dbState.animalMarketConfig
   });
 });
 
@@ -196,15 +241,22 @@ const RESOURCE_SELL_PP = {
   wood_pine: 3,
   wood_oak: 6,
   wood_mahogany: 14,
-  wood_elder: 30
+  wood_elder: 30,
+  animal_egg: 6,
+  animal_goat_milk: 12,
+  animal_cow_milk: 22
 };
 
-// Validate whether selling crops or gathered resources (ores/wood) for Pool Points is permitted and issue a confirmation token
+// Validate whether selling crops or gathered resources (ores/wood/animal products) for Pool Points is permitted and issue a confirmation token
 router.post("/validate-sell-crops", async (req, res) => {
   const { uid, cropId, itemId, qty, ownedQty } = req.body || {};
   const cfg = await maybeHydrateMarketFromRtdb(req);
+  const animalCfg = ensureAnimalMarketConfig();
   const c = cropId ? cfg[cropId] : null;
-  const resSell = itemId ? RESOURCE_SELL_PP[itemId] : null;
+  const animalKey = itemId ? ANIMAL_BY_PRODUCT[itemId] : null;
+  const resSell = itemId
+    ? (animalKey && animalCfg[animalKey] ? animalCfg[animalKey].sellPp : RESOURCE_SELL_PP[itemId])
+    : null;
   const unitSell = c ? c.sell : resSell;
 
   const n = Math.floor(Number(qty));

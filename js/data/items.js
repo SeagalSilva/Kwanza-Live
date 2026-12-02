@@ -1,4 +1,4 @@
-// Inventory item helpers. Item ids: "seed_<crop>", "crop_<crop>", "ore_<name>", "wood_<name>".
+// Inventory item helpers. Item ids: "seed_<crop>", "crop_<crop>", "ore_<name>", "wood_<name>", "animal_<name>".
 import { CROPS, CROP_IDS } from "./crops.js";
 import { RESOURCES, RESOURCE_IDS } from "./resources.js";
 import { t } from "../i18n.js";

@@ -81,8 +81,8 @@ export function startSync(uid) {
     offs.push(onValue(ref(db, "world/govState"), (s) => {
       const v = s.val();
       if (v && typeof v === "object") {
-        if (v.marketConfig && typeof v.marketConfig === "object") {
-          applyServerMarketIfChanged(v.marketConfig, v.marketUpdatedAt);
+        if ((v.marketConfig && typeof v.marketConfig === "object") || (v.animalMarketConfig && typeof v.animalMarketConfig === "object")) {
+          applyServerMarketIfChanged(v.marketConfig, v.marketUpdatedAt, v.animalMarketConfig);
         }
         if (!isDraggingMapItem()) {
           applyServerMapIfChanged(v);

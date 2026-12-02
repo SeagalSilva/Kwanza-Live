@@ -264,6 +264,15 @@ export const isBlockedStatic = (tx, ty) => {
 export const adSignAtTile = (tx, ty) =>
   AD_SIGNS.find((s) => s.x === tx && s.y === ty && GRID[ty]?.[tx] === T.GRASS) || null;
 
+export const adSignAtWorld = (wx, wy) =>
+  AD_SIGNS.find(
+    (s) =>
+      GRID[s.y]?.[s.x] === T.GRASS &&
+      Math.abs(wx - (s.x + 0.5)) <= 0.55 &&
+      wy >= s.y - 0.12 &&
+      wy <= s.y + 1.0
+  ) || null;
+
 export const buildingAtTile = (tx, ty) =>
   BUILDINGS.find((b) => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) || null;
 

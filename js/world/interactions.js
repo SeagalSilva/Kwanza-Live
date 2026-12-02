@@ -2,7 +2,7 @@
 import { S } from "../state.js";
 import { t } from "../i18n.js";
 import { me, DIRV } from "./player.js";
-import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, getForestExit } from "./map.js";
+import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, adSignAtWorld, getForestExit } from "./map.js";
 import { exitMapEditMode } from "./editor.js";
 import {
   enterCasinoRoom,
@@ -60,7 +60,7 @@ import { openPostOffice } from "../ui/modals/postOffice.js";
 import { openDungeonModal } from "../ui/modals/dungeon.js";
 import { openRestaurantModal } from "../ui/modals/restaurant.js";
 import { playEnterBuilding } from "../systems/audio.js";
-import { showGameAdSign } from "../systems/ads.js";
+import { showAdCountdownAndTrigger } from "../systems/ads.js";
 
 function handleLeaveCasino() {
   releaseSlotMachine();
@@ -191,7 +191,8 @@ export function perform(f) {
   }
   if (f.kind === "adSign") {
     const s = AD_SIGNS.find((x) => x.id === f.id);
-    showGameAdSign(s ? t(s.labelKey) : t("ad.signTitle"), { manual: true });
+    const labelKey = s?.labelKey || "ad.signTitle";
+    showAdCountdownAndTrigger(t(labelKey), { manual: true, labelKey });
     return;
   }
   // face the tile
@@ -224,8 +225,13 @@ export function handleTap(wx, wy) {
   const land = landAtTile(tx, ty);
   if (land) { me.target = { ...land.sign }; me.pending = { kind: "land", id: land.id }; return; }
 
-  const sign = adSignAtTile(tx, ty);
-  if (sign) { me.target = { x: sign.x + 0.5, y: sign.y + 1.3 }; me.pending = { kind: "adSign", id: sign.id }; return; }
+  const sign = adSignAtTile(tx, ty) || adSignAtWorld(wx, wy);
+  if (sign) {
+    me.target = null;
+    me.pending = null;
+    showAdCountdownAndTrigger(t(sign.labelKey), { manual: true, labelKey: sign.labelKey });
+    return;
+  }
 
   {
     const fe = getForestExit();
@@ -258,9 +264,8 @@ export function tickPending() {
     px = b.front.x; py = b.front.y; range = 0.9;
   }
   else if (p.kind === "adSign") {
-    const s = AD_SIGNS.find((x) => x.id === p.id);
-    if (!s) { me.pending = null; return; }
-    px = s.x + 0.5; py = s.y + 0.5; range = 1.8;
+    me.pending = null;
+    return;
   }
   else if (p.kind === "forestExit") { const fe = getForestExit(); px = fe.portalX; py = fe.portalY; range = 1.1; }
   else {

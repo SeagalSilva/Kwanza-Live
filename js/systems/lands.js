@@ -15,17 +15,15 @@ import { LAND_PRICE_BRONZE_EQUIV, LAND_PRICE_GOLD } from "../data/lands.js";
 export const landPriceBronze = (meta) =>
   Math.max(1, Math.round(((meta?.priceGold || LAND_PRICE_GOLD) / LAND_PRICE_GOLD) * LAND_PRICE_BRONZE_EQUIV));
 import { COINS } from "../data/currencies.js";
-import { parseItem } from "../data/items.js";
+import { parseItem, itemIcon, itemName } from "../data/items.js";
+import { ANIMALS, ANIMAL_FEED_DURATION_MS, ANIMAL_LIFESPAN_MS, getAnimalStatus } from "../data/animals.js";
 import { t } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 import { commit, savePath } from "./db.js";
 import { playHarvest } from "./audio.js";
 
-export const ANIMAL_TYPES = {
-  chicken: { emoji: "🐔", costBronze: 250, yieldItem: "crop_corn", yieldQty: 2, cooldownMs: 60_000 },
-  goat:    { emoji: "🐐", costBronze: 600, yieldItem: "crop_beans", yieldQty: 3, cooldownMs: 90_000 },
-  cow:     { emoji: "🐄", costBronze: 1500, yieldItem: "crop_banana", yieldQty: 4, cooldownMs: 120_000 }
-};
+export const ANIMAL_TYPES = ANIMALS;
+export { ANIMAL_FEED_DURATION_MS, ANIMAL_LIFESPAN_MS, getAnimalStatus };
 
 export const LAND_MODES = ["farm", "animals", "bulkShop", "luckShop"];
 export const MAX_ANIMALS_PER_LAND = 6;
@@ -288,12 +286,94 @@ export async function buyAnimal(id, type) {
   });
   if (res.ok) {
     const data = await res.json();
+    recordServerNow(data);
     updateLocalLandOp(id, data.land);
     toast(t("land.animalBought"), "good");
     return true;
   }
   await commit({ [savePath(S.uid, "wallet/bronze")]: increment(cfg.costBronze) });
   return false;
+}
+
+export async function feedAnimal(id, animalKey) {
+  const land = S.lands[id];
+  const op = S.landOps[id];
+  const animal = op?.animals?.[animalKey];
+  const cfg = animal && ANIMAL_TYPES[animal.type];
+  if (!land || land.owner !== S.uid || !cfg) return false;
+
+  let feedCost = cfg.feedCostBronze || 15;
+  try {
+    const valRes = await fetch("/api/lands/animal/validate-feed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        landId: id,
+        uid: S.uid,
+        animalKey,
+        bronzeBalance: bal("bronze")
+      })
+    });
+    const valData = await valRes.json();
+    recordServerNow(valData);
+    if (valData.land) updateLocalLandOp(id, valData.land);
+    if (!valRes.ok || !valData.allowed) {
+      if (valData.error === "Animal dead") toast(t("land.animalDeadToast"), "bad");
+      else if (valData.error === "Already fed") toast(t("land.animalAlreadyFed"), "bad");
+      else toast(t("msg.notEnough"), "bad");
+      return false;
+    }
+    feedCost = Math.max(1, Number(valData.feedCostBronze) || feedCost);
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
+  }
+
+  const ok = await commit({ [savePath(S.uid, "wallet/bronze")]: increment(-feedCost) });
+  if (!ok) return false;
+
+  try {
+    const res = await fetch("/api/lands/animal/feed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ landId: id, uid: S.uid, animalKey })
+    });
+    const data = await res.json().catch(() => ({}));
+    recordServerNow(data);
+    if (res.ok && data.success) {
+      updateLocalLandOp(id, data.land);
+      toast(t("land.animalFed", { cost: feedCost }), "good");
+      return true;
+    }
+  } catch (_) {}
+
+  await commit({ [savePath(S.uid, "wallet/bronze")]: increment(feedCost) });
+  toast(t("msg.error"), "bad");
+  return false;
+}
+
+export async function removeDeadAnimal(id, animalKey) {
+  const land = S.lands[id];
+  if (!land || land.owner !== S.uid) return false;
+  try {
+    const res = await fetch("/api/lands/animal/remove", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ landId: id, uid: S.uid, animalKey })
+    });
+    const data = await res.json().catch(() => ({}));
+    recordServerNow(data);
+    if (data.land) updateLocalLandOp(id, data.land);
+    if (!res.ok || !data.success) {
+      toast(t("msg.error"), "bad");
+      return false;
+    }
+    toast(t("land.animalRemoved"), "good");
+    return true;
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
+  }
 }
 
 export async function collectAnimal(id, animalKey) {
@@ -306,7 +386,13 @@ export async function collectAnimal(id, animalKey) {
       body: JSON.stringify({ landId: id, uid: S.uid, animalKey })
     });
     const data = await res.json();
-    if (!res.ok || !data.allowed) return false;
+    recordServerNow(data);
+    if (data.land) updateLocalLandOp(id, data.land);
+    if (!res.ok || !data.allowed) {
+      if (data.error === "Animal dead") toast(t("land.animalDeadToast"), "bad");
+      else if (data.error === "Animal needs food") toast(t("land.animalNeedsFoodToast"), "bad");
+      return false;
+    }
 
     const ok = await commit({
       [savePath(S.uid, `inv/${data.yieldItem}`)]: increment(data.yieldQty)
@@ -314,7 +400,14 @@ export async function collectAnimal(id, animalKey) {
     if (ok) {
       playHarvest();
       updateLocalLandOp(id, data.land);
-      toast(t("land.animalCollected", { n: data.yieldQty }), "good");
+      toast(
+        t("land.animalCollected", {
+          n: data.yieldQty,
+          item: itemName(data.yieldItem),
+          icon: itemIcon(data.yieldItem)
+        }),
+        "good"
+      );
     }
     return ok;
   } catch (_) {

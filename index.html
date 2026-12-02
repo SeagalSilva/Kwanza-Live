@@ -110,6 +110,21 @@
       </div>
       <div id="hud-utc" class="hud-utc" title="UTC"></div>
 
+      <div id="game-ad-timer" class="game-ad-timer" aria-hidden="true" role="timer" aria-live="off">
+        <div class="game-ad-timer-dial" aria-hidden="true">
+          <svg viewBox="0 0 36 36" class="game-ad-timer-svg">
+            <circle class="game-ad-timer-track" cx="18" cy="18" r="15"></circle>
+            <circle id="game-ad-timer-ring" class="game-ad-timer-ring" cx="18" cy="18" r="15"></circle>
+          </svg>
+          <span class="game-ad-timer-ico">⏱️</span>
+        </div>
+        <div class="game-ad-timer-meta">
+          <span id="game-ad-timer-label" class="game-ad-timer-label"></span>
+          <strong id="game-ad-timer-clock" class="game-ad-timer-clock">00:10</strong>
+        </div>
+        <button id="game-ad-timer-close" type="button" class="game-ad-sign-close" data-i18n-title="ad.timerCancel" aria-label="Cancel countdown">✕</button>
+      </div>
+
       <aside id="game-ad-sign" class="game-ad-sign" aria-hidden="true">
         <div class="game-ad-sign-head">
           <span>🪧 <span id="game-ad-sign-title" data-i18n="ad.signTitle">Town Billboard</span></span>

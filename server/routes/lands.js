@@ -1,7 +1,8 @@
 import { Router } from "express";
 import crypto from "crypto";
-import { dbState, saveDb } from "../db.js";
-import { extractBearerToken } from "../services/firebaseGovSync.js";
+import { dbState, saveDb, normalizeMarketConfig, normalizeAnimalMarketConfig } from "../db.js";
+import { ANIMALS, ANIMAL_FEED_DURATION_MS, ANIMAL_LIFESPAN_MS, getAnimalStatus } from "../../js/data/animals.js";
+import { extractBearerToken, fetchMarketConfigFromRtdb } from "../services/firebaseGovSync.js";
 import {
   syncLandOpsFromFirebase,
   persistLandOpToFirebase,
@@ -16,11 +17,40 @@ const MAX_ANIMALS_PER_LAND = 6;
 const MAX_LISTING_PRICE = 1_000_000;
 const MODE_CHANGE_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours in UTC ms
 
-const ANIMAL_TYPES = {
-  chicken: { costBronze: 250, yieldItem: "crop_corn", yieldQty: 2, cooldownMs: 60_000 },
-  goat:    { costBronze: 600, yieldItem: "crop_beans", yieldQty: 3, cooldownMs: 90_000 },
-  cow:     { costBronze: 1500, yieldItem: "crop_banana", yieldQty: 4, cooldownMs: 120_000 }
-};
+let lastLandMarketSyncMs = 0;
+
+async function getLiveAnimalConfig(type, req) {
+  const base = ANIMALS[type];
+  if (!base) return null;
+  const now = Date.now();
+  const curTs = Number(dbState.marketUpdatedAt) || 0;
+  if (curTs === 0 || now - lastLandMarketSyncMs >= 5_000) {
+    lastLandMarketSyncMs = now;
+    try {
+      const rtdbRes = await fetchMarketConfigFromRtdb({
+        idToken: extractBearerToken(req),
+        adminUid: req?.body?.uid || ""
+      });
+      if (rtdbRes && (rtdbRes.crops || rtdbRes.animals)) {
+        const rtdbTs = Number(rtdbRes.updatedAt) || 0;
+        if (rtdbTs > curTs || (curTs === 0 && rtdbTs > 0)) {
+          if (rtdbRes.crops) dbState.marketConfig = normalizeMarketConfig(rtdbRes.crops);
+          if (rtdbRes.animals) dbState.animalMarketConfig = normalizeAnimalMarketConfig(rtdbRes.animals);
+          dbState.marketUpdatedAt = rtdbTs;
+          saveDb();
+        }
+      }
+    } catch (_) {}
+  }
+  const animalCfg = normalizeAnimalMarketConfig(dbState.animalMarketConfig);
+  const live = animalCfg[type] || {};
+  return {
+    ...base,
+    yieldQty: live.yieldQty ?? base.yieldQty,
+    sellPp: live.sellPp ?? base.sellPp,
+    feedCostBronze: live.feedCostBronze ?? base.feedCostBronze
+  };
+}
 
 function touchLandOp(op, nowMs = Date.now()) {
   const prev = Number(op?.updatedAt) || 0;
@@ -135,7 +165,7 @@ router.post("/mode", async (req, res) => {
 
 router.post("/animal/validate-buy", async (req, res) => {
   const { landId, uid, ownerName, type, bronzeBalance } = req.body || {};
-  const cfg = ANIMAL_TYPES[type];
+  const cfg = ANIMALS[type];
   if (!landId || !uid || !cfg) return res.status(400).json({ allowed: false, error: "Invalid animal" });
   await syncLandOpsFromFirebase(extractBearerToken(req));
   const op = getLandOp(String(landId), String(uid), ownerName);
@@ -146,12 +176,12 @@ router.post("/animal/validate-buy", async (req, res) => {
   if (Number(bronzeBalance) < cfg.costBronze) {
     return res.status(400).json({ allowed: false, error: "Insufficient bronze coins" });
   }
-  res.json({ allowed: true, costBronze: cfg.costBronze });
+  res.json({ allowed: true, costBronze: cfg.costBronze, serverNow: Date.now() });
 });
 
 router.post("/animal/buy", async (req, res) => {
   const { landId, uid, ownerName, type } = req.body || {};
-  const cfg = ANIMAL_TYPES[type];
+  const cfg = ANIMALS[type];
   if (!landId || !uid || !cfg) return res.status(400).json({ error: "Invalid animal" });
   const token = extractBearerToken(req);
   await syncLandOpsFromFirebase(token);
@@ -162,11 +192,81 @@ router.post("/animal/buy", async (req, res) => {
   }
   const key = crypto.randomUUID().slice(0, 8);
   const nowMs = Date.now();
-  op.animals[key] = { type, lastAt: nowMs };
+  op.animals[key] = {
+    type,
+    boughtAt: nowMs,
+    firstFedAt: 0,
+    deadAt: 0,
+    fedUntil: 0,
+    lastAt: 0
+  };
   touchLandOp(op, nowMs);
   saveDb();
   await persistLandOpToFirebase(String(landId), String(uid), token);
-  res.json({ success: true, animalKey: key, land: op });
+  res.json({ success: true, animalKey: key, land: op, serverNow: nowMs });
+});
+
+router.post("/animal/validate-feed", async (req, res) => {
+  const { landId, uid, animalKey, bronzeBalance } = req.body || {};
+  const token = extractBearerToken(req);
+  await syncLandOpsFromFirebase(token);
+  const op = landId && dbState.landOperations[String(landId)];
+  if (!op || op.owner !== uid) return res.status(403).json({ allowed: false, error: "Not land owner" });
+  const animal = op.animals?.[animalKey];
+  const cfg = animal && await getLiveAnimalConfig(animal.type, req);
+  if (!cfg) return res.status(404).json({ allowed: false, error: "Animal not found" });
+
+  const nowMs = Date.now();
+  const status = getAnimalStatus(animal, cfg, nowMs);
+  if (status.isDead) {
+    return res.status(400).json({ allowed: false, error: "Animal dead", land: op, serverNow: nowMs });
+  }
+  if (!status.canFeed) {
+    return res.status(400).json({ allowed: false, error: "Already fed", land: op, serverNow: nowMs });
+  }
+  if (Number(bronzeBalance) < cfg.feedCostBronze) {
+    return res.status(400).json({ allowed: false, error: "Insufficient bronze coins", serverNow: nowMs });
+  }
+  res.json({ allowed: true, feedCostBronze: cfg.feedCostBronze, serverNow: nowMs });
+});
+
+router.post("/animal/feed", async (req, res) => {
+  const { landId, uid, animalKey } = req.body || {};
+  const token = extractBearerToken(req);
+  await syncLandOpsFromFirebase(token);
+  const op = landId && dbState.landOperations[String(landId)];
+  if (!op || op.owner !== uid) return res.status(403).json({ success: false, error: "Not land owner" });
+  const animal = op.animals?.[animalKey];
+  const cfg = animal && await getLiveAnimalConfig(animal.type, req);
+  if (!cfg) return res.status(404).json({ success: false, error: "Animal not found" });
+
+  const nowMs = Date.now();
+  const status = getAnimalStatus(animal, cfg, nowMs);
+  if (status.isDead) {
+    return res.status(400).json({ success: false, error: "Animal dead", land: op, serverNow: nowMs });
+  }
+  if (!status.canFeed) {
+    return res.status(400).json({ success: false, error: "Already fed", land: op, serverNow: nowMs });
+  }
+
+  const prevFedUntil = Number(animal.fedUntil) || 0;
+  const firstFedAt = Number(animal.firstFedAt) || nowMs;
+  animal.firstFedAt = firstFedAt;
+  animal.deadAt = Number(animal.deadAt) || (firstFedAt + ANIMAL_LIFESPAN_MS);
+  animal.fedUntil = Math.max(nowMs, prevFedUntil) + ANIMAL_FEED_DURATION_MS;
+  if (!animal.lastAt || (!status.canCollect && prevFedUntil <= nowMs)) {
+    animal.lastAt = nowMs;
+  }
+
+  touchLandOp(op, nowMs);
+  saveDb();
+  await persistLandOpToFirebase(String(landId), String(uid), token);
+  res.json({
+    success: true,
+    land: op,
+    feedDurationMs: ANIMAL_FEED_DURATION_MS,
+    serverNow: nowMs
+  });
 });
 
 router.post("/animal/collect", async (req, res) => {
@@ -176,20 +276,59 @@ router.post("/animal/collect", async (req, res) => {
   const op = landId && dbState.landOperations[String(landId)];
   if (!op || op.owner !== uid) return res.status(403).json({ allowed: false, error: "Not land owner" });
   const animal = op.animals?.[animalKey];
-  const cfg = animal && ANIMAL_TYPES[animal.type];
+  const cfg = animal && await getLiveAnimalConfig(animal.type, req);
   if (!cfg) return res.status(404).json({ allowed: false, error: "Animal not found" });
 
   const nowMs = Date.now();
-  const elapsed = nowMs - (animal.lastAt || 0);
-  if (elapsed < cfg.cooldownMs) {
-    return res.status(400).json({ allowed: false, error: "Not ready yet", leftMs: cfg.cooldownMs - elapsed });
+  const status = getAnimalStatus(animal, cfg, nowMs);
+  if (status.isDead) {
+    return res.status(400).json({ allowed: false, error: "Animal dead", land: op, serverNow: nowMs });
+  }
+  if (!status.canCollect) {
+    const err = status.isFed ? "Not ready yet" : "Animal needs food";
+    return res.status(400).json({
+      allowed: false,
+      error: err,
+      leftMs: status.prodLeftMs,
+      land: op,
+      serverNow: nowMs
+    });
   }
 
   animal.lastAt = nowMs;
   touchLandOp(op, nowMs);
   saveDb();
   await persistLandOpToFirebase(String(landId), String(uid), token);
-  res.json({ allowed: true, yieldItem: cfg.yieldItem, yieldQty: cfg.yieldQty, land: op });
+  res.json({
+    allowed: true,
+    yieldItem: cfg.yieldItem,
+    yieldQty: cfg.yieldQty,
+    land: op,
+    serverNow: nowMs
+  });
+});
+
+router.post("/animal/remove", async (req, res) => {
+  const { landId, uid, animalKey } = req.body || {};
+  const token = extractBearerToken(req);
+  await syncLandOpsFromFirebase(token);
+  const op = landId && dbState.landOperations[String(landId)];
+  if (!op || op.owner !== uid) return res.status(403).json({ success: false, error: "Not land owner" });
+  const animal = op.animals?.[animalKey];
+  const cfg = animal && ANIMALS[animal.type];
+  if (!cfg) return res.status(404).json({ success: false, error: "Animal not found" });
+
+  const nowMs = Date.now();
+  const status = getAnimalStatus(animal, cfg, nowMs);
+  if (!status.isDead) {
+    return res.status(400).json({ success: false, error: "Animal is still alive", land: op, serverNow: nowMs });
+  }
+
+  delete op.animals[animalKey];
+  touchLandOp(op, nowMs);
+  saveDb();
+  await persistLandOpToFirebase(String(landId), String(uid), token);
+  res.json({ success: true, land: op, serverNow: nowMs });
 });
 
 router.post("/shop/stock", async (req, res) => {

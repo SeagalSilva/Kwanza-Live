@@ -3,10 +3,34 @@
   "nextMsgId": 2,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997873,
-      "depositedPP": 146690,
+      "cycleId": 997904,
+      "depositedPP": 19962,
       "readyToClaimBronze": 0,
       "history": [
+        {
+          "cycleId": 997903,
+          "depositedPP": 10558,
+          "bronzeEarned": 527,
+          "completedAt": 1796227200000,
+          "claimed": true,
+          "claimedAt": 1796227244409
+        },
+        {
+          "cycleId": 997874,
+          "depositedPP": 10972,
+          "bronzeEarned": 548,
+          "completedAt": 1796175000000,
+          "claimed": true,
+          "claimedAt": 1796224141787
+        },
+        {
+          "cycleId": 997873,
+          "depositedPP": 146690,
+          "bronzeEarned": 7334,
+          "completedAt": 1796173200000,
+          "claimed": true,
+          "claimedAt": 1796173239420
+        },
         {
           "cycleId": 997872,
           "depositedPP": 5123,
@@ -150,7 +174,7 @@
         }
       ],
       "name": "SeagalSilva",
-      "firstDepositedAt": 1796171784608,
+      "firstDepositedAt": 1796227952537,
       "claimedShiftCycles": {
         "997608": 1795707146177,
         "997613": 1795707146177,
@@ -165,7 +189,10 @@
         "997869": 1796166718091,
         "997870": 1796167820678,
         "997871": 1796169625942,
-        "997872": 1796171472618
+        "997872": 1796171472618,
+        "997873": 1796173239420,
+        "997874": 1796224141787,
+        "997903": 1796227244409
       },
       "pendingShiftClaims": {},
       "claimedDailyDates": {
@@ -175,12 +202,12 @@
         "2026-12-01": 1796169632235
       },
       "pendingDailyClaims": {},
-      "updatedAt": 1796169009718,
+      "updatedAt": 1796227963886,
       "pendingDailyClaim": null,
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997873,
+      "cycleId": 997904,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -216,7 +243,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997873,
+      "cycleId": 997904,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -252,7 +279,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997873,
+      "cycleId": 997904,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -281,10 +308,26 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997873,
-      "depositedPP": 58240,
-      "readyToClaimBronze": 11,
+      "cycleId": 997904,
+      "depositedPP": 0,
+      "readyToClaimBronze": 4715,
       "history": [
+        {
+          "cycleId": 997874,
+          "depositedPP": 35840,
+          "bronzeEarned": 1792,
+          "completedAt": 1796175000000,
+          "claimed": false,
+          "claimedAt": null
+        },
+        {
+          "cycleId": 997873,
+          "depositedPP": 58240,
+          "bronzeEarned": 2912,
+          "completedAt": 1796173200000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997871,
           "depositedPP": 231,
@@ -317,11 +360,11 @@
         }
       ],
       "name": "Gojo",
-      "firstDepositedAt": 1796172020066
+      "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997873,
-      "depositedPP": 0,
+      "cycleId": 997904,
+      "depositedPP": 21,
       "readyToClaimBronze": 0,
       "history": [],
       "claimedShiftCycles": {},
@@ -347,13 +390,30 @@
         }
       ],
       "name": "KennyCosta",
-      "firstDepositedAt": 0
+      "firstDepositedAt": 1796227644450
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997873,
-      "depositedPP": 4224,
-      "readyToClaimBronze": 0,
-      "history": [],
+      "cycleId": 997904,
+      "depositedPP": 0,
+      "readyToClaimBronze": 510,
+      "history": [
+        {
+          "cycleId": 997902,
+          "depositedPP": 5980,
+          "bronzeEarned": 299,
+          "completedAt": 1796225400000,
+          "claimed": false,
+          "claimedAt": null
+        },
+        {
+          "cycleId": 997873,
+          "depositedPP": 4224,
+          "bronzeEarned": 211,
+          "completedAt": 1796173200000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
       "claimedShiftCycles": {},
       "pendingTx": {},
       "pendingClaim": null,
@@ -377,7 +437,38 @@
         }
       ],
       "name": "EmersonLopes",
-      "firstDepositedAt": 1796171802994
+      "firstDepositedAt": 0
+    },
+    "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
+      "cycleId": 997904,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "unk1mPzlBfdNX99EcomgXXrBKvS2": {
+      "cycleId": 997904,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "FersonSantos23"
     }
   },
   "govState": {
@@ -558,14 +649,65 @@
       "customLands": [],
       "updatedAt": 1795888140633
     },
-    "updatedAt": 1796170933262
+    "updatedAt": 1796170933262,
+    "mapUpdatedAt": 1796170933262
   },
   "landOperations": {
     "L1": {
       "owner": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
       "ownerName": "SeagalSilva",
-      "mode": "farm",
-      "animals": {},
+      "mode": "bulkShop",
+      "modeChangedAt": 1796223746218,
+      "animals": {
+        "92906730": {
+          "type": "goat",
+          "boughtAt": 0,
+          "firstFedAt": 0,
+          "deadAt": 0,
+          "fedUntil": 0,
+          "lastAt": 1796173734634
+        },
+        "0abd16f8": {
+          "type": "cow",
+          "boughtAt": 0,
+          "firstFedAt": 0,
+          "deadAt": 0,
+          "fedUntil": 0,
+          "lastAt": 1796173761390
+        },
+        "0d6ecb45": {
+          "type": "cow",
+          "boughtAt": 0,
+          "firstFedAt": 0,
+          "deadAt": 0,
+          "fedUntil": 0,
+          "lastAt": 1796173762348
+        },
+        "2f7550fb": {
+          "type": "cow",
+          "boughtAt": 0,
+          "firstFedAt": 0,
+          "deadAt": 0,
+          "fedUntil": 0,
+          "lastAt": 1796173763114
+        },
+        "3dcebd57": {
+          "type": "goat",
+          "boughtAt": 0,
+          "firstFedAt": 0,
+          "deadAt": 0,
+          "fedUntil": 0,
+          "lastAt": 1796173736186
+        },
+        "a93339e8": {
+          "type": "cow",
+          "boughtAt": 0,
+          "firstFedAt": 0,
+          "deadAt": 0,
+          "fedUntil": 0,
+          "lastAt": 1796173764416
+        }
+      },
       "stock": {},
       "luckPrice": 5,
       "luckCurrency": "bronze",
@@ -573,7 +715,8 @@
         "bronze": 0,
         "silver": 0,
         "gold": 0
-      }
+      },
+      "updatedAt": 1796223746218
     }
   },
   "freeSeedVisits": {
@@ -585,43 +728,60 @@
   },
   "marketConfig": {
     "corn": {
-      "packPrice": 1,
+      "packPrice": 5,
       "packSize": 5,
-      "yield": 5,
-      "sell": 4
-    },
-    "beans": {
-      "packPrice": 3,
-      "packSize": 5,
-      "yield": 5,
-      "sell": 7
-    },
-    "peanut": {
-      "packPrice": 9,
-      "packSize": 5,
-      "yield": 10,
+      "yield": 4,
       "sell": 6
     },
-    "cassava": {
-      "packPrice": 27,
+    "beans": {
+      "packPrice": 10,
       "packSize": 5,
-      "yield": 20,
-      "sell": 12
+      "yield": 4,
+      "sell": 11
+    },
+    "peanut": {
+      "packPrice": 20,
+      "packSize": 5,
+      "yield": 5,
+      "sell": 18
+    },
+    "cassava": {
+      "packPrice": 30,
+      "packSize": 5,
+      "yield": 5,
+      "sell": 27
     },
     "banana": {
       "packPrice": 70,
       "packSize": 5,
-      "yield": 40,
-      "sell": 15
+      "yield": 5,
+      "sell": 65
     },
     "pineapple": {
       "packPrice": 160,
       "packSize": 5,
-      "yield": 80,
-      "sell": 28
+      "yield": 5,
+      "sell": 160
     }
   },
-  "marketUpdatedAt": 1796172081011,
+  "animalMarketConfig": {
+    "chicken": {
+      "yieldQty": 2,
+      "sellPp": 6,
+      "feedCostBronze": 15
+    },
+    "goat": {
+      "yieldQty": 3,
+      "sellPp": 12,
+      "feedCostBronze": 35
+    },
+    "cow": {
+      "yieldQty": 4,
+      "sellPp": 22,
+      "feedCostBronze": 75
+    }
+  },
+  "marketUpdatedAt": 1796225917262,
   "dailyPool": {
     "days": {
       "2026-11-22": {
@@ -771,30 +931,48 @@
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
-            "points": 151813,
-            "earnedPoints": 121013,
+            "points": 193305,
+            "earnedPoints": 151607,
             "unspentEarnedPoints": 0,
-            "depositedPoints": 151813,
+            "depositedPoints": 193305,
             "firstEarnedAt": 1796169673563,
-            "updatedAt": 1796172481340
+            "updatedAt": 1796228215177
           },
           "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
             "name": "EmersonLopes",
-            "points": 4315,
-            "earnedPoints": 3442,
-            "unspentEarnedPoints": 0,
-            "depositedPoints": 4315,
+            "points": 15469,
+            "earnedPoints": 10426,
+            "unspentEarnedPoints": 1000,
+            "depositedPoints": 14469,
             "firstEarnedAt": 1796170474179,
-            "updatedAt": 1796172341150
+            "updatedAt": 1796227877135
           },
           "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
             "name": "Gojo",
-            "points": 89542,
-            "earnedPoints": 87800,
+            "points": 161222,
+            "earnedPoints": 159480,
             "unspentEarnedPoints": 0,
-            "depositedPoints": 89542,
+            "depositedPoints": 161222,
             "firstEarnedAt": 1796170905854,
-            "updatedAt": 1796172511025
+            "updatedAt": 1796227877135
+          },
+          "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
+            "name": "KennyCosta",
+            "points": 52,
+            "earnedPoints": 39,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 52,
+            "firstEarnedAt": 1796226225206,
+            "updatedAt": 1796227877135
+          },
+          "unk1mPzlBfdNX99EcomgXXrBKvS2": {
+            "name": "FersonSantos23",
+            "points": 236,
+            "earnedPoints": 236,
+            "unspentEarnedPoints": 236,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796226936494,
+            "updatedAt": 1796227877135
           }
         }
       }

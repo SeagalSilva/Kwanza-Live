@@ -40,6 +40,28 @@ export function normalizeMarketConfig(loaded) {
   return out;
 }
 
+export function createDefaultAnimalMarketConfig() {
+  return {
+    chicken: { yieldQty: 2, sellPp: 6, feedCostBronze: 15 },
+    goat:    { yieldQty: 3, sellPp: 12, feedCostBronze: 35 },
+    cow:     { yieldQty: 4, sellPp: 22, feedCostBronze: 75 }
+  };
+}
+
+export function normalizeAnimalMarketConfig(loaded) {
+  const def = createDefaultAnimalMarketConfig();
+  const src = loaded && typeof loaded === "object" ? loaded : {};
+  const out = {};
+  for (const [id, d] of Object.entries(def)) {
+    const row = src[id] && typeof src[id] === "object" ? src[id] : {};
+    const yieldQty = Number.isFinite(Number(row.yieldQty)) ? Math.max(1, Math.round(Number(row.yieldQty))) : d.yieldQty;
+    const sellPp = Number.isFinite(Number(row.sellPp)) ? Math.max(1, Math.round(Number(row.sellPp))) : d.sellPp;
+    const feedCostBronze = Number.isFinite(Number(row.feedCostBronze)) ? Math.max(1, Math.round(Number(row.feedCostBronze))) : d.feedCostBronze;
+    out[id] = { yieldQty, sellPp, feedCostBronze };
+  }
+  return out;
+}
+
 function toList(val) {
   if (Array.isArray(val)) return val.filter((x) => x !== null && x !== undefined);
   if (val && typeof val === "object") return Object.values(val).filter((x) => x !== null && x !== undefined);
@@ -150,6 +172,7 @@ function createDefaultData() {
     landOperations: {},
     freeSeedVisits: {},
     marketConfig: createDefaultMarketConfig(),
+    animalMarketConfig: createDefaultAnimalMarketConfig(),
     marketUpdatedAt: 0,
     dailyPool: {
       days: {},
@@ -284,6 +307,7 @@ function mergeDefaults(loaded) {
     landOperations: loaded.landOperations && typeof loaded.landOperations === "object" ? loaded.landOperations : {},
     freeSeedVisits: loaded.freeSeedVisits && typeof loaded.freeSeedVisits === "object" ? loaded.freeSeedVisits : {},
     marketConfig: normalizeMarketConfig(loaded.marketConfig),
+    animalMarketConfig: normalizeAnimalMarketConfig(loaded.animalMarketConfig),
     marketUpdatedAt: Number(loaded.marketUpdatedAt) || 0,
     dailyPool: {
       days: dp.days && typeof dp.days === "object" ? dp.days : {},

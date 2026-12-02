@@ -1,0 +1,250 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { S } from "../js/state.js";
+import { setLang } from "../js/i18n.js";
+import { AD_SIGNS, adSignAtTile, adSignAtWorld } from "../js/world/map.js";
+import {
+  GAME_SIGN_MIN_INTERVAL_MS,
+  GAME_SIGN_MAX_INTERVAL_MS,
+  getRandomSignInterval,
+  formatChronometerTime,
+  initGameAdSign,
+  stopGameAdSign,
+  showAdCountdownAndTrigger,
+  syncGameAdSignProximity,
+  hideGameAdSign,
+  TIMER_RING_CIRCUMFERENCE
+} from "../js/systems/adSign.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, "..");
+
+function createMockElement(id) {
+  const classes = new Set();
+  const attrs = {};
+  const listeners = {};
+  return {
+    id,
+    textContent: "",
+    title: "",
+    style: {},
+    childElementCount: 1,
+    offsetWidth: 320,
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      toggle: (c, force) => {
+        const next = force === undefined ? !classes.has(c) : !!force;
+        if (next) classes.add(c);
+        else classes.delete(c);
+        return next;
+      },
+      contains: (c) => classes.has(c)
+    },
+    setAttribute: (k, v) => { attrs[k] = String(v); },
+    getAttribute: (k) => attrs[k],
+    addEventListener: (ev, fn) => {
+      listeners[ev] = listeners[ev] || [];
+      listeners[ev].push(fn);
+    },
+    click: () => {
+      for (const fn of listeners.click || []) fn();
+    }
+  };
+}
+
+function createMockDom() {
+  const elements = {
+    "game-ad-sign": createMockElement("game-ad-sign"),
+    "game-ad-sign-title": createMockElement("game-ad-sign-title"),
+    "game-ad-sign-close": createMockElement("game-ad-sign-close"),
+    "game-ad-timer": createMockElement("game-ad-timer"),
+    "game-ad-timer-label": createMockElement("game-ad-timer-label"),
+    "game-ad-timer-clock": createMockElement("game-ad-timer-clock"),
+    "game-ad-timer-ring": createMockElement("game-ad-timer-ring"),
+    "game-ad-timer-close": createMockElement("game-ad-timer-close"),
+    "adslab-banner-unit-n271qherh": createMockElement("adslab-banner-unit-n271qherh")
+  };
+  return {
+    elements,
+    doc: {
+      documentElement: { lang: "en", setAttribute: () => {}, classList: { add: () => {} } },
+      title: "",
+      querySelectorAll: () => [],
+      getElementById: (id) => elements[id] || null,
+      head: { appendChild: () => {} },
+      createElement: () => createMockElement("script")
+    }
+  };
+}
+
+test("formatChronometerTime formats seconds as MM:SS stopwatch strings", () => {
+  assert.equal(formatChronometerTime(10), "00:10");
+  assert.equal(formatChronometerTime(9), "00:09");
+  assert.equal(formatChronometerTime(0), "00:00");
+  assert.equal(formatChronometerTime(-3), "00:00");
+  assert.equal(formatChronometerTime(75), "01:15");
+});
+
+test("walking near billboards or initializing ads never auto-opens billboard ads", async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevUid = S.uid;
+  const prevProfile = S.profile;
+  const { elements, doc } = createMockDom();
+  globalThis.document = doc;
+  globalThis.window = { adslab_banners: [] };
+  S.uid = "user_1";
+  S.profile = { username: "farmer1" };
+  S.room = "world";
+
+  try {
+    initGameAdSign();
+    const sign = AD_SIGNS[0];
+    syncGameAdSignProximity({ x: sign.x + 0.5, y: sign.y + 0.6 });
+    await new Promise((r) => setTimeout(r, 80));
+
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), false);
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), false);
+  } finally {
+    stopGameAdSign();
+    S.uid = prevUid;
+    S.profile = prevProfile;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test("clicking a billboard starts chronometer countdown then slowly reveals the ad sign", async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevUid = S.uid;
+  const prevProfile = S.profile;
+  const { elements, doc } = createMockDom();
+  globalThis.document = doc;
+  globalThis.window = { adslab_banners: [] };
+  S.uid = "user_2";
+  S.profile = { username: "farmer2" };
+  setLang("pt");
+
+  try {
+    initGameAdSign();
+    const sign = AD_SIGNS[0];
+    assert.ok(adSignAtTile(sign.x, sign.y));
+    assert.ok(adSignAtWorld(sign.x + 0.5, sign.y + 0.2));
+
+    const started = showAdCountdownAndTrigger(null, {
+      manual: true,
+      labelKey: sign.labelKey,
+      countdownMs: 220
+    });
+    assert.equal(started, true);
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), true);
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), false);
+    assert.equal(elements["game-ad-timer-clock"].textContent, "00:01");
+    assert.match(elements["game-ad-timer-label"].textContent, /Placa Central/);
+    assert.equal(elements["game-ad-timer-ring"].style.strokeDashoffset, "0.00");
+
+    // Default 10s chronometer starts at 00:10
+    showAdCountdownAndTrigger(null, { manual: true, labelKey: sign.labelKey });
+    assert.equal(elements["game-ad-timer-clock"].textContent, "00:10");
+
+    // Cancel via chronometer button stops countdown cleanly
+    elements["game-ad-timer-close"].click();
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), false);
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), false);
+
+    // Run fast countdown to completion and confirm slow reveal activates
+    showAdCountdownAndTrigger(null, {
+      manual: true,
+      labelKey: sign.labelKey,
+      countdownMs: 140
+    });
+    await new Promise((r) => setTimeout(r, 260));
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), false);
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), true);
+    assert.equal(elements["game-ad-sign-title"].textContent, "Placa Central");
+    assert.ok(TIMER_RING_CIRCUMFERENCE > 90);
+  } finally {
+    hideGameAdSign();
+    stopGameAdSign();
+    setLang("en");
+    S.uid = prevUid;
+    S.profile = prevProfile;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test("HUD HTML, CSS, and game loop wire chronometer, slow transition, and click-only billboards", () => {
+  const html = fs.readFileSync(path.join(ROOT_DIR, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(ROOT_DIR, "css/hud.css"), "utf8");
+  const gameJs = fs.readFileSync(path.join(ROOT_DIR, "js/game.js"), "utf8");
+  const interactionsJs = fs.readFileSync(path.join(ROOT_DIR, "js/world/interactions.js"), "utf8");
+
+  assert.match(html, /id="game-ad-timer"/);
+  assert.match(html, /id="game-ad-timer-clock"[^>]*>00:10</);
+  assert.match(html, /id="game-ad-timer-ring"/);
+
+  assert.match(css, /\.game-ad-sign\s*\{[\s\S]*opacity\s+3\.2s/);
+  assert.match(css, /\.game-ad-timer\s*\{[\s\S]*border-radius:\s*999px/);
+
+  assert.doesNotMatch(gameJs, /syncGameAdSignProximity\s*\(/);
+  assert.match(interactionsJs, /showAdCountdownAndTrigger\s*\(/);
+});
+
+test("periodic billboards schedule every 5-6 minutes with chronometer countdown and respect VIP exemption", async () => {
+  assert.equal(GAME_SIGN_MIN_INTERVAL_MS, 5 * 60 * 1000);
+  assert.equal(GAME_SIGN_MAX_INTERVAL_MS, 6 * 60 * 1000);
+  for (let i = 0; i < 20; i++) {
+    const val = getRandomSignInterval();
+    assert.ok(val >= GAME_SIGN_MIN_INTERVAL_MS && val <= GAME_SIGN_MAX_INTERVAL_MS);
+  }
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevUid = S.uid;
+  const prevProfile = S.profile;
+  const prevExempt = S.save?.adExemptUntil;
+  const { elements, doc } = createMockDom();
+  globalThis.document = doc;
+  globalThis.window = { adslab_banners: [] };
+  S.uid = "user_3";
+  S.profile = { username: "farmer3" };
+  S.save.adExemptUntil = 0;
+
+  try {
+    initGameAdSign({ initialDelayMs: 60, repeatDelayMs: 60000, countdownMs: 120 });
+    await new Promise((r) => setTimeout(r, 90));
+
+    // After scheduled delay fires, chronometer appears first (not immediate ad)
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), true);
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), false);
+
+    // After chronometer completes, billboard ad slowly reveals
+    await new Promise((r) => setTimeout(r, 180));
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), false);
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), true);
+
+    // VIP exempt players do not receive periodic automatic billboard ads
+    hideGameAdSign();
+    stopGameAdSign();
+    S.save.adExemptUntil = Date.now() + 86400000;
+    initGameAdSign({ initialDelayMs: 50, repeatDelayMs: 60000, countdownMs: 120 });
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(elements["game-ad-timer"].classList.contains("visible"), false);
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), false);
+  } finally {
+    stopGameAdSign();
+    hideGameAdSign();
+    S.uid = prevUid;
+    S.profile = prevProfile;
+    S.save.adExemptUntil = prevExempt || 0;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});

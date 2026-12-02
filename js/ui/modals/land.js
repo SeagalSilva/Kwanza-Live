@@ -13,12 +13,15 @@ import {
   ensureLandOpSynced,
   getLandModeCooldown,
   getLandServerNow,
+  getAnimalStatus,
   formatUtcDateTime,
   formatCooldownDuration,
   buyLand,
   landPriceBronze,
   setLandMode,
   buyAnimal,
+  feedAnimal,
+  removeDeadAnimal,
   collectAnimal,
   stockLandShop,
   removeLandStock,
@@ -27,6 +30,7 @@ import {
   spinLuckShop,
   claimLandShopEarnings
 } from "../../systems/lands.js";
+import { syncMarketConfigFromServer } from "../../systems/economy.js";
 import { openModal } from "../modal.js";
 
 function formatUtcClockOnly(ms) {
@@ -37,18 +41,30 @@ function formatUtcClockOnly(ms) {
   return `${hh}:${mm}:${ss} UTC`;
 }
 
+function formatLifeDuration(ms) {
+  if (ms <= 0) return "0s";
+  const totalSec = Math.ceil(ms / 1000);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return fmtTime(totalSec);
+}
+
 export function openLand(id) {
   if (!LAND_META.find((l) => l.id === id)) return;
 
   if (S.lands[id]) {
     ensureLandOpSynced(id);
   }
+  syncMarketConfigFromServer();
 
   let tickTimer = null;
 
   openModal({
     title: () => t("land.title", { id }),
-    events: ["lands", "save", "lang", "mapUpdated"],
+    events: ["lands", "save", "lang", "mapUpdated", "marketConfig"],
     onClose() {
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     },
@@ -149,30 +165,64 @@ export function openLand(id) {
         if (mode === "farm") {
           html += `<p class="muted center">${esc(t("land.yoursInfo"))}</p>`;
         } else if (mode === "animals") {
+          const nowServer = getLandServerNow();
           html += `
             <div style="display: grid; gap: 8px;">
-              <p class="muted" style="font-size: 12px; margin: 0;">${esc(t("land.animalsCount", { n: animalEntries.length, max: MAX_ANIMALS_PER_LAND }))}</p>
+              <p class="muted" style="font-size: 12px; margin: 0;">${esc(t("land.animalsCount", { n: animalEntries.length, max: MAX_ANIMALS_PER_LAND }))} · ${esc(t("land.animalsRulesHint"))}</p>
               <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;">
                 ${Object.entries(ANIMAL_TYPES).map(([key, cfg]) => `
                   <button class="btn alt small" data-buy-animal="${key}" type="button" ${bal("bronze") < cfg.costBronze || animalEntries.length >= MAX_ANIMALS_PER_LAND ? "disabled" : ""}>
-                    ${cfg.emoji} ${esc(t(`land.animal.${key}`))}<br><small>${fmtNum(cfg.costBronze)} 🥉</small>
+                    ${cfg.emoji} ${esc(t(`land.animal.${key}`))}<br>
+                    <small>${fmtNum(cfg.costBronze)} 🥉 · ${itemIcon(cfg.yieldItem)} ×${cfg.yieldQty}</small><br>
+                    <small>🍖 ${fmtNum(cfg.feedCostBronze)} 🥉/10m</small>
                   </button>
                 `).join("")}
               </div>
               ${animalEntries.length ? animalEntries.map(([aKey, a]) => {
                 const cfg = ANIMAL_TYPES[a.type];
                 if (!cfg) return "";
-                const leftMs = Math.max(0, cfg.cooldownMs - (Date.now() - (a.lastAt || 0)));
-                const ready = leftMs <= 0;
+                const st = getAnimalStatus(a, cfg, nowServer);
+                if (st.isDead) {
+                  return `
+                    <div class="row" style="border-color: rgba(255, 107, 107, 0.45); background: rgba(255, 107, 107, 0.08);">
+                      <span class="ico-lg">💀</span>
+                      <div class="grow">
+                        <b>${cfg.emoji} ${esc(t(`land.animal.${a.type}`))}</b>
+                        <small style="color: var(--bad);">${esc(t("land.animalDeadStatus"))}</small>
+                      </div>
+                      <button class="btn small alt" data-remove-animal="${aKey}" type="button">
+                        🗑️ ${esc(t("land.btnRemoveAnimal"))}
+                      </button>
+                    </div>`;
+                }
+                const lifeLine = st.firstFedAt > 0
+                  ? t("land.animalLifeLeft", { time: formatLifeDuration(st.lifeRemainingMs) })
+                  : t("land.animalUnfedLifeHint");
+                const fedLine = st.isFed
+                  ? `🍖 ${t("land.animalFedLeft", { time: fmtTime(st.fedRemainingMs / 1000) })}`
+                  : `🍽️ ${t("land.animalNeedsFood")}`;
+                const prodLine = st.canCollect
+                  ? `✅ ${t("land.animalReady", { n: cfg.yieldQty, item: `${itemIcon(cfg.yieldItem)} ${itemName(cfg.yieldItem)}` })}`
+                  : (st.enoughFeedForNext
+                    ? `⏱️ ${fmtTime(st.prodLeftMs / 1000)}`
+                    : `⏸️ ${t("land.animalPausedFeed")}`);
                 return `
                   <div class="row">
                     <span class="ico-lg">${cfg.emoji}</span>
-                    <div class="grow"><b>${esc(t(`land.animal.${a.type}`))}</b>
-                      <small>${ready ? t("land.animalReady", { n: cfg.yieldQty, item: itemName(cfg.yieldItem) }) : fmtTime(leftMs / 1000)}</small>
+                    <div class="grow">
+                      <b>${esc(t(`land.animal.${a.type}`))}</b>
+                      <small id="land-anim-prod-${aKey}">${esc(prodLine)}</small>
+                      <small id="land-anim-fed-${aKey}" style="display: block; color: ${st.isFed ? "var(--ok)" : "var(--gold)"};">${esc(fedLine)}</small>
+                      <small id="land-anim-life-${aKey}" style="display: block; color: var(--mut);">${esc(lifeLine)}</small>
                     </div>
-                    <button class="btn small ${ready ? "gold" : "alt"}" data-collect-animal="${aKey}" type="button" ${ready ? "" : "disabled"}>
-                      ${esc(t("land.btnCollect"))}
-                    </button>
+                    <div class="btns col">
+                      <button class="btn small ${st.canCollect ? "gold" : "alt"}" data-collect-animal="${aKey}" type="button" ${st.canCollect ? "" : "disabled"}>
+                        ${esc(t("land.btnCollect"))}
+                      </button>
+                      <button class="btn small ${st.canFeed ? "" : "alt"}" data-feed-animal="${aKey}" type="button" ${!st.canFeed || bal("bronze") < cfg.feedCostBronze ? "disabled" : ""}>
+                        🍖 ${esc(t("land.btnFeed", { cost: fmtNum(cfg.feedCostBronze) }))}
+                      </button>
+                    </div>
                   </div>`;
               }).join("") : `<p class="muted center">${esc(t("land.noAnimals"))}</p>`}
             </div>`;
@@ -252,18 +302,74 @@ export function openLand(id) {
 
       if (mine) {
         let wasLocked = cd.locked;
+        const initServerNow = getLandServerNow();
+        const prevAnimalSnapshot = {};
+        if (mode === "animals") {
+          for (const [aKey, a] of animalEntries) {
+            const cfg = ANIMAL_TYPES[a.type];
+            if (!cfg) continue;
+            const st = getAnimalStatus(a, cfg, initServerNow);
+            prevAnimalSnapshot[aKey] = {
+              isDead: st.isDead,
+              isFed: st.isFed,
+              canCollect: st.canCollect,
+              canFeed: st.canFeed,
+              enoughFeedForNext: st.enoughFeedForNext
+            };
+          }
+        }
+
         tickTimer = setInterval(() => {
           if (!body.isConnected) { clearInterval(tickTimer); tickTimer = null; return; }
+          const serverNow = getLandServerNow();
           const utcEl = body.querySelector("#land-utc-now");
-          if (utcEl) utcEl.textContent = `🕒 ${formatUtcClockOnly(getLandServerNow())}`;
+          if (utcEl) utcEl.textContent = `🕒 ${formatUtcClockOnly(serverNow)}`;
 
-          const nextCd = getLandModeCooldown(S.landOps[id] || op);
+          const curOp = S.landOps[id] || op;
+          const nextCd = getLandModeCooldown(curOp);
           const remEl = body.querySelector("#land-cooldown-rem");
           if (remEl) remEl.textContent = formatCooldownDuration(nextCd.remainingMs);
 
           if (wasLocked && !nextCd.locked) {
             wasLocked = false;
             api.repaint();
+            return;
+          }
+
+          if ((curOp.mode || "farm") === "animals") {
+            let needsRepaint = false;
+            for (const [aKey, a] of Object.entries(curOp.animals || {})) {
+              const cfg = ANIMAL_TYPES[a.type];
+              if (!cfg) continue;
+              const st = getAnimalStatus(a, cfg, serverNow);
+              const prev = prevAnimalSnapshot[aKey];
+              if (
+                !prev ||
+                prev.isDead !== st.isDead ||
+                prev.isFed !== st.isFed ||
+                prev.canCollect !== st.canCollect ||
+                prev.canFeed !== st.canFeed ||
+                prev.enoughFeedForNext !== st.enoughFeedForNext
+              ) {
+                needsRepaint = true;
+                break;
+              }
+              const prodEl = body.querySelector(`#land-anim-prod-${aKey}`);
+              if (prodEl && !st.canCollect && st.enoughFeedForNext) {
+                prodEl.textContent = `⏱️ ${fmtTime(st.prodLeftMs / 1000)}`;
+              }
+              const fedEl = body.querySelector(`#land-anim-fed-${aKey}`);
+              if (fedEl && st.isFed) {
+                fedEl.textContent = `🍖 ${t("land.animalFedLeft", { time: fmtTime(st.fedRemainingMs / 1000) })}`;
+              }
+              const lifeEl = body.querySelector(`#land-anim-life-${aKey}`);
+              if (lifeEl && st.firstFedAt > 0) {
+                lifeEl.textContent = t("land.animalLifeLeft", { time: formatLifeDuration(st.lifeRemainingMs) });
+              }
+            }
+            if (needsRepaint) {
+              api.repaint();
+            }
           }
         }, 1000);
       }
@@ -275,10 +381,32 @@ export function openLand(id) {
         if (modeBtn && !modeBtn.disabled) { await setLandMode(id, modeBtn.dataset.mode); return; }
 
         const buyAnimBtn = e.target.closest("[data-buy-animal]");
-        if (buyAnimBtn) { await buyAnimal(id, buyAnimBtn.dataset.buyAnimal); return; }
+        if (buyAnimBtn && !buyAnimBtn.disabled) {
+          buyAnimBtn.disabled = true;
+          try { await buyAnimal(id, buyAnimBtn.dataset.buyAnimal); } finally { if (buyAnimBtn.isConnected) buyAnimBtn.disabled = false; }
+          return;
+        }
+
+        const feedAnimBtn = e.target.closest("[data-feed-animal]");
+        if (feedAnimBtn && !feedAnimBtn.disabled) {
+          feedAnimBtn.disabled = true;
+          try { await feedAnimal(id, feedAnimBtn.dataset.feedAnimal); } finally { if (feedAnimBtn.isConnected) feedAnimBtn.disabled = false; }
+          return;
+        }
+
+        const removeAnimBtn = e.target.closest("[data-remove-animal]");
+        if (removeAnimBtn && !removeAnimBtn.disabled) {
+          removeAnimBtn.disabled = true;
+          try { await removeDeadAnimal(id, removeAnimBtn.dataset.removeAnimal); } finally { if (removeAnimBtn.isConnected) removeAnimBtn.disabled = false; }
+          return;
+        }
 
         const colAnimBtn = e.target.closest("[data-collect-animal]");
-        if (colAnimBtn) { await collectAnimal(id, colAnimBtn.dataset.collectAnimal); return; }
+        if (colAnimBtn && !colAnimBtn.disabled) {
+          colAnimBtn.disabled = true;
+          try { await collectAnimal(id, colAnimBtn.dataset.collectAnimal); } finally { if (colAnimBtn.isConnected) colAnimBtn.disabled = false; }
+          return;
+        }
 
         if (e.target.id === "land-save-luck") {
           const p = +body.querySelector("#land-luck-price").value;

@@ -14,7 +14,7 @@ import { startPresence, stopPresence, publishPosition, isFresh } from "./systems
 import { stopCasinoSync, releaseSlotMachine } from "./systems/casino.js";
 import { drawPortrait, setInteractLabel, resetInteractLabel } from "./ui/hud.js";
 import { closeModal } from "./ui/modal.js";
-import { initGameAdSign, stopGameAdSign, syncGameAdSignProximity } from "./systems/ads.js";
+import { initGameAdSign, stopGameAdSign } from "./systems/ads.js";
 
 let running = false;
 let raf = 0;
@@ -98,9 +98,6 @@ function loop(ts) {
   tickPending();
   if (S.room === "dungeon") updateDungeon(dt, me, handleLeaveDungeon);
   else if (S.room === "forest") tickForestAutoExit(me);
-  else if (S.room === "world") {
-    syncGameAdSignProximity(me);
-  }
 
   focus = computeFocus();
   setInteractLabel(focusLabel(focus));

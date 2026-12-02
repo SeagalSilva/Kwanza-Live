@@ -77,12 +77,13 @@ export async function authorizeAdminRequest(req) {
   return { ok: false, error: "Unauthorized admin", idToken: "" };
 }
 
-import { dbState, normalizeMarketConfig } from "../db.js";
+import { dbState, normalizeMarketConfig, normalizeAnimalMarketConfig } from "../db.js";
 
 export function buildRtdbGovSnapshot(govState, extra = {}) {
   if (!govState || typeof govState !== "object") return null;
   const dbHasMarket = (Number(dbState.marketUpdatedAt) || 0) > 0;
   const rawMarket = extra.marketConfig || govState.marketConfig || (dbHasMarket ? dbState.marketConfig : null);
+  const rawAnimals = extra.animalMarketConfig || govState.animalMarketConfig || (dbHasMarket ? dbState.animalMarketConfig : null);
   const rawMarketUpdatedAt = Number(extra.marketUpdatedAt ?? govState.marketUpdatedAt ?? (dbHasMarket ? dbState.marketUpdatedAt : 0)) || 0;
   const snap = {
     president: govState.president || null,
@@ -99,6 +100,10 @@ export function buildRtdbGovSnapshot(govState, extra = {}) {
   };
   if (rawMarket && typeof rawMarket === "object") {
     snap.marketConfig = normalizeMarketConfig(rawMarket);
+    snap.marketUpdatedAt = rawMarketUpdatedAt;
+  }
+  if (rawAnimals && typeof rawAnimals === "object") {
+    snap.animalMarketConfig = normalizeAnimalMarketConfig(rawAnimals);
     snap.marketUpdatedAt = rawMarketUpdatedAt;
   }
   return snap;
@@ -185,22 +190,31 @@ export async function fetchGovStateFromRtdb({ idToken = "", adminUid = "" } = {}
   return null;
 }
 
-export async function pushMarketConfigToRtdb(crops, updatedAt, { idToken = "", adminUid = "" } = {}) {
+export async function pushMarketConfigToRtdb(crops, updatedAt, { idToken = "", adminUid = "", animals = null } = {}) {
   const auth = idToken || FIREBASE_DB_SECRET;
   if (!auth || !crops || typeof crops !== "object") return false;
   const normalized = normalizeMarketConfig(crops);
+  const normalizedAnimals = normalizeAnimalMarketConfig(animals || dbState.animalMarketConfig);
   const ts = Number(updatedAt) || Date.now();
   let persisted = false;
 
   try {
-    if (await rtdbPatch("world/govState", { marketConfig: normalized, marketUpdatedAt: ts }, auth)) {
+    if (await rtdbPatch("world/govState", {
+      marketConfig: normalized,
+      animalMarketConfig: normalizedAnimals,
+      marketUpdatedAt: ts
+    }, auth)) {
       persisted = true;
     }
   } catch (_) {}
 
   if (adminUid && idToken) {
     try {
-      if (await rtdbPut(`users/${encodeURIComponent(adminUid)}/save/adminMarketConfig`, { crops: normalized, updatedAt: ts }, idToken)) {
+      if (await rtdbPut(
+        `users/${encodeURIComponent(adminUid)}/save/adminMarketConfig`,
+        { crops: normalized, animals: normalizedAnimals, updatedAt: ts },
+        idToken
+      )) {
         persisted = true;
       }
     } catch (_) {}
@@ -214,14 +228,17 @@ export async function fetchMarketConfigFromRtdb({ idToken = "", adminUid = "" } 
   if (!auth) return null;
 
   let worldCrops = null;
+  let worldAnimals = null;
   let worldTs = 0;
   try {
-    const [c, t] = await Promise.all([
+    const [c, a, t] = await Promise.all([
       rtdbGet("world/govState/marketConfig", auth),
+      rtdbGet("world/govState/animalMarketConfig", auth),
       rtdbGet("world/govState/marketUpdatedAt", auth)
     ]);
-    if (c && typeof c === "object") {
-      worldCrops = c;
+    if ((c && typeof c === "object") || (a && typeof a === "object")) {
+      worldCrops = c && typeof c === "object" ? c : null;
+      worldAnimals = a && typeof a === "object" ? a : null;
       worldTs = Number(t) || 0;
     }
   } catch (_) {}
@@ -234,14 +251,26 @@ export async function fetchMarketConfigFromRtdb({ idToken = "", adminUid = "" } 
   }
 
   const adminTs = Number(adminNode?.updatedAt) || 0;
-  if (adminNode?.crops && adminTs > worldTs) {
-    return { crops: normalizeMarketConfig(adminNode.crops), updatedAt: adminTs };
+  if ((adminNode?.crops || adminNode?.animals) && adminTs > worldTs) {
+    return {
+      crops: normalizeMarketConfig(adminNode.crops),
+      animals: normalizeAnimalMarketConfig(adminNode.animals),
+      updatedAt: adminTs
+    };
   }
-  if (worldCrops) {
-    return { crops: normalizeMarketConfig(worldCrops), updatedAt: worldTs };
+  if (worldCrops || worldAnimals) {
+    return {
+      crops: normalizeMarketConfig(worldCrops),
+      animals: normalizeAnimalMarketConfig(worldAnimals),
+      updatedAt: worldTs
+    };
   }
-  if (adminNode?.crops) {
-    return { crops: normalizeMarketConfig(adminNode.crops), updatedAt: adminTs };
+  if (adminNode?.crops || adminNode?.animals) {
+    return {
+      crops: normalizeMarketConfig(adminNode.crops),
+      animals: normalizeAnimalMarketConfig(adminNode.animals),
+      updatedAt: adminTs
+    };
   }
   return null;
 }

@@ -1,0 +1,305 @@
+// ─────────────────────────────────────────────────────────────
+//  In-game Appearing Signboard Banners (AdsLab unit-n271qherh)
+//  Click + 5-6 min periodic activation + 10s chronometer + slow reveal
+// ─────────────────────────────────────────────────────────────
+import { S, isAdExempt } from "../state.js";
+import { t } from "../i18n.js";
+import { on } from "../bus.js";
+
+export const ADSLAB_BANNER_UNIT_ID = "unit-n271qherh";
+export const ADSLAB_BANNER_CONTAINER = "adslab-banner-unit-n271qherh";
+export const ADSLAB_BANNER_SCRIPT_URL = "https://serve.adslab.me/api/banner/js";
+export const GAME_SIGN_MIN_INTERVAL_MS = 5 * 60 * 1000;
+export const GAME_SIGN_MAX_INTERVAL_MS = 6 * 60 * 1000;
+export const GAME_SIGN_COUNTDOWN_MS = 10000;
+export const GAME_SIGN_DURATION_MS = 26000;
+export const TIMER_RING_CIRCUMFERENCE = 2 * Math.PI * 15; // r = 15 in index.html SVG
+
+let signCycleTimer = null;
+let signCycleActive = false;
+let signHideTimer = null;
+let signCountdownTimer = null;
+let busListenersReady = false;
+const boundButtons = new WeakSet();
+let signBannerRetryCount = 0;
+let currentSignLabelKey = null;
+let currentSignLabel = null;
+let currentTimerLabelKey = null;
+let currentTimerLabel = null;
+
+function getGameSignEl() {
+  return typeof document !== "undefined" ? document.getElementById("game-ad-sign") : null;
+}
+
+function getGameTimerEl() {
+  return typeof document !== "undefined" ? document.getElementById("game-ad-timer") : null;
+}
+
+export function getRandomSignInterval() {
+  if (GAME_SIGN_MAX_INTERVAL_MS <= GAME_SIGN_MIN_INTERVAL_MS) return GAME_SIGN_MIN_INTERVAL_MS;
+  return (
+    Math.floor(Math.random() * (GAME_SIGN_MAX_INTERVAL_MS - GAME_SIGN_MIN_INTERVAL_MS + 1)) +
+    GAME_SIGN_MIN_INTERVAL_MS
+  );
+}
+
+export function formatChronometerTime(secondsLeft) {
+  const safe = Math.max(0, Math.ceil(Number(secondsLeft) || 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function applyTimerLabels() {
+  const labelEl = typeof document !== "undefined" ? document.getElementById("game-ad-timer-label") : null;
+  if (labelEl) {
+    const signName = currentTimerLabelKey
+      ? t(currentTimerLabelKey)
+      : (currentTimerLabel || t("ad.signTitle"));
+    labelEl.textContent = t("ad.timerLabel", { sign: signName });
+  }
+  const closeEl = typeof document !== "undefined" ? document.getElementById("game-ad-timer-close") : null;
+  if (closeEl) {
+    closeEl.title = t("ad.timerCancel");
+    closeEl.setAttribute("aria-label", t("ad.timerCancel"));
+  }
+}
+
+function updateChronometerDisplay(remainingMs, totalMs) {
+  const clockEl = typeof document !== "undefined" ? document.getElementById("game-ad-timer-clock") : null;
+  if (clockEl) {
+    clockEl.textContent = formatChronometerTime(Math.ceil(Math.max(0, remainingMs) / 1000));
+  }
+  const ringEl = typeof document !== "undefined" ? document.getElementById("game-ad-timer-ring") : null;
+  if (ringEl?.style) {
+    const ratio = totalMs > 0 ? Math.max(0, Math.min(1, remainingMs / totalMs)) : 0;
+    const offset = TIMER_RING_CIRCUMFERENCE * (1 - ratio);
+    ringEl.style.strokeDashoffset = offset.toFixed(2);
+  }
+}
+
+function hideChronometerEl() {
+  const timerEl = getGameTimerEl();
+  if (timerEl) {
+    timerEl.classList.remove("visible");
+    timerEl.setAttribute("aria-hidden", "true");
+  }
+  currentTimerLabelKey = null;
+  currentTimerLabel = null;
+}
+
+function clearSignCountdownTimer() {
+  if (signCountdownTimer) {
+    clearInterval(signCountdownTimer);
+    signCountdownTimer = null;
+  }
+  hideChronometerEl();
+}
+
+function ensureGameBannerLoaded() {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  const container = document.getElementById(ADSLAB_BANNER_CONTAINER);
+  if (!container) return;
+
+  window.adslab_banners = window.adslab_banners || [];
+  if (!window.adslab_banners.some((b) => b && b.container === ADSLAB_BANNER_CONTAINER)) {
+    window.adslab_banners.push({
+      id: ADSLAB_BANNER_UNIT_ID,
+      container: ADSLAB_BANNER_CONTAINER
+    });
+  }
+
+  // If the script ran before #screen-game became active and left the container empty, re-trigger once
+  if (container.childElementCount === 0 && signBannerRetryCount < 2) {
+    signBannerRetryCount += 1;
+    const s = document.createElement("script");
+    s.src = ADSLAB_BANNER_SCRIPT_URL;
+    s.async = true;
+    document.head.appendChild(s);
+  }
+}
+
+function applySignTitleAndClose(labelOrKey = null) {
+  const titleEl = typeof document !== "undefined" ? document.getElementById("game-ad-sign-title") : null;
+  if (titleEl) {
+    const resolved = currentSignLabelKey
+      ? t(currentSignLabelKey)
+      : (labelOrKey || currentSignLabel || t("ad.signTitle"));
+    titleEl.textContent = resolved;
+  }
+  const closeEl = typeof document !== "undefined" ? document.getElementById("game-ad-sign-close") : null;
+  if (closeEl) {
+    closeEl.title = t("ad.signDismiss");
+    closeEl.setAttribute("aria-label", t("ad.signDismiss"));
+  }
+}
+
+function hideSignBannerOnly() {
+  if (signHideTimer) {
+    clearTimeout(signHideTimer);
+    signHideTimer = null;
+  }
+  currentSignLabelKey = null;
+  currentSignLabel = null;
+  const el = getGameSignEl();
+  if (el) {
+    el.classList.remove("visible");
+    el.setAttribute("aria-hidden", "true");
+  }
+}
+
+export function hideGameAdSign() {
+  clearSignCountdownTimer();
+  hideSignBannerOnly();
+}
+
+export function showGameAdSign(label = null, { manual = false, labelKey = null } = {}) {
+  if (!manual && isAdExempt()) return false;
+  if (!S.uid || !S.profile) return false;
+
+  clearSignCountdownTimer();
+  const el = getGameSignEl();
+  if (!el) return false;
+
+  ensureGameBannerLoaded();
+
+  currentSignLabelKey = labelKey || null;
+  currentSignLabel = label || null;
+  applySignTitleAndClose(label);
+
+  // Reset .visible so the slow CSS reveal transition plays smoothly every time
+  el.classList.remove("visible");
+  if (typeof el.offsetWidth === "number") {
+    void el.offsetWidth;
+  }
+  const reveal = () => {
+    const current = getGameSignEl();
+    if (current === el) {
+      el.classList.add("visible");
+      el.setAttribute("aria-hidden", "false");
+    }
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(reveal);
+  } else {
+    reveal();
+  }
+
+  if (signHideTimer) clearTimeout(signHideTimer);
+  signHideTimer = setTimeout(() => {
+    hideGameAdSign();
+  }, GAME_SIGN_DURATION_MS);
+  return true;
+}
+
+export function showAdCountdownAndTrigger(label = null, options = {}) {
+  if (!options.manual && isAdExempt()) return false;
+  if (!S.uid || !S.profile) return false;
+
+  clearSignCountdownTimer();
+  hideSignBannerOnly();
+
+  const totalMs = Math.max(100, Number(options.countdownMs) || GAME_SIGN_COUNTDOWN_MS);
+  const deadlineMs = Date.now() + totalMs;
+
+  currentTimerLabelKey = options.labelKey || null;
+  currentTimerLabel = label || null;
+  applyTimerLabels();
+  updateChronometerDisplay(totalMs, totalMs);
+
+  const timerEl = getGameTimerEl();
+  if (timerEl) {
+    timerEl.classList.add("visible");
+    timerEl.setAttribute("aria-hidden", "false");
+  }
+
+  const tickMs = Math.min(100, totalMs);
+  signCountdownTimer = setInterval(() => {
+    if (!S.uid || !S.profile || (!options.manual && isAdExempt())) {
+      clearSignCountdownTimer();
+      return;
+    }
+    const remainingMs = Math.max(0, deadlineMs - Date.now());
+    updateChronometerDisplay(remainingMs, totalMs);
+    if (remainingMs <= 0) {
+      clearSignCountdownTimer();
+      showGameAdSign(label, options);
+    }
+  }, tickMs);
+  return true;
+}
+
+function clearSignCycleTimer() {
+  if (signCycleTimer) {
+    clearTimeout(signCycleTimer);
+    signCycleTimer = null;
+  }
+}
+
+export function scheduleNextGameSign(customDelayMs = null, options = {}) {
+  clearSignCycleTimer();
+  if (!signCycleActive) return;
+
+  const delay = customDelayMs !== null && customDelayMs !== undefined
+    ? Math.max(0, Number(customDelayMs))
+    : getRandomSignInterval();
+
+  signCycleTimer = setTimeout(() => {
+    signCycleTimer = null;
+    if (!signCycleActive) return;
+
+    const alreadyBusy = Boolean(signCountdownTimer) || Boolean(getGameSignEl()?.classList?.contains("visible"));
+    if (!alreadyBusy && S.uid && S.profile) {
+      showAdCountdownAndTrigger(null, {
+        manual: false,
+        labelKey: "ad.signTitle",
+        countdownMs: options.countdownMs
+      });
+    }
+
+    const nextDelay = options.repeatDelayMs !== undefined ? options.repeatDelayMs : null;
+    scheduleNextGameSign(nextDelay, options);
+  }, delay);
+}
+
+export function initGameAdSign(options = {}) {
+  if (typeof document !== "undefined") {
+    const closeBtn = document.getElementById("game-ad-sign-close");
+    if (closeBtn && !boundButtons.has(closeBtn)) {
+      boundButtons.add(closeBtn);
+      closeBtn.addEventListener("click", () => hideGameAdSign());
+    }
+    const timerCloseBtn = document.getElementById("game-ad-timer-close");
+    if (timerCloseBtn && !boundButtons.has(timerCloseBtn)) {
+      boundButtons.add(timerCloseBtn);
+      timerCloseBtn.addEventListener("click", () => hideGameAdSign());
+    }
+  }
+  if (!busListenersReady) {
+    busListenersReady = true;
+    on("modal", (open) => {
+      const el = getGameSignEl();
+      if (el) el.classList.toggle("modal-hidden", !!open);
+      const timerEl = getGameTimerEl();
+      if (timerEl) timerEl.classList.toggle("modal-hidden", !!open);
+    });
+    on("lang", () => {
+      applySignTitleAndClose();
+      applyTimerLabels();
+    });
+  }
+  signBannerRetryCount = 0;
+  signCycleActive = true;
+  scheduleNextGameSign(options.initialDelayMs ?? null, options);
+}
+
+export function stopGameAdSign() {
+  signCycleActive = false;
+  clearSignCycleTimer();
+  clearSignCountdownTimer();
+  hideSignBannerOnly();
+}
+
+export function syncGameAdSignProximity() {
+  // Intentionally disabled: billboard ads never trigger on proximity/touch.
+}

@@ -30,6 +30,10 @@ export function normalizeLandOp(raw, fallbackOwner = null, fallbackName = null) 
       if (!k || !v || typeof v !== "object" || !v.type) continue;
       animals[k] = {
         type: String(v.type),
+        boughtAt: Number(v.boughtAt) || 0,
+        firstFedAt: Number(v.firstFedAt) || 0,
+        deadAt: Number(v.deadAt) || 0,
+        fedUntil: Number(v.fedUntil) || 0,
         lastAt: Number(v.lastAt) || 0
       };
     }

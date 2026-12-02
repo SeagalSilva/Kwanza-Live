@@ -11,7 +11,6 @@ import { emit, on } from "../bus.js";
 import { commit, savePath } from "./db.js";
 import { increment } from "../firebase.js";
 import { isAdmin } from "./government.js";
-import { AD_SIGNS, GRID, T } from "../world/map.js";
 import {
   ADSLAB_INT_ID,
   ADSLAB_SDK_URL,
@@ -282,199 +281,14 @@ export async function triggerAdminInterstitial() {
   return showInterstitialAd({ force: true });
 }
 
-// ─────────────────────────────────────────────────────────────
-//  In-game Appearing Signboard Banners (AdsLab unit-n271qherh)
-// ─────────────────────────────────────────────────────────────
-const ADSLAB_BANNER_UNIT_ID = "unit-n271qherh";
-const ADSLAB_BANNER_CONTAINER = "adslab-banner-unit-n271qherh";
-const ADSLAB_BANNER_SCRIPT_URL = "https://serve.adslab.me/api/banner/js";
-const GAME_SIGN_FIRST_DELAY_MS = 9000;
-const GAME_SIGN_INTERVAL_MS = 75000;
-const GAME_SIGN_DURATION_MS = 22000;
-
-let signCycleTimer = null;
-let signHideTimer = null;
-let signCountdownTimer = null;
-let signListenersReady = false;
-let signBannerRetryCount = 0;
-let lastProximitySignId = null;
-let currentSignLabelKey = null;
-
-function getGameSignEl() {
-  return typeof document !== "undefined" ? document.getElementById("game-ad-sign") : null;
-}
-
-function clearSignCountdownTimer() {
-  if (signCountdownTimer) {
-    clearInterval(signCountdownTimer);
-    signCountdownTimer = null;
-  }
-}
-
-function ensureGameBannerLoaded() {
-  if (typeof window === "undefined" || typeof document === "undefined") return;
-  const container = document.getElementById(ADSLAB_BANNER_CONTAINER);
-  if (!container) return;
-
-  window.adslab_banners = window.adslab_banners || [];
-  if (!window.adslab_banners.some((b) => b && b.container === ADSLAB_BANNER_CONTAINER)) {
-    window.adslab_banners.push({
-      id: ADSLAB_BANNER_UNIT_ID,
-      container: ADSLAB_BANNER_CONTAINER
-    });
-  }
-
-  // If the script ran before #screen-game became active and left the container empty, re-trigger once
-  if (container.childElementCount === 0 && signBannerRetryCount < 2) {
-    signBannerRetryCount += 1;
-    const s = document.createElement("script");
-    s.src = ADSLAB_BANNER_SCRIPT_URL;
-    s.async = true;
-    document.head.appendChild(s);
-  }
-}
-
-function applySignTitleAndClose(labelOrKey = null) {
-  const titleEl = document.getElementById("game-ad-sign-title");
-  if (titleEl) {
-    const resolved = currentSignLabelKey
-      ? t(currentSignLabelKey)
-      : (labelOrKey || t("ad.signTitle"));
-    titleEl.textContent = resolved;
-  }
-  const closeEl = document.getElementById("game-ad-sign-close");
-  if (closeEl) {
-    closeEl.title = t("ad.signDismiss");
-    closeEl.setAttribute("aria-label", t("ad.signDismiss"));
-  }
-}
-
-export function hideGameAdSign() {
-  clearSignCountdownTimer();
-  if (signHideTimer) {
-    clearTimeout(signHideTimer);
-    signHideTimer = null;
-  }
-  currentSignLabelKey = null;
-  const el = getGameSignEl();
-  if (el) {
-    el.classList.remove("visible");
-    el.setAttribute("aria-hidden", "true");
-  }
-}
-
-export function showGameAdSign(label = null, { manual = false, labelKey = null } = {}) {
-  if (!manual && isAdExempt()) return;
-  if (!S.uid || !S.profile) return;
-
-  clearSignCountdownTimer();
-  const el = getGameSignEl();
-  if (!el) return;
-
-  toast(t("ad.warningNotice"), "alt", 2500);
-
-  ensureGameBannerLoaded();
-
-  currentSignLabelKey = labelKey || null;
-  applySignTitleAndClose(label);
-
-  el.classList.add("visible");
-  el.setAttribute("aria-hidden", "false");
-
-  if (signHideTimer) clearTimeout(signHideTimer);
-  signHideTimer = setTimeout(() => {
-    hideGameAdSign();
-  }, GAME_SIGN_DURATION_MS);
-}
-
-function showAdCountdownAndTrigger(label = null, options = {}) {
-  if (!options.manual && isAdExempt()) return;
-  if (!S.uid || !S.profile) return;
-
-  clearSignCountdownTimer();
-  let secondsLeft = 10;
-  toast(t("ad.countdownNotice", { n: secondsLeft }), "alt", 1200);
-
-  signCountdownTimer = setInterval(() => {
-    if (!S.uid || !S.profile || (!options.manual && isAdExempt())) {
-      clearSignCountdownTimer();
-      return;
-    }
-    secondsLeft--;
-    if (secondsLeft > 0) {
-      toast(t("ad.countdownNotice", { n: secondsLeft }), "alt", 1200);
-    } else {
-      clearSignCountdownTimer();
-      showGameAdSign(label, options);
-    }
-  }, 1000);
-}
-
-function scheduleNextGameSign(delayMs = GAME_SIGN_INTERVAL_MS) {
-  if (signCycleTimer) {
-    clearTimeout(signCycleTimer);
-    signCycleTimer = null;
-  }
-  const waitMs = Math.max(0, delayMs - 10000);
-  signCycleTimer = setTimeout(() => {
-    signCycleTimer = null;
-    if (S.uid && S.profile) {
-      showAdCountdownAndTrigger(null, { manual: false, labelKey: "ad.signTitle" });
-      scheduleNextGameSign(GAME_SIGN_INTERVAL_MS);
-    }
-  }, waitMs);
-}
-
-export function initGameAdSign() {
-  if (!signListenersReady && typeof document !== "undefined") {
-    signListenersReady = true;
-    const closeBtn = document.getElementById("game-ad-sign-close");
-    if (closeBtn) {
-      closeBtn.addEventListener("click", () => hideGameAdSign());
-    }
-    on("modal", (open) => {
-      const el = getGameSignEl();
-      if (el) el.classList.toggle("modal-hidden", !!open);
-    });
-    on("lang", () => {
-      applySignTitleAndClose();
-    });
-  }
-  lastProximitySignId = null;
-  signBannerRetryCount = 0;
-  scheduleNextGameSign(GAME_SIGN_FIRST_DELAY_MS);
-}
-
-export function stopGameAdSign() {
-  clearSignCountdownTimer();
-  if (signCycleTimer) {
-    clearTimeout(signCycleTimer);
-    signCycleTimer = null;
-  }
-  lastProximitySignId = null;
-  hideGameAdSign();
-}
-
-export function syncGameAdSignProximity(me) {
-  if (!me || S.room !== "world") return;
-  let nearSign = null;
-  for (const s of AD_SIGNS) {
-    if (GRID[s.y]?.[s.x] !== T.GRASS) continue;
-    const d = Math.hypot(me.x - (s.x + 0.5), me.y - (s.y + 0.5));
-    if (d < 1.85) {
-      nearSign = s;
-      break;
-    }
-  }
-  if (nearSign) {
-    if (lastProximitySignId !== nearSign.id) {
-      lastProximitySignId = nearSign.id;
-      showGameAdSign(t(nearSign.labelKey), { manual: true, labelKey: nearSign.labelKey });
-    }
-  } else if (lastProximitySignId) {
-    const prev = AD_SIGNS.find((s) => s.id === lastProximitySignId);
-    if (!prev || Math.hypot(me.x - (prev.x + 0.5), me.y - (prev.y + 0.5)) > 2.6) {
-      lastProximitySignId = null;
-    }
-  }
-}
+export {
+  getRandomSignInterval,
+  scheduleNextGameSign,
+  formatChronometerTime,
+  hideGameAdSign,
+  showGameAdSign,
+  showAdCountdownAndTrigger,
+  initGameAdSign,
+  stopGameAdSign,
+  syncGameAdSignProximity
+} from "./adSign.js";
