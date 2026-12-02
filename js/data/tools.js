@@ -258,6 +258,76 @@ export const TOOLS = {
     buyBronze: 1450,
     craftFeeBronze: 100,
     recipe: { part_diamond_core: 1, part_gold_ingot: 1, part_elder_shaft: 1 }
+  },
+
+  // ── Canas de Pesca (Fishing Rods) ───────────────────────────
+  tool_rod_wood: {
+    id: "tool_rod_wood",
+    category: "rod",
+    tier: "wood",
+    rank: 1,
+    emoji: "🎣",
+    badgeEmoji: "🪵",
+    bladeColor: "#a67c52",
+    bladeHi: "#d4b08c",
+    i18nKey: "tool.rod_wood",
+    power: 2,
+    energySave: 0,
+    lootBonusPct: 10,
+    buyBronze: 50,
+    craftFeeBronze: 8,
+    recipe: { part_wood_handle: 2 }
+  },
+  tool_rod_iron: {
+    id: "tool_rod_iron",
+    category: "rod",
+    tier: "iron",
+    rank: 2,
+    emoji: "🎣",
+    badgeEmoji: "⛓️",
+    bladeColor: "#b0bec5",
+    bladeHi: "#ffffff",
+    i18nKey: "tool.rod_iron",
+    power: 3,
+    energySave: 1,
+    lootBonusPct: 25,
+    buyBronze: 190,
+    craftFeeBronze: 20,
+    recipe: { part_iron_ingot: 1, part_hardwood_handle: 1 }
+  },
+  tool_rod_gold: {
+    id: "tool_rod_gold",
+    category: "rod",
+    tier: "gold",
+    rank: 3,
+    emoji: "🎣",
+    badgeEmoji: "🥇",
+    bladeColor: "#f5c518",
+    bladeHi: "#fff7b2",
+    i18nKey: "tool.rod_gold",
+    power: 4,
+    energySave: 2,
+    lootBonusPct: 45,
+    buyBronze: 580,
+    craftFeeBronze: 45,
+    recipe: { part_gold_ingot: 1, part_elder_shaft: 1 }
+  },
+  tool_rod_diamond: {
+    id: "tool_rod_diamond",
+    category: "rod",
+    tier: "diamond",
+    rank: 4,
+    emoji: "🎣",
+    badgeEmoji: "💎",
+    bladeColor: "#00e5ff",
+    bladeHi: "#e0ffff",
+    i18nKey: "tool.rod_diamond",
+    power: 5,
+    energySave: 3,
+    lootBonusPct: 75,
+    buyBronze: 1350,
+    craftFeeBronze: 95,
+    recipe: { part_diamond_core: 1, part_elder_shaft: 1 }
   }
 };
 

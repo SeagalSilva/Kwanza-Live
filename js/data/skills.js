@@ -199,7 +199,7 @@ export const SKILL_NODES = {
     descKey: "skills.node.farm_bounty.desc"
   },
 
-  // Branch 3: Gathering, Woodcutting & Mining (Coleta & Mineração)
+  // Branch 3: Gathering, Woodcutting & Mining (Coleta, Mineração & Pesca)
   gather_prospector: {
     id: "gather_prospector",
     branch: "gather",
@@ -220,18 +220,18 @@ export const SKILL_NODES = {
     titleKey: "skills.node.gather_lumber.title",
     descKey: "skills.node.gather_lumber.desc"
   },
-  gather_vein: {
-    id: "gather_vein",
+  gather_fishing: {
+    id: "gather_fishing",
     branch: "gather",
     tier: 3,
     maxRank: 3,
     requires: { id: "gather_lumber", rank: 2 },
-    emoji: "💎",
-    titleKey: "skills.node.gather_vein.title",
-    descKey: "skills.node.gather_vein.desc"
+    emoji: "🎣",
+    titleKey: "skills.node.gather_fishing.title",
+    descKey: "skills.node.gather_fishing.desc"
   },
 
-  // Branch 4: Combat & Dungeon (Luta & Dungeon)
+  // Branch 4: Combat & Cooking (Luta, Dungeon & Culinária)
   combat_vigor: {
     id: "combat_vigor",
     branch: "combat",
@@ -252,15 +252,15 @@ export const SKILL_NODES = {
     titleKey: "skills.node.combat_striking.title",
     descKey: "skills.node.combat_striking.desc"
   },
-  combat_crit: {
-    id: "combat_crit",
+  combat_cooking: {
+    id: "combat_cooking",
     branch: "combat",
     tier: 3,
     maxRank: 3,
     requires: { id: "combat_striking", rank: 2 },
-    emoji: "⚡",
-    titleKey: "skills.node.combat_crit.title",
-    descKey: "skills.node.combat_crit.desc"
+    emoji: "🍳",
+    titleKey: "skills.node.combat_cooking.title",
+    descKey: "skills.node.combat_cooking.desc"
   },
 
   // Branch 5: Luck & Fortune (Sorte & Fortuna)
@@ -298,10 +298,10 @@ export const SKILL_NODES = {
 
 export const SKILL_NODE_IDS = Object.keys(SKILL_NODES);
 
-/** Steeper difficulty curve for high-level progression */
+/** 5x steeper difficulty curve for high-level progression */
 export function xpForLevel(level = 1) {
   const lvl = Math.max(1, Math.floor(Number(level) || 1));
-  return 85 + (lvl - 1) * 65 + Math.pow(lvl, 1.2) * 15;
+  return 350 + (lvl - 1) * 280 + Math.pow(lvl, 1.4) * 65;
 }
 
 export function normalizeSkillsState(raw) {
