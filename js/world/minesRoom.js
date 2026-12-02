@@ -10,6 +10,7 @@ import { drawSpeechBubble } from "./renderer.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
 import { itemIcon, itemName } from "../data/items.js";
+import { triggerPlayerAction, getActivePlayerAction, spawnMineHitFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 
 export const MINES_W = 26;
 export const MINES_H = 16;
@@ -23,6 +24,7 @@ let lastForcedRespawnPollAt = 0;
 const prevRockHp = new Map();       // rockId -> last known hp
 const seenSpawnStamp = new Map();   // rockId -> rock.spawnedAt already animated
 const rockSpawnAnims = new Map();   // rockId -> { startedAt, durationMs, landed, sparks }
+const rockHitAnims = new Map();     // rockId -> { startedAt, durationMs, dirX, dirY }
 
 export const MINES_NPCS = [
   {
@@ -88,6 +90,8 @@ export function startMinesSync() {
   prevRockHp.clear();
   seenSpawnStamp.clear();
   rockSpawnAnims.clear();
+  rockHitAnims.clear();
+  clearActionEffects("mines");
   fetchMinesState();
   syncTimer = setInterval(fetchMinesState, 3000);
 }
@@ -97,6 +101,7 @@ export function stopMinesSync() {
     clearInterval(syncTimer);
     syncTimer = null;
   }
+  clearActionEffects("mines");
 }
 
 async function fetchMinesState() {
@@ -199,7 +204,7 @@ export function focusLabelMines(f) {
   return null;
 }
 
-export async function performMinesAction(f, handleLeaveMines) {
+export async function performMinesAction(f, handleLeaveMines, actor = null) {
   if (!f) return;
   if (f.kind === "exit") {
     handleLeaveMines();
@@ -225,6 +230,14 @@ export async function performMinesAction(f, handleLeaveMines) {
       return;
     }
 
+    if (actor) {
+      const dx = rock.x + 0.5 - actor.x;
+      const dy = rock.y + 0.5 - actor.y;
+      if (Math.abs(dx) > Math.abs(dy)) actor.dir = dx > 0 ? "right" : "left";
+      else if (Math.abs(dy) > 0.15) actor.dir = dy > 0 ? "down" : "up";
+      triggerPlayerAction(actor, "mine", { tx: rock.x, ty: rock.y, tier: rock.tier });
+    }
+
     playMineHit();
 
     try {
@@ -246,6 +259,27 @@ export async function performMinesAction(f, handleLeaveMines) {
 
       remoteRocks[rock.id] = data.rock;
       prevRockHp.set(rock.id, data.rock.hp);
+
+      const dxHit = actor ? rock.x + 0.5 - actor.x : 0;
+      const dyHit = actor ? rock.y + 0.5 - actor.y : 0;
+      const distHit = Math.hypot(dxHit, dyHit) || 1;
+      if (!data.broken) {
+        rockHitAnims.set(rock.id, {
+          startedAt: Date.now(),
+          durationMs: 260,
+          dirX: dxHit / distHit,
+          dirY: dyHit / distHit
+        });
+      }
+      spawnMineHitFx({
+        room: "mines",
+        rock,
+        broken: !!data.broken,
+        tier: rock.tier,
+        fromX: actor?.x,
+        fromY: actor?.y,
+        loot: data.loot
+      });
 
       // Deduct local energy & commit to Firebase
       const nextEnergy = Math.max(0, curEnergy - data.energyCost);
@@ -754,13 +788,38 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
           }
         }
 
-        // Normal resting 3D rock with cast down-right shadow
+        // Normal resting 3D rock with cast down-right shadow + hit recoil shake
+        let hitOffsetX = 0;
+        let hitOffsetY = 0;
+        let hitFlash = 0;
+        const hitAnim = rockHitAnims.get(rock.id);
+        if (hitAnim) {
+          const ht = (nowMs - hitAnim.startedAt) / hitAnim.durationMs;
+          if (ht >= 1) {
+            rockHitAnims.delete(rock.id);
+          } else {
+            const amp = Math.sin(ht * Math.PI * 3) * (1 - ht) * 3.4;
+            hitOffsetX = hitAnim.dirX * amp;
+            hitOffsetY = hitAnim.dirY * amp * 0.6;
+            hitFlash = ht < 0.4 ? 1 - ht / 0.4 : 0;
+          }
+        }
+
         ctx.fillStyle = "rgba(0,0,0,0.38)";
         ctx.beginPath();
         ctx.ellipse(cxRock + 3, groundY, 13, 5, 0.1, 0, Math.PI * 2);
         ctx.fill();
 
-        draw3DOreRock(ctx, cxRock, cyRock, rock.tier, hpRatio, g.time, seed);
+        draw3DOreRock(ctx, cxRock + hitOffsetX, cyRock + hitOffsetY, rock.tier, hpRatio, g.time, seed);
+        if (hitFlash > 0.05) {
+          ctx.save();
+          ctx.globalAlpha = hitFlash * 0.45;
+          ctx.fillStyle = "#fff8d6";
+          ctx.beginPath();
+          ctx.arc(cxRock + hitOffsetX, cyRock + hitOffsetY - 2, 13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         // HP bar if damaged
         if (rock.hp < rock.maxHp) {
@@ -793,15 +852,26 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
     if ((o.p.room || "world") !== "mines") continue;
     entities.push({
       y: o.p.dy * TILE_SIZE,
-      draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, { dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m })
+      draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, {
+        dir: o.p.d || "down",
+        phase: o.p.phase,
+        moving: !!o.p.m,
+        action: getActivePlayerAction(o.p, nowMs)
+      })
     });
   }
   entities.push({
     y: g.me.y * TILE_SIZE,
-    draw: () => drawCharacter(ctx, g.me.x * TILE_SIZE, g.me.y * TILE_SIZE, look, { dir: g.me.dir, phase: g.me.phase, moving: g.me.moving })
+    draw: () => drawCharacter(ctx, g.me.x * TILE_SIZE, g.me.y * TILE_SIZE, look, {
+      dir: g.me.dir,
+      phase: g.me.phase,
+      moving: g.me.moving,
+      action: getActivePlayerAction(g.me, nowMs)
+    })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawActionEffects(ctx, "mines", nowMs);
 
   // Name tags & speech bubbles
   for (const npc of MINES_NPCS) {

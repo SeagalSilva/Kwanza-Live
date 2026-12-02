@@ -1,7 +1,7 @@
 // Planting and harvesting, on the public farm and on private lands.
 import { S, now, inv } from "../state.js";
 import { serverTimestamp, increment } from "../firebase.js";
-import { CROPS } from "../data/crops.js";
+import { CROPS, getCropPhase, evaluateCropState } from "../data/crops.js";
 import { seedId, cropItemId } from "../data/items.js";
 import { PUBLIC_FARM_LIMIT, WITHER_AFTER_RIPE_MS } from "../config.js";
 import { t } from "../i18n.js";
@@ -9,6 +9,9 @@ import { toast } from "../ui/toast.js";
 import { fmtTime } from "../utils.js";
 import { commit, savePath } from "./db.js";
 import { playPlant, playHarvest } from "./audio.js";
+import { triggerPlayerAction, spawnPlantFx, spawnHarvestFx, spawnClearFx } from "../world/actionFx.js";
+
+export { getCropPhase };
 
 export const tilePath = (scope, key) =>
   scope === "public" ? `world/publicFarm/${key}` : `world/landTiles/${scope}/${key}`;
@@ -16,15 +19,9 @@ export const tilePath = (scope, key) =>
 export const tileData = (scope, key) =>
   scope === "public" ? S.farm[key] : (S.landTiles[scope] || {})[key];
 
-/** empty | growing | ripe | withered  (+ progress / seconds left) */
+/** empty | growing | ripe | withered  (+ progress / phase / seconds left) */
 export function cropState(tile) {
-  if (!tile || !CROPS[tile.crop]) return { stage: "empty" };
-  const grow = CROPS[tile.crop].grow * 1000;
-  const at = typeof tile.at === "number" ? tile.at : now();
-  const elapsed = now() - at;
-  if (elapsed < grow) return { stage: "growing", progress: Math.max(0, elapsed / grow), left: (grow - elapsed) / 1000 };
-  if (tile.ttl && elapsed > tile.ttl) return { stage: "withered" };
-  return { stage: "ripe", progress: 1 };
+  return evaluateCropState(tile, now());
 }
 
 /** Public land is open to everybody; a private land only to its owner. */
@@ -40,7 +37,12 @@ async function guarded(key, fn) {
   try { await fn(); } finally { busy.delete(key); }
 }
 
-export async function interactTile(scope, key) {
+function parseTileCoords(key) {
+  const [tx, ty] = String(key || "0_0").split("_").map(Number);
+  return { tx: Number.isFinite(tx) ? tx : 0, ty: Number.isFinite(ty) ? ty : 0 };
+}
+
+export async function interactTile(scope, key, actor = null) {
   if (!canUseScope(scope)) { toast(t("msg.notYourLand"), "bad"); return; }
   const tile = tileData(scope, key);
   const st = cropState(tile);
@@ -50,18 +52,21 @@ export async function interactTile(scope, key) {
       toast(t("msg.landNotFarmMode"), "bad");
       return;
     }
-    return plant(scope, key);
+    return plant(scope, key, actor);
   }
 
   const crop = t(`crop.${tile.crop}`);
   const owner = tile.byName || "?";
-  if (st.stage === "growing") { toast(t("msg.growing", { crop, time: fmtTime(st.left), name: owner })); return; }
-  if (st.stage === "withered") return clearTile(scope, key);
+  if (st.stage === "growing") {
+    toast(t("msg.growingPhase", { crop, phase: st.phase, max: st.maxPhases, time: fmtTime(st.left), name: owner }));
+    return;
+  }
+  if (st.stage === "withered") return clearTile(scope, key, actor);
   if (tile.by !== S.uid) { toast(t("msg.belongsTo", { crop, name: owner }), "bad"); return; }
-  return harvest(scope, key, tile);
+  return harvest(scope, key, tile, actor);
 }
 
-async function plant(scope, key) {
+async function plant(scope, key, actor = null) {
   const cropId = S.selectedSeed;
   const c = CROPS[cropId];
   const seed = seedId(cropId);
@@ -71,6 +76,9 @@ async function plant(scope, key) {
     const mine = Object.values(S.farm).filter((x) => x && x.by === S.uid).length;
     if (mine >= PUBLIC_FARM_LIMIT) { toast(t("msg.limitPublic", { n: PUBLIC_FARM_LIMIT }), "bad"); return; }
   }
+
+  const { tx, ty } = parseTileCoords(key);
+  if (actor) triggerPlayerAction(actor, "plant", { tx, ty, cropId });
 
   await guarded(key, async () => {
     const ok = await commit({
@@ -82,13 +90,18 @@ async function plant(scope, key) {
     }, "msg.tileTaken");
     if (ok) {
       playPlant();
+      if (actor) triggerPlayerAction(actor, "plant", { tx, ty, cropId });
+      spawnPlantFx({ room: "world", tx, ty, cropId, fromX: actor?.x, fromY: actor?.y });
       toast(t("msg.planted", { crop: t(`crop.${cropId}`) }), "good");
     }
   });
 }
 
-async function harvest(scope, key, tile) {
+async function harvest(scope, key, tile, actor = null) {
   const c = CROPS[tile.crop];
+  const { tx, ty } = parseTileCoords(key);
+  if (actor) triggerPlayerAction(actor, "harvest", { tx, ty, cropId: tile.crop });
+
   await guarded(key, async () => {
     const ok = await commit({
       [tilePath(scope, key)]: null,
@@ -96,15 +109,30 @@ async function harvest(scope, key, tile) {
     });
     if (ok) {
       playHarvest();
+      if (actor) triggerPlayerAction(actor, "harvest", { tx, ty, cropId: tile.crop });
+      spawnHarvestFx({
+        room: "world",
+        tx,
+        ty,
+        cropId: tile.crop,
+        yieldQty: c.yield,
+        toX: actor?.x,
+        toY: actor?.y
+      });
       toast(t("msg.harvested", { n: c.yield, crop: t(`crop.${tile.crop}`), icon: c.emoji }), "good");
     }
   });
 }
 
 /** Abandoned (withered) crops can be cleared by anybody — it frees the tile. */
-async function clearTile(scope, key) {
+async function clearTile(scope, key, actor = null) {
+  const { tx, ty } = parseTileCoords(key);
+  if (actor) triggerPlayerAction(actor, "harvest", { tx, ty, durationMs: 360 });
   await guarded(key, async () => {
     const ok = await commit({ [tilePath(scope, key)]: null });
-    if (ok) toast(t("msg.cleared"));
+    if (ok) {
+      spawnClearFx({ room: "world", tx, ty });
+      toast(t("msg.cleared"));
+    }
   });
 }

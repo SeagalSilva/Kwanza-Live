@@ -8,9 +8,9 @@ import { mergeRemotePlayerLandOps } from "./lands.js";
 const STALE_MS = 60_000;
 let offs = [];
 let myRef = null;
-let lastSent = { x: 0, y: 0, d: "", t: 0 };
+let lastSent = { x: 0, y: 0, d: "", t: 0, actSeq: 0 };
 
-const PRESENCE_FIELDS = ["name", "look", "x", "y", "d", "m", "room", "t", "chat"];
+const PRESENCE_FIELDS = ["name", "look", "x", "y", "d", "m", "room", "t", "chat", "act"];
 
 export function startPresence(me) {
   stopPresence();
@@ -58,11 +58,26 @@ const round = (n) => Math.round(n * 100) / 100;
 export function publishPosition(me) {
   if (!myRef) return;
   const x = round(me.x), y = round(me.y), room = S.room || "world";
-  const changed = x !== lastSent.x || y !== lastSent.y || me.dir !== lastSent.d || room !== lastSent.room;
-  const heartbeat = Date.now() - lastSent.t > 15_000;
+  const nowMs = Date.now();
+  const hasAction = !!(me.action && nowMs - me.action.startedAt < me.action.durationMs);
+  const actSeq = hasAction ? me.action.seq : 0;
+  const changed = x !== lastSent.x || y !== lastSent.y || me.dir !== lastSent.d || room !== lastSent.room || actSeq !== lastSent.actSeq;
+  const heartbeat = nowMs - lastSent.t > 15_000;
   if (!changed && !heartbeat) return;
-  lastSent = { x, y, d: me.dir, room, t: Date.now() };
-  update(myRef, { x, y, d: me.dir, m: me.moving ? 1 : 0, room, t: serverTimestamp() }).catch(() => {});
+  lastSent = { x, y, d: me.dir, room, t: nowMs, actSeq };
+  const payload = { x, y, d: me.dir, m: me.moving ? 1 : 0, room, t: serverTimestamp() };
+  if (hasAction) {
+    payload.act = {
+      k: me.action.kind,
+      at: nowMs,
+      d: me.action.dir || me.dir,
+      tx: me.action.tx ?? null,
+      ty: me.action.ty ?? null
+    };
+  } else if (lastSent.actSeq === 0) {
+    payload.act = null;
+  }
+  update(myRef, payload).catch(() => {});
 }
 
 export const isFresh = (p) => !p.t || now() - p.t < STALE_MS;

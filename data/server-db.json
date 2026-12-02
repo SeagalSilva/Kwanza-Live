@@ -1,27 +1,20 @@
 {
-  "chatMessages": [
-    {
-      "id": 2,
-      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-      "name": "SeagalSilva",
-      "text": "Biscoito",
-      "time": 1796229678780
-    },
-    {
-      "id": 3,
-      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-      "name": "SeagalSilva",
-      "text": "Estas a olhar o quê chavalo",
-      "time": 1796229881012
-    }
-  ],
+  "chatMessages": [],
   "nextMsgId": 4,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997905,
-      "depositedPP": 6120,
-      "readyToClaimBronze": 0,
+      "cycleId": 997906,
+      "depositedPP": 0,
+      "readyToClaimBronze": 368,
       "history": [
+        {
+          "cycleId": 997905,
+          "depositedPP": 7366,
+          "bronzeEarned": 368,
+          "completedAt": 1796230800000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997904,
           "depositedPP": 19962,
@@ -197,7 +190,7 @@
         }
       ],
       "name": "SeagalSilva",
-      "firstDepositedAt": 1796229918555,
+      "firstDepositedAt": 0,
       "claimedShiftCycles": {
         "997608": 1795707146177,
         "997613": 1795707146177,
@@ -226,12 +219,12 @@
         "2026-12-01": 1796169632235
       },
       "pendingDailyClaims": {},
-      "updatedAt": 1796229918555,
+      "updatedAt": 1796230309376,
       "pendingDailyClaim": null,
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997905,
+      "cycleId": 997906,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -267,7 +260,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997905,
+      "cycleId": 997906,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -303,7 +296,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997905,
+      "cycleId": 997906,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -332,7 +325,7 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997905,
+      "cycleId": 997906,
       "depositedPP": 0,
       "readyToClaimBronze": 4715,
       "history": [
@@ -387,10 +380,18 @@
       "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997905,
-      "depositedPP": 3267,
-      "readyToClaimBronze": 1,
+      "cycleId": 997906,
+      "depositedPP": 1971,
+      "readyToClaimBronze": 164,
       "history": [
+        {
+          "cycleId": 997905,
+          "depositedPP": 3267,
+          "bronzeEarned": 163,
+          "completedAt": 1796230800000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997904,
           "depositedPP": 21,
@@ -423,10 +424,10 @@
         }
       ],
       "name": "KennyCosta",
-      "firstDepositedAt": 1796229878722
+      "firstDepositedAt": 1796230890586
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997905,
+      "cycleId": 997906,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -473,7 +474,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997905,
+      "cycleId": 997906,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -489,7 +490,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997905,
+      "cycleId": 997906,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -506,10 +507,19 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997905,
+      "cycleId": 997906,
       "depositedPP": 0,
-      "readyToClaimBronze": 0,
-      "history": [],
+      "readyToClaimBronze": 112,
+      "history": [
+        {
+          "cycleId": 997905,
+          "depositedPP": 2259,
+          "bronzeEarned": 112,
+          "completedAt": 1796230800000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
       "claimedShiftCycles": {},
       "pendingTx": {},
       "pendingClaim": null,
@@ -519,7 +529,8 @@
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
       "dailyHistory": [],
-      "name": "Imad"
+      "name": "Imad",
+      "firstDepositedAt": 0
     }
   },
   "govState": {
@@ -700,7 +711,14 @@
       "customLands": [],
       "updatedAt": 1795888140633
     },
-    "updatedAt": 1796170933262,
+    "signBannerBroadcast": {
+      "id": "1796230230661_9w2f5",
+      "triggeredAt": 1796230230661,
+      "countdownMs": 10000,
+      "labelKey": "ad.signTitle",
+      "byUid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1"
+    },
+    "updatedAt": 1796230230661,
     "mapUpdatedAt": 1796170933262
   },
   "landOperations": {
@@ -982,12 +1000,12 @@
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
-            "points": 199425,
-            "earnedPoints": 157727,
+            "points": 200671,
+            "earnedPoints": 158973,
             "unspentEarnedPoints": 0,
-            "depositedPoints": 199425,
+            "depositedPoints": 200671,
             "firstEarnedAt": 1796169673563,
-            "updatedAt": 1796229918555
+            "updatedAt": 1796230309376
           },
           "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
             "name": "EmersonLopes",
@@ -1005,16 +1023,16 @@
             "unspentEarnedPoints": 0,
             "depositedPoints": 161222,
             "firstEarnedAt": 1796170905854,
-            "updatedAt": 1796227877135
+            "updatedAt": 1796230321182
           },
           "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
             "name": "KennyCosta",
-            "points": 3319,
-            "earnedPoints": 1629,
+            "points": 5290,
+            "earnedPoints": 2791,
             "unspentEarnedPoints": 0,
-            "depositedPoints": 3319,
+            "depositedPoints": 5290,
             "firstEarnedAt": 1796226225206,
-            "updatedAt": 1796229893408
+            "updatedAt": 1796230917040
           },
           "unk1mPzlBfdNX99EcomgXXrBKvS2": {
             "name": "FersonSantos23",
@@ -1027,12 +1045,12 @@
           },
           "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
             "name": "Imad",
-            "points": 664,
-            "earnedPoints": 664,
-            "unspentEarnedPoints": 664,
-            "depositedPoints": 0,
+            "points": 6279,
+            "earnedPoints": 4491,
+            "unspentEarnedPoints": 397,
+            "depositedPoints": 5882,
             "firstEarnedAt": 1796229724669,
-            "updatedAt": 1796229913914
+            "updatedAt": 1796230828792
           }
         }
       }

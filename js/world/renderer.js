@@ -15,7 +15,9 @@ import { renderWorkstationRoom } from "./workstationRoom.js";
 import { renderForestRoom } from "./forestRoom.js";
 import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisuals.js";
 import { drawBuilding } from "./buildings.js";
-import { hash2, colorFromString } from "../utils.js";
+import { drawCropVisual } from "./cropVisuals.js";
+import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
+import { hash2 } from "../utils.js";
 
 export const view = { cw: 0, ch: 0, zoom: 1, dpr: 1, camX: 0, camY: 0 };
 
@@ -192,31 +194,20 @@ function drawFence(ctx, tx, ty) {
   ctx.fillStyle = col; ctx.fillRect(cx - 3, y + 5, 6, 21);
 }
 
-// ── crops ────────────────────────────────────────────────────
+// ── crops (5-phase botanical visuals delegated to ./cropVisuals.js) ──
 function drawCrop(ctx, tx, ty, scope, key, time) {
   const tile = tileData(scope, key);
   if (!tile) return;
-  const st = cropState(tile);
-  const x = tx * TILE, y = ty * TILE, cx = x + TILE / 2, cy = y + TILE / 2;
-  const mine = tile.by === S.uid;
-
-  if (st.stage === "growing") {
-    emoji(ctx, st.progress < 0.5 ? "🌱" : "🌿", cx, cy + 1, st.progress < 0.5 ? 15 : 20);
-    ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(x + 5, y + TILE - 7, TILE - 10, 4);
-    ctx.fillStyle = "#59d17a"; ctx.fillRect(x + 5, y + TILE - 7, (TILE - 10) * st.progress, 4);
-  } else if (st.stage === "ripe") {
-    const bob = Math.sin(time * 4 + tx) * 1.5;
-    if (mine) { ctx.strokeStyle = `rgba(245,197,24,${0.5 + Math.sin(time * 5) * 0.3})`; ctx.lineWidth = 2; ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4); }
-    emoji(ctx, CROPS[tile.crop].emoji, cx, cy + bob, 22);
-    if (mine) emoji(ctx, "✨", x + TILE - 7, y + 8 + bob, 9);
-  } else if (st.stage === "withered") {
-    emoji(ctx, "🥀", cx, cy, 18);
-  }
-  // owner marker (public farm only)
-  if (scope === "public" && tile.by) {
-    ctx.fillStyle = mine ? "#f5c518" : colorFromString(tile.by);
-    ctx.beginPath(); ctx.arc(x + 5, y + 5, 2.6, 0, Math.PI * 2); ctx.fill();
-  }
+  const state = cropState(tile);
+  drawCropVisual(ctx, {
+    tx,
+    ty,
+    tile,
+    state,
+    scope,
+    time,
+    isMine: tile.by === S.uid
+  });
 }
 
 // ── trees (buildings delegated to ./buildings.js) ─────────────
@@ -428,18 +419,30 @@ export function render(ctx, g) {
   }
 
   const look = sanitizeLook(S.profile?.look);
+  const actNowMs = Date.now();
   for (const o of g.others) {
     entities.push({
       y: o.p.dy * TILE,
-      draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, { dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m })
+      draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
+        dir: o.p.d || "down",
+        phase: o.p.phase,
+        moving: !!o.p.m,
+        action: getActivePlayerAction(o.p, actNowMs)
+      })
     });
   }
   entities.push({
     y: g.me.y * TILE,
-    draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, { dir: g.me.dir, phase: g.me.phase, moving: g.me.moving })
+    draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
+      dir: g.me.dir,
+      phase: g.me.phase,
+      moving: g.me.moving,
+      action: getActivePlayerAction(g.me, actNowMs)
+    })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawActionEffects(ctx, "world", actNowMs);
 
   // ── labels (drawn on top) ──
   const f = PUBLIC_FARM;

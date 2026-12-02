@@ -146,7 +146,7 @@ export function focusLabel(f) {
     const c = CROPS[S.selectedSeed];
     return `${c.emoji} ${t("act.plant")}`;
   }
-  if (st.stage === "growing") return `⏳ ${t("act.inspect")}`;
+  if (st.stage === "growing") return `⏳ ${t("act.inspectPhase", { phase: st.phase, max: st.maxPhases })}`;
   if (st.stage === "withered") return `🧹 ${t("act.clear")}`;
   return tile.by === S.uid ? `🧺 ${t("act.harvest")}` : `👀 ${t("act.inspect")}`;
 }
@@ -157,7 +157,7 @@ export function perform(f) {
     return performCasinoAction(f, handleLeaveCasino);
   }
   if (S.room === "mines") {
-    return performMinesAction(f, handleLeaveMines);
+    return performMinesAction(f, handleLeaveMines, me);
   }
   if (S.room === "dungeon") {
     return performDungeonAction(f, handleLeaveDungeon, me);
@@ -198,7 +198,7 @@ export function perform(f) {
   // face the tile
   const dx = f.tx + 0.5 - me.x, dy = f.ty + 0.5 - me.y;
   if (Math.abs(dx) > Math.abs(dy)) me.dir = dx > 0 ? "right" : "left"; else if (Math.abs(dy) > 0.2) me.dir = dy > 0 ? "down" : "up";
-  interactTile(f.scope, f.key);
+  interactTile(f.scope, f.key, me);
 }
 
 /** Tap/click on the world at tile coords (wx, wy). */

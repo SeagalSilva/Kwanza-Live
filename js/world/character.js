@@ -14,10 +14,10 @@ function shadeHex(hex, amt) {
 
 /**
  * Draw a character with its feet at (x, y).
- * opts: { dir: 'down'|'up'|'left'|'right', phase, moving, scale }
+ * opts: { dir: 'down'|'up'|'left'|'right', phase, moving, scale, action }
  */
 export function drawCharacter(ctx, x, y, look, opts = {}) {
-  const { dir = "down", phase = 0, moving = false, scale = 1 } = opts;
+  const { dir = "down", phase = 0, moving = false, scale = 1, action = null } = opts;
   const skin = SKINS[look.skin] ?? SKINS[0];
   const skinDark = shadeHex(skin, -24);
   const skinLight = shadeHex(skin, 14);
@@ -31,7 +31,47 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
 
   const swing = moving ? Math.sin(phase) * 2.8 : 0;
   const armSwing = moving ? Math.sin(phase) * 2.2 : 0;
-  const bob = moving ? Math.abs(Math.sin(phase)) * 1.6 : Math.sin(phase * 0.6) * 0.35;
+  const actKind = action && action.kind ? action.kind : null;
+  const actT = actKind ? Math.max(0, Math.min(1, Number(action.t) || 0)) : 0;
+
+  let actionBob = 0;
+  let leanX = 0;
+  let bodyTilt = 0;
+  const faceDirSign = dir === "left" ? -1 : dir === "right" ? 1 : 0;
+  if (actKind === "plant") {
+    const crouch = Math.sin(actT * Math.PI);
+    actionBob = -crouch * 2.8;
+    leanX = faceDirSign * crouch * 2.2;
+    bodyTilt = faceDirSign * crouch * 0.1;
+  } else if (actKind === "harvest") {
+    if (actT < 0.44) {
+      const c = Math.sin((actT / 0.44) * Math.PI * 0.5);
+      actionBob = -c * 2.6;
+      leanX = faceDirSign * c * 1.8;
+    } else {
+      const lift = Math.sin(((actT - 0.44) / 0.56) * Math.PI);
+      actionBob = lift * 3.4;
+      leanX = -faceDirSign * lift * 0.8;
+    }
+  } else if (actKind === "mine") {
+    if (actT < 0.40) {
+      const w = actT / 0.40;
+      leanX = -faceDirSign * w * 2.0;
+      bodyTilt = -faceDirSign * w * 0.14;
+      actionBob = w * 1.2;
+    } else if (actT < 0.68) {
+      const p = (actT - 0.40) / 0.28;
+      leanX = faceDirSign * p * 3.2;
+      bodyTilt = faceDirSign * p * 0.18;
+      actionBob = -Math.sin(p * Math.PI) * 2.2;
+    } else {
+      const r = 1 - (actT - 0.68) / 0.32;
+      leanX = faceDirSign * r * 2.2;
+      bodyTilt = faceDirSign * r * 0.1;
+    }
+  }
+
+  const bob = (moving ? Math.abs(Math.sin(phase)) * 1.6 : Math.sin(phase * 0.6) * 0.35) + actionBob;
   const side = dir === "left" || dir === "right";
   const sx = dir === "left" ? -1.4 : dir === "right" ? 1.4 : 0;
   const outline = "rgba(18,14,12,0.78)";
@@ -71,7 +111,8 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
   ctx.fillStyle = "rgba(0,0,0,0.24)";
   ctx.beginPath(); ctx.ellipse(0, 0.2, 6.2, 2.2, 0, 0, Math.PI * 2); ctx.fill();
 
-  ctx.translate(0, -bob);
+  ctx.translate(leanX, -bob);
+  if (bodyTilt) ctx.rotate(bodyTilt);
 
   // Back hair layer (afro / long)
   if (style === 1) {
@@ -104,20 +145,55 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
   }
 
   // Arms helper
-  const drawArm = (ax, yShift) => {
+  let frontArmRot = 0;
+  let backArmRot = 0;
+  let armRaiseY = 0;
+  if (actKind === "plant") {
+    const p = Math.sin(actT * Math.PI);
+    frontArmRot = (dir === "left" ? 0.85 : -0.85) * p;
+    backArmRot = (dir === "left" ? 0.55 : -0.55) * p;
+    armRaiseY = p * 2.2;
+  } else if (actKind === "harvest") {
+    const reach = actT < 0.45 ? actT / 0.45 : Math.max(0, 1 - (actT - 0.45) / 0.35);
+    const lift = actT >= 0.45 ? Math.sin(((actT - 0.45) / 0.55) * Math.PI) : 0;
+    frontArmRot = (dir === "left" ? 0.75 : -0.75) * reach - lift * 0.4;
+    backArmRot = -frontArmRot * 0.6;
+    armRaiseY = reach * 2.2 - lift * 4.5;
+  } else if (actKind === "mine") {
+    const sgn = dir === "left" ? -1 : 1;
+    if (actT < 0.40) {
+      const w = actT / 0.40;
+      frontArmRot = -sgn * w * 1.45;
+      backArmRot = -sgn * w * 1.1;
+      armRaiseY = -w * 3.2;
+    } else if (actT < 0.68) {
+      const p = (actT - 0.40) / 0.28;
+      frontArmRot = sgn * (-1.45 + p * 2.25);
+      backArmRot = sgn * (-1.1 + p * 1.65);
+      armRaiseY = -3.2 + p * 4.4;
+    } else {
+      const rec = 1 - (actT - 0.68) / 0.32;
+      frontArmRot = sgn * 0.8 * rec;
+      backArmRot = sgn * 0.55 * rec;
+      armRaiseY = 1.2 * rec;
+    }
+  }
+
+  const drawArm = (ax, yShift, rot = 0) => {
     ctx.save();
-    ctx.translate(0, yShift);
-    rrect(ax, -21.5, 3.4, 6.2, 1.6, shirtDark, outline, 0.8);
-    rrect(ax + 0.1, -16.2, 3.2, 3.2, 1.4, skin, outline, 0.75);
+    ctx.translate(ax + 1.7, -20.5 + yShift);
+    if (rot) ctx.rotate(rot);
+    rrect(-1.7, -1.0, 3.4, 6.2, 1.6, shirtDark, outline, 0.8);
+    rrect(-1.6, 4.3, 3.2, 3.2, 1.4, skin, outline, 0.75);
     ctx.restore();
   };
 
   // Back arm when facing sideways
   if (side) {
-    drawArm(-1.7 - sx * 0.8, -armSwing * 0.6);
+    drawArm(-1.7 - sx * 0.8, -armSwing * 0.6 + armRaiseY * 0.6, backArmRot);
   } else {
-    drawArm(-9.6, armSwing * 0.7);
-    drawArm(6.2, -armSwing * 0.7);
+    drawArm(-9.6, armSwing * 0.7 + armRaiseY, backArmRot);
+    drawArm(6.2, -armSwing * 0.7 + armRaiseY, frontArmRot);
   }
 
   // Torso / Jacket / Shirt
@@ -153,7 +229,7 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
 
   // Front arm in side view
   if (side) {
-    drawArm(-1.6 + sx * 1.15, armSwing * 0.8);
+    drawArm(-1.6 + sx * 1.15, armSwing * 0.8 + armRaiseY, frontArmRot);
   }
 
   // Ears
@@ -260,6 +336,83 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
+  }
+
+  // Active tool / prop overlay for plant, harvest, and mine animations
+  if (actKind === "mine") {
+    const sgn = dir === "left" ? -1 : 1;
+    let pickAngle;
+    if (actT < 0.40) {
+      const w = actT / 0.40;
+      pickAngle = -sgn * (0.45 + w * 1.45);
+    } else if (actT < 0.68) {
+      const p = (actT - 0.40) / 0.28;
+      pickAngle = sgn * (-1.9 + p * 2.95);
+    } else {
+      const r = 1 - (actT - 0.68) / 0.32;
+      pickAngle = sgn * (1.05 * r - 0.35 * (1 - r));
+    }
+
+    const pivotX = dir === "left" ? -6.5 : dir === "right" ? 6.5 : 6.2;
+    const pivotY = dir === "up" ? -21 : -17 + armRaiseY * 0.6;
+
+    // Motion slash arc during rapid downswing
+    if (actT >= 0.38 && actT <= 0.68) {
+      const arcAlpha = Math.sin(((actT - 0.38) / 0.30) * Math.PI) * 0.72;
+      ctx.save();
+      ctx.globalAlpha = arcAlpha;
+      ctx.strokeStyle = "#fff5c0";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      if (dir === "left") ctx.arc(pivotX, pivotY, 17, Math.PI * 0.85, Math.PI * 1.45);
+      else ctx.arc(pivotX, pivotY, 17, -Math.PI * 0.45, Math.PI * 0.15);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(pivotX, pivotY);
+    ctx.rotate(pickAngle);
+    // Wooden pickaxe shaft
+    rrect(-1.3, -15.5, 2.6, 16.5, 1, "#7c4a21", outline, 0.7);
+    // Curved steel pick head
+    ctx.fillStyle = "#cfd8dc";
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-8 * sgn, -13);
+    ctx.quadraticCurveTo(0, -18.5, 9.5 * sgn, -11.5);
+    ctx.lineTo(7.5 * sgn, -9.8);
+    ctx.quadraticCurveTo(0, -14.8, -6.2 * sgn, -11.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Sharp gleaming edge tip
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(8.2 * sgn, -11.4, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (actKind === "plant" && actT < 0.75) {
+    const sgn = dir === "left" ? -1 : dir === "right" ? 1 : 0.4;
+    const drop = Math.sin((actT / 0.75) * Math.PI);
+    const hx = sgn * (5 + drop * 3);
+    const hy = -14 + drop * 6;
+    ctx.fillStyle = "#ffe066";
+    ctx.beginPath(); ctx.arc(hx, hy, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#95ed7b";
+    ctx.beginPath(); ctx.arc(hx + sgn * 2.2, hy + 2.5, 1.3, 0, Math.PI * 2); ctx.fill();
+  } else if (actKind === "harvest" && actT >= 0.35) {
+    const lift = Math.sin(((actT - 0.35) / 0.65) * Math.PI);
+    const bx = sx * 2.5;
+    const by = -18 - lift * 6;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, lift * 1.4);
+    ctx.fillStyle = "#5ad64f";
+    ctx.beginPath(); ctx.ellipse(bx - 2, by, 4.2, 2.4, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffe066";
+    ctx.beginPath(); ctx.ellipse(bx + 2, by - 1, 3.6, 2.2, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   ctx.restore();
