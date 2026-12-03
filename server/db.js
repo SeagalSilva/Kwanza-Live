@@ -249,9 +249,11 @@ function createDefaultData() {
       recentWins: []
     },
     mines: {
+      byCity: {},
       rocks: {}
     },
     forest: {
+      byCity: {},
       trees: {}
     },
     adExemptions: {},
@@ -389,8 +391,14 @@ function mergeDefaults(loaded) {
       pendingPayouts: cas.pendingPayouts && typeof cas.pendingPayouts === "object" ? cas.pendingPayouts : {},
       recentWins: Array.isArray(cas.recentWins) ? cas.recentWins : []
     },
-    mines: loaded.mines && typeof loaded.mines === "object" ? loaded.mines : { rocks: {} },
-    forest: loaded.forest && typeof loaded.forest === "object" ? loaded.forest : { trees: {} },
+    mines: {
+      byCity: loaded.mines?.byCity && typeof loaded.mines.byCity === "object" ? loaded.mines.byCity : {},
+      rocks: loaded.mines?.rocks && typeof loaded.mines.rocks === "object" ? loaded.mines.rocks : {}
+    },
+    forest: {
+      byCity: loaded.forest?.byCity && typeof loaded.forest.byCity === "object" ? loaded.forest.byCity : {},
+      trees: loaded.forest?.trees && typeof loaded.forest.trees === "object" ? loaded.forest.trees : {}
+    },
     adExemptions: loaded.adExemptions && typeof loaded.adExemptions === "object" ? loaded.adExemptions : {},
     userMail: loaded.userMail && typeof loaded.userMail === "object" ? loaded.userMail : {},
     billboardAds: loaded.billboardAds && typeof loaded.billboardAds === "object" ? loaded.billboardAds : {},

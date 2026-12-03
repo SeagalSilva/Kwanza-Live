@@ -1,9 +1,17 @@
 {
-  "chatMessages": [],
-  "nextMsgId": 7,
+  "chatMessages": [
+    {
+      "id": 7,
+      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+      "name": "SeagalSilva",
+      "text": "Eu só jogo",
+      "time": 1796313492779
+    }
+  ],
+  "nextMsgId": 8,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
@@ -265,7 +273,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -301,7 +309,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -337,7 +345,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -366,7 +374,7 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 5787,
       "history": [
@@ -457,10 +465,18 @@
       "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
-      "readyToClaimBronze": 882,
+      "readyToClaimBronze": 921,
       "history": [
+        {
+          "cycleId": 997951,
+          "depositedPP": 781,
+          "bronzeEarned": 39,
+          "completedAt": 1796313600000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997922,
           "depositedPP": 625,
@@ -556,7 +572,7 @@
       "firstDepositedAt": 0
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -615,7 +631,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -631,7 +647,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -661,7 +677,7 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -700,7 +716,7 @@
       "firstDepositedAt": 0
     },
     "XDluxhq4YkemLmwpCkoNa6HlFiF3": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -716,7 +732,7 @@
       "firstDepositedAt": 0
     },
     "YRpRQWlGMJXQfsisevlpjjr1n5M2": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -732,7 +748,7 @@
       "firstDepositedAt": 0
     },
     "GS31Jm095hciw9uRYWW3y1j7AKs1": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 5,
       "history": [
@@ -758,7 +774,7 @@
       "firstDepositedAt": 0
     },
     "fb15B2VlyzWM3Yl3XikLtRKyFtW2": {
-      "cycleId": 997950,
+      "cycleId": 997952,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -1432,12 +1448,12 @@
         "players": {
           "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
             "name": "KennyCosta",
-            "points": 1476,
-            "earnedPoints": 448,
-            "unspentEarnedPoints": 438,
-            "depositedPoints": 1038,
+            "points": 1845,
+            "earnedPoints": 474,
+            "unspentEarnedPoints": 26,
+            "depositedPoints": 1819,
             "firstEarnedAt": 1796260259460,
-            "updatedAt": 1796303162105
+            "updatedAt": 1796313248339
           },
           "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
             "name": "Gojo",
@@ -1446,7 +1462,7 @@
             "unspentEarnedPoints": 0,
             "depositedPoints": 3465,
             "firstEarnedAt": 1796260064211,
-            "updatedAt": 1796311214381
+            "updatedAt": 1796313788370
           },
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
@@ -1519,12 +1535,47 @@
             "depositedPoints": 0,
             "firstEarnedAt": 1796311398707,
             "updatedAt": 1796311398790
+          },
+          "u_gm_cap_1796312169971": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796312170119,
+            "updatedAt": 1796312170198
+          },
+          "u_gm_cap_1796313147282": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796313147427,
+            "updatedAt": 1796313147510
+          },
+          "u_gm_cap_1796313167382": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796313167552,
+            "updatedAt": 1796313167638
+          },
+          "u_gm_cap_1796313883825": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796313883994,
+            "updatedAt": 1796313884073
           }
         }
       }
     },
-    "pendingSellTx": {},
-    "gameMarketSellCounts": {}
+    "pendingSellTx": {}
   },
   "casino": {
     "machines": {
@@ -1628,366 +1679,958 @@
     ]
   },
   "mines": {
-    "rocks": {
-      "rock_1": {
-        "id": "rock_1",
-        "tier": "rare",
-        "hp": 0,
-        "maxHp": 3,
-        "x": 15,
-        "y": 10,
-        "respawnAt": 1796236104266,
-        "spawnedAt": 1796235921579
+    "byCity": {
+      "kwanza_central": {
+        "rock_1": {
+          "id": "rock_1",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 0,
+          "maxHp": 2,
+          "x": 10,
+          "y": 2,
+          "cycle": 0,
+          "respawnAt": 1796314005037,
+          "spawnedAt": 0,
+          "updatedAt": 1796313885481
+        },
+        "rock_2": {
+          "id": "rock_2",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 12,
+          "y": 8,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_3": {
+          "id": "rock_3",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 13,
+          "y": 4,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_4": {
+          "id": "rock_4",
+          "cityId": "kwanza_central",
+          "tier": "epic",
+          "hp": 8,
+          "maxHp": 8,
+          "x": 2,
+          "y": 10,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_5": {
+          "id": "rock_5",
+          "cityId": "kwanza_central",
+          "tier": "uncommon",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 8,
+          "y": 6,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_6": {
+          "id": "rock_6",
+          "cityId": "kwanza_central",
+          "tier": "uncommon",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 16,
+          "y": 7,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_7": {
+          "id": "rock_7",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 9,
+          "y": 5,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_8": {
+          "id": "rock_8",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 22,
+          "y": 13,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_9": {
+          "id": "rock_9",
+          "cityId": "kwanza_central",
+          "tier": "uncommon",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 22,
+          "y": 7,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_10": {
+          "id": "rock_10",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 3,
+          "y": 12,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_11": {
+          "id": "rock_11",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 19,
+          "y": 5,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_12": {
+          "id": "rock_12",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 15,
+          "y": 5,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_13": {
+          "id": "rock_13",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 20,
+          "y": 6,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_14": {
+          "id": "rock_14",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 7,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_15": {
+          "id": "rock_15",
+          "cityId": "kwanza_central",
+          "tier": "rare",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 10,
+          "y": 12,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_16": {
+          "id": "rock_16",
+          "cityId": "kwanza_central",
+          "tier": "uncommon",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 19,
+          "y": 10,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_17": {
+          "id": "rock_17",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 4,
+          "y": 10,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_18": {
+          "id": "rock_18",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 4,
+          "y": 8,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_19": {
+          "id": "rock_19",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 21,
+          "y": 4,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_20": {
+          "id": "rock_20",
+          "cityId": "kwanza_central",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 7,
+          "y": 2,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        }
       },
-      "rock_2": {
-        "id": "rock_2",
-        "tier": "uncommon",
-        "hp": 0,
-        "maxHp": 2,
-        "x": 22,
-        "y": 3,
-        "respawnAt": 1796236137938
-      },
-      "rock_3": {
-        "id": "rock_3",
-        "tier": "uncommon",
-        "hp": 0,
-        "maxHp": 1,
-        "x": 13,
-        "y": 4,
-        "respawnAt": 1796236125219,
-        "spawnedAt": 1795691001045
-      },
-      "rock_4": {
-        "id": "rock_4",
-        "tier": "uncommon",
-        "hp": 0,
-        "maxHp": 2,
-        "x": 22,
-        "y": 8,
-        "respawnAt": 1796236131737
-      },
-      "rock_5": {
-        "id": "rock_5",
-        "tier": "common",
-        "hp": 0,
-        "maxHp": 2,
-        "x": 16,
-        "y": 9,
-        "respawnAt": 1796236107074,
-        "spawnedAt": 1796235921579
-      },
-      "rock_6": {
-        "id": "rock_6",
-        "tier": "rare",
-        "hp": 0,
-        "maxHp": 3,
-        "x": 16,
-        "y": 3,
-        "respawnAt": 1796236128683
-      },
-      "rock_7": {
-        "id": "rock_7",
-        "tier": "uncommon",
-        "hp": 0,
-        "maxHp": 4,
-        "x": 5,
-        "y": 11,
-        "respawnAt": 1796236114361
-      },
-      "rock_8": {
-        "id": "rock_8",
-        "tier": "common",
-        "hp": 0,
-        "maxHp": 2,
-        "x": 9,
-        "y": 6,
-        "respawnAt": 1796236122596,
-        "spawnedAt": 1795691817990
-      },
-      "rock_9": {
-        "id": "rock_9",
-        "tier": "uncommon",
-        "hp": 0,
-        "maxHp": 4,
-        "x": 7,
-        "y": 7,
-        "respawnAt": 1796236119452
-      },
-      "rock_10": {
-        "id": "rock_10",
-        "tier": "uncommon",
-        "hp": 0,
-        "maxHp": 1,
-        "x": 15,
-        "y": 9,
-        "respawnAt": 1796236107940,
-        "spawnedAt": 1796235921579
-      },
-      "rock_11": {
-        "id": "rock_11",
-        "tier": "common",
-        "hp": 0,
-        "maxHp": 3,
-        "x": 15,
-        "y": 7,
-        "respawnAt": 1796236126225,
-        "spawnedAt": 1795691814539
-      },
-      "rock_12": {
-        "id": "rock_12",
-        "tier": "common",
-        "hp": 0,
-        "maxHp": 3,
-        "x": 13,
-        "y": 6,
-        "respawnAt": 1796236124358,
-        "spawnedAt": 1795691816110
-      },
-      "rock_13": {
-        "id": "rock_13",
-        "tier": "rare",
-        "hp": 0,
-        "maxHp": 2,
-        "x": 7,
-        "y": 10,
-        "respawnAt": 1796236111434,
-        "spawnedAt": 1795689658299
-      },
-      "rock_14": {
-        "id": "rock_14",
-        "tier": "common",
-        "hp": 0,
-        "maxHp": 2,
-        "x": 3,
-        "y": 5,
-        "respawnAt": 1796236120501
-      },
-      "rock_15": {
-        "id": "rock_15",
-        "tier": "common",
-        "hp": 0,
-        "maxHp": 1,
-        "x": 14,
-        "y": 11,
-        "respawnAt": 1796236108540,
-        "spawnedAt": 1796235921579
-      },
-      "rock_16": {
-        "id": "rock_16",
-        "tier": "rare",
-        "hp": 0,
-        "maxHp": 2,
-        "x": 19,
-        "y": 13,
-        "respawnAt": 1796236134289,
-        "spawnedAt": 0
-      },
-      "rock_17": {
-        "id": "rock_17",
-        "tier": "common",
-        "hp": 0,
-        "maxHp": 1,
-        "x": 3,
-        "y": 13,
-        "respawnAt": 1796236116612,
-        "spawnedAt": 0
-      },
-      "rock_18": {
-        "id": "rock_18",
-        "tier": "uncommon",
-        "hp": 0,
-        "maxHp": 3,
-        "x": 8,
-        "y": 13,
-        "respawnAt": 1796236112200,
-        "spawnedAt": 0
-      },
-      "rock_19": {
-        "id": "rock_19",
-        "tier": "rare",
-        "hp": 0,
-        "maxHp": 3,
-        "x": 13,
-        "y": 4,
-        "respawnAt": 1796236127130,
-        "spawnedAt": 0
-      },
-      "rock_20": {
-        "id": "rock_20",
-        "tier": "common",
-        "hp": 0,
-        "maxHp": 1,
-        "x": 18,
-        "y": 4,
-        "respawnAt": 1796236129320,
-        "spawnedAt": 0
+      "nova_luanda": {
+        "rock_1": {
+          "id": "rock_1",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 15,
+          "y": 9,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_2": {
+          "id": "rock_2",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 16,
+          "y": 6,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_3": {
+          "id": "rock_3",
+          "cityId": "nova_luanda",
+          "tier": "uncommon",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 17,
+          "y": 4,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_4": {
+          "id": "rock_4",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 22,
+          "y": 3,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_5": {
+          "id": "rock_5",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 13,
+          "y": 7,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_6": {
+          "id": "rock_6",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 21,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_7": {
+          "id": "rock_7",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 20,
+          "y": 4,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_8": {
+          "id": "rock_8",
+          "cityId": "nova_luanda",
+          "tier": "uncommon",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 12,
+          "y": 8,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_9": {
+          "id": "rock_9",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 11,
+          "y": 6,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_10": {
+          "id": "rock_10",
+          "cityId": "nova_luanda",
+          "tier": "uncommon",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 23,
+          "y": 4,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_11": {
+          "id": "rock_11",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 21,
+          "y": 8,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_12": {
+          "id": "rock_12",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 18,
+          "y": 12,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_13": {
+          "id": "rock_13",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 7,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_14": {
+          "id": "rock_14",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 3,
+          "y": 9,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_15": {
+          "id": "rock_15",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 9,
+          "y": 10,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_16": {
+          "id": "rock_16",
+          "cityId": "nova_luanda",
+          "tier": "rare",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 7,
+          "y": 5,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_17": {
+          "id": "rock_17",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 18,
+          "y": 2,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_18": {
+          "id": "rock_18",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 20,
+          "y": 10,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_19": {
+          "id": "rock_19",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 16,
+          "y": 2,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "rock_20": {
+          "id": "rock_20",
+          "cityId": "nova_luanda",
+          "tier": "common",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 15,
+          "y": 4,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        }
       }
-    }
+    },
+    "rocks": {}
   },
   "forest": {
-    "trees": {
-      "tree_1": {
-        "id": "tree_1",
-        "tier": "pine",
-        "hp": 3,
-        "maxHp": 3,
-        "x": 6,
-        "y": 4,
-        "respawnAt": 0,
-        "spawnedAt": 0
+    "byCity": {
+      "kwanza_central": {
+        "tree_1": {
+          "id": "tree_1",
+          "cityId": "kwanza_central",
+          "tier": "mahogany",
+          "hp": 3,
+          "maxHp": 4,
+          "x": 17,
+          "y": 7,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1796313885024
+        },
+        "tree_2": {
+          "id": "tree_2",
+          "cityId": "kwanza_central",
+          "tier": "elder",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 21,
+          "y": 13,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_3": {
+          "id": "tree_3",
+          "cityId": "kwanza_central",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 12,
+          "y": 12,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_4": {
+          "id": "tree_4",
+          "cityId": "kwanza_central",
+          "tier": "oak",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 9,
+          "y": 5,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_5": {
+          "id": "tree_5",
+          "cityId": "kwanza_central",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 19,
+          "y": 6,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_6": {
+          "id": "tree_6",
+          "cityId": "kwanza_central",
+          "tier": "oak",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 2,
+          "y": 13,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_7": {
+          "id": "tree_7",
+          "cityId": "kwanza_central",
+          "tier": "oak",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 18,
+          "y": 13,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_8": {
+          "id": "tree_8",
+          "cityId": "kwanza_central",
+          "tier": "oak",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 7,
+          "y": 6,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_9": {
+          "id": "tree_9",
+          "cityId": "kwanza_central",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 23,
+          "y": 3,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_10": {
+          "id": "tree_10",
+          "cityId": "kwanza_central",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 21,
+          "y": 2,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_11": {
+          "id": "tree_11",
+          "cityId": "kwanza_central",
+          "tier": "mahogany",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 20,
+          "y": 7,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_12": {
+          "id": "tree_12",
+          "cityId": "kwanza_central",
+          "tier": "oak",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 7,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_13": {
+          "id": "tree_13",
+          "cityId": "kwanza_central",
+          "tier": "pine",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 10,
+          "y": 10,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_14": {
+          "id": "tree_14",
+          "cityId": "kwanza_central",
+          "tier": "pine",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 14,
+          "y": 7,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_15": {
+          "id": "tree_15",
+          "cityId": "kwanza_central",
+          "tier": "oak",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 11,
+          "y": 13,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_16": {
+          "id": "tree_16",
+          "cityId": "kwanza_central",
+          "tier": "oak",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 10,
+          "y": 4,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        }
       },
-      "tree_2": {
-        "id": "tree_2",
-        "tier": "pine",
-        "hp": 2,
-        "maxHp": 2,
-        "x": 17,
-        "y": 3,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_3": {
-        "id": "tree_3",
-        "tier": "elder",
-        "hp": 4,
-        "maxHp": 4,
-        "x": 9,
-        "y": 3,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_4": {
-        "id": "tree_4",
-        "tier": "pine",
-        "hp": 2,
-        "maxHp": 2,
-        "x": 19,
-        "y": 4,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_5": {
-        "id": "tree_5",
-        "tier": "oak",
-        "hp": 2,
-        "maxHp": 2,
-        "x": 17,
-        "y": 7,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_6": {
-        "id": "tree_6",
-        "tier": "oak",
-        "hp": 4,
-        "maxHp": 4,
-        "x": 22,
-        "y": 10,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_7": {
-        "id": "tree_7",
-        "tier": "mahogany",
-        "hp": 5,
-        "maxHp": 5,
-        "x": 18,
-        "y": 6,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_8": {
-        "id": "tree_8",
-        "tier": "oak",
-        "hp": 3,
-        "maxHp": 3,
-        "x": 13,
-        "y": 5,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_9": {
-        "id": "tree_9",
-        "tier": "pine",
-        "hp": 3,
-        "maxHp": 3,
-        "x": 9,
-        "y": 5,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_10": {
-        "id": "tree_10",
-        "tier": "oak",
-        "hp": 3,
-        "maxHp": 3,
-        "x": 16,
-        "y": 8,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_11": {
-        "id": "tree_11",
-        "tier": "pine",
-        "hp": 2,
-        "maxHp": 2,
-        "x": 14,
-        "y": 9,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_12": {
-        "id": "tree_12",
-        "tier": "mahogany",
-        "hp": 5,
-        "maxHp": 5,
-        "x": 18,
-        "y": 13,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_13": {
-        "id": "tree_13",
-        "tier": "oak",
-        "hp": 4,
-        "maxHp": 4,
-        "x": 5,
-        "y": 11,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_14": {
-        "id": "tree_14",
-        "tier": "mahogany",
-        "hp": 3,
-        "maxHp": 3,
-        "x": 16,
-        "y": 10,
-        "respawnAt": 0,
-        "spawnedAt": 0
-      },
-      "tree_15": {
-        "id": "tree_15",
-        "tier": "pine",
-        "hp": 0,
-        "maxHp": 3,
-        "x": 8,
-        "y": 5,
-        "respawnAt": 1796234215300,
-        "spawnedAt": 0
-      },
-      "tree_16": {
-        "id": "tree_16",
-        "tier": "pine",
-        "hp": 2,
-        "maxHp": 2,
-        "x": 18,
-        "y": 7,
-        "respawnAt": 0,
-        "spawnedAt": 0
+      "nova_luanda": {
+        "tree_1": {
+          "id": "tree_1",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 16,
+          "y": 8,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_2": {
+          "id": "tree_2",
+          "cityId": "nova_luanda",
+          "tier": "mahogany",
+          "hp": 5,
+          "maxHp": 5,
+          "x": 8,
+          "y": 3,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_3": {
+          "id": "tree_3",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 8,
+          "y": 12,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_4": {
+          "id": "tree_4",
+          "cityId": "nova_luanda",
+          "tier": "oak",
+          "hp": 4,
+          "maxHp": 4,
+          "x": 12,
+          "y": 8,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_5": {
+          "id": "tree_5",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 12,
+          "y": 3,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_6": {
+          "id": "tree_6",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 5,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_7": {
+          "id": "tree_7",
+          "cityId": "nova_luanda",
+          "tier": "mahogany",
+          "hp": 5,
+          "maxHp": 5,
+          "x": 10,
+          "y": 3,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_8": {
+          "id": "tree_8",
+          "cityId": "nova_luanda",
+          "tier": "oak",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 19,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_9": {
+          "id": "tree_9",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 2,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_10": {
+          "id": "tree_10",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 7,
+          "y": 5,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_11": {
+          "id": "tree_11",
+          "cityId": "nova_luanda",
+          "tier": "elder",
+          "hp": 5,
+          "maxHp": 5,
+          "x": 14,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_12": {
+          "id": "tree_12",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 4,
+          "y": 12,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_13": {
+          "id": "tree_13",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 3,
+          "maxHp": 3,
+          "x": 16,
+          "y": 12,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_14": {
+          "id": "tree_14",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 7,
+          "y": 11,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_15": {
+          "id": "tree_15",
+          "cityId": "nova_luanda",
+          "tier": "mahogany",
+          "hp": 5,
+          "maxHp": 5,
+          "x": 20,
+          "y": 7,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        },
+        "tree_16": {
+          "id": "tree_16",
+          "cityId": "nova_luanda",
+          "tier": "pine",
+          "hp": 2,
+          "maxHp": 2,
+          "x": 23,
+          "y": 4,
+          "cycle": 0,
+          "respawnAt": 0,
+          "spawnedAt": 0,
+          "updatedAt": 1
+        }
       }
-    }
+    },
+    "trees": {}
   },
   "adExemptions": {},
   "userMail": {
@@ -2041,6 +2684,51 @@
       }
     ],
     "u_dest": [
+      {
+        "id": "gift_1796313883394_tcbj",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796313883394
+      },
+      {
+        "id": "gift_1796313166944_hrzt",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796313166944
+      },
+      {
+        "id": "gift_1796312169513_x7jd",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796312169513
+      },
       {
         "id": "gift_1796311398155_2i92",
         "type": "gift",
@@ -2132,7 +2820,32 @@
       }
     ]
   },
-  "billboardAds": {},
+  "billboardAds": {
+    "ad_1796279197897_a7df5c72": {
+      "id": "ad_1796279197897_a7df5c72",
+      "createdAt": 1796279197897,
+      "days": 1,
+      "expiresAt": 1796365597897,
+      "packageId": "1d_normal",
+      "priceBronze": 150,
+      "priority": false,
+      "seller": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+      "sellerName": "SeagalSilva",
+      "text": "Picareta de Madeira - Bom Preço Pode comprar na Placa ou no Bazar"
+    },
+    "ad_1796280553884_b1cc9fd2": {
+      "id": "ad_1796280553884_b1cc9fd2",
+      "createdAt": 1796280553884,
+      "days": 1,
+      "expiresAt": 1796366953884,
+      "packageId": "1d_normal",
+      "priceBronze": 150,
+      "priority": false,
+      "seller": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+      "sellerName": "SeagalSilva",
+      "text": "Picaretas (EPICA) e (Lendária) - Aproveite tem poucas...."
+    }
+  },
   "dungeonUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
       "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
@@ -2327,11 +3040,8 @@
         "totalBronzeEarned": 0
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-        "utcDate": "2026-11-28",
-        "dailyCounts": {
-          "6ae5ee3c235b56f5b25cd95d": 1,
-          "6b0a1c9f0671159daf47cad1": 1
-        },
+        "utcDate": "2026-12-03",
+        "dailyCounts": {},
         "lastCompletedAt": {
           "6a7c80a429bc902c9373287c": 1795683504625,
           "6ae5ee3c235b56f5b25cd95d": 1795885345197,
@@ -2409,7 +3119,7 @@
     "taskCache": {
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6ae5ee3c235b56f5b25cd95d": {
         "id": "6ae5ee3c235b56f5b25cd95d",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWU1ZWUzYzIzNWI1NmY1YjI1Y2Q5NWQiLCJ0aXRsZSI6Iktpbmcgb2YgcmV3YXJkIHNpdGVzISBMRUdJVCAyMDI2ISIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3B0Yy12aWV3L3Rhc2stYnV3VzNraVZ3emt0LzZhZTVlZTNjMjM1YjU2ZjViMjVjZDk1ZC9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjUsImJyb256ZVJld2FyZCI6MjEsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaWF0IjoxNzk1ODg1NDAzNDk4fQ.VchOlR8rsKe1qazIyW8JSBJ_GOwqb1m1q03pvphqvkY",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWU1ZWUzYzIzNWI1NmY1YjI1Y2Q5NWQiLCJ0aXRsZSI6Iktpbmcgb2YgcmV3YXJkIHNpdGVzISBMRUdJVCAyMDI2ISIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3B0Yy12aWV3L3Rhc2stYnV3VzNraVZ3emt0LzZhZTVlZTNjMjM1YjU2ZjViMjVjZDk1ZC9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjUsImJyb256ZVJld2FyZCI6MjEsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaW5pdGlhbFZpc2l0c0xlZnQiOm51bGwsImluaXRpYWxVc2VyVmlzaXRzIjpudWxsLCJjb3VudHJ5IjoiVVMiLCJ1c2VySXAiOiIxNjkuMjU0LjE2OS4xMjYiLCJpYXQiOjE3OTYzMTM3MDY1NzF9.-cYg8nPhGE9OtCmN9aEKSkpbsVF_I9ld2SmrSkNXN_M",
         "type": "PTC",
         "title": "King of reward sites! LEGIT 2026!",
         "description": "Instant payments, legit, 7 years online!",
@@ -2423,59 +3133,19 @@
         "bronzeReward": 21,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
-        "completedToday": 1,
-        "cooldownRemainingMs": 0,
-        "dailyLimitReached": true,
-        "canStart": false,
-        "cachedAt": 1795885403498
-      },
-      "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6b0a1c9f0671159daf47cad1": {
-        "id": "6b0a1c9f0671159daf47cad1",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YjBhMWM5ZjA2NzExNTlkYWY0N2NhZDEiLCJ0aXRsZSI6IkVhcm4gTW9yZSB3aXRoIE9OQk9BUkQiLCJ1cmwiOiJodHRwczovL2Fkc2xhYi5tZS9wdGMtdmlldy90YXNrLWJ1d1cza2lWd3prdC82YjBhMWM5ZjA2NzExNTlkYWY0N2NhZDEvQ05wNlpSNHRqbmFvVHo4bFNyOTNZUTg5SnNqMSIsImR1cmF0aW9uIjo1LCJicm9uemVSZXdhcmQiOjIxLCJ2aXNpdHNQZXJVc2VyIjozLCJjb29sZG93bk1pbnV0ZXMiOjAsImlhdCI6MTc5NTg4NTQwMzQ5OH0.zVCBht_P5sZJ95G2gRsbHr-GN1ceY4-yqafYE7pS5uM",
-        "type": "PTC",
-        "title": "Earn More with ONBOARD",
-        "description": "💲 ONBOARD 💲 High Pay Rewards App 💲 More Ways to Earn 💲 Over 500 users 💲",
-        "url": "https://adslab.me/ptc-view/task-buwW3kiVwzkt/6b0a1c9f0671159daf47cad1/CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-        "icon": "https://adslab.me/uploads/1790956454691-912499388.png",
-        "duration": 5,
-        "rawReward": 20.7,
-        "rewardUsd": 0.00015,
-        "vsingular": "BC",
-        "usingAdsLabVirtualCurrency": true,
-        "bronzeReward": 21,
-        "visitsPerUser": 3,
-        "cooldownMinutes": 0,
-        "completedToday": 1,
-        "cooldownRemainingMs": 0,
-        "dailyLimitReached": false,
-        "canStart": true,
-        "cachedAt": 1795885403498
-      },
-      "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6abd33f5ad949c07c3042869": {
-        "id": "6abd33f5ad949c07c3042869",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWJkMzNmNWFkOTQ5YzA3YzMwNDI4NjkiLCJ0aXRsZSI6IkFudGhvbnkgR3VlcnJhcyAtIE9zY3VyaWRhZCIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3B0Yy12aWV3L3Rhc2stYnV3VzNraVZ3emt0LzZhYmQzM2Y1YWQ5NDljMDdjMzA0Mjg2OS9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjEwLCJicm9uemVSZXdhcmQiOjE3LCJ2aXNpdHNQZXJVc2VyIjoxLCJjb29sZG93bk1pbnV0ZXMiOjAsImlhdCI6MTc5NTg4NTQwMzQ5OH0.jGqBW44kf_hAngnuiPf9BTpuxKKNhFRfURpMd6CHlaY",
-        "type": "PTC",
-        "title": "Anthony Guerras - Oscuridad",
-        "description": "Anthony Guerras - Oscuridad",
-        "url": "https://adslab.me/ptc-view/task-buwW3kiVwzkt/6abd33f5ad949c07c3042869/CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-        "icon": "https://adslab.me/uploads/1790784486755-347066769.png",
-        "duration": 10,
-        "rawReward": 17.25,
-        "rewardUsd": 0.000125,
-        "vsingular": "BC",
-        "usingAdsLabVirtualCurrency": true,
-        "bronzeReward": 17,
-        "visitsPerUser": 1,
-        "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6abf7e49b07e52b6d7cbf008": {
         "id": "6abf7e49b07e52b6d7cbf008",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWJmN2U0OWIwN2U1MmI2ZDdjYmYwMDgiLCJ0aXRsZSI6IkFudGhvbnkgR3VlcnJhcyAtIFR1cyBPam9zIiwidXJsIjoiaHR0cHM6Ly9hZHNsYWIubWUvcHRjLXZpZXcvdGFzay1idXdXM2tpVnd6a3QvNmFiZjdlNDliMDdlNTJiNmQ3Y2JmMDA4L0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6MTcsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaWF0IjoxNzk1ODg1NDAzNDk4fQ.SoDIXnyrKzNaw_cYgHZN2XQA2pf-4LCnAyxwDT6Xsk4",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWJmN2U0OWIwN2U1MmI2ZDdjYmYwMDgiLCJ0aXRsZSI6IkFudGhvbnkgR3VlcnJhcyAtIFR1cyBPam9zIiwidXJsIjoiaHR0cHM6Ly9hZHNsYWIubWUvcHRjLXZpZXcvdGFzay1idXdXM2tpVnd6a3QvNmFiZjdlNDliMDdlNTJiNmQ3Y2JmMDA4L0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6MTcsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaW5pdGlhbFZpc2l0c0xlZnQiOm51bGwsImluaXRpYWxVc2VyVmlzaXRzIjpudWxsLCJjb3VudHJ5IjoiVVMiLCJ1c2VySXAiOiIxNjkuMjU0LjE2OS4xMjYiLCJpYXQiOjE3OTYzMTM3MDY1NzF9.pgGdP4rmapcr71LlhqukfVdWF2uCQqQgYGLBndYqw-c",
         "type": "PTC",
         "title": "Anthony Guerras - Tus Ojos",
         "description": "Anthony Guerras - Tus Ojos",
@@ -2489,15 +3159,19 @@
         "bronzeReward": 17,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6abfbc65d07a2aaac4905c81": {
         "id": "6abfbc65d07a2aaac4905c81",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWJmYmM2NWQwN2EyYWFhYzQ5MDVjODEiLCJ0aXRsZSI6IkFudGhvbnkgR3VlcnJhcyAtIExldHJhcyBzaW4gZHVlw7FvIiwidXJsIjoiaHR0cHM6Ly9hZHNsYWIubWUvcHRjLXZpZXcvdGFzay1idXdXM2tpVnd6a3QvNmFiZmJjNjVkMDdhMmFhYWM0OTA1YzgxL0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6MTcsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaWF0IjoxNzk1ODg1NDAzNDk4fQ.f9HEY9IyOOsPfAv2NmEjNILCH6UI8OvfURTRqOW8D90",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWJmYmM2NWQwN2EyYWFhYzQ5MDVjODEiLCJ0aXRsZSI6IkFudGhvbnkgR3VlcnJhcyAtIExldHJhcyBzaW4gZHVlw7FvIiwidXJsIjoiaHR0cHM6Ly9hZHNsYWIubWUvcHRjLXZpZXcvdGFzay1idXdXM2tpVnd6a3QvNmFiZmJjNjVkMDdhMmFhYWM0OTA1YzgxL0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6MTcsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaW5pdGlhbFZpc2l0c0xlZnQiOm51bGwsImluaXRpYWxVc2VyVmlzaXRzIjpudWxsLCJjb3VudHJ5IjoiVVMiLCJ1c2VySXAiOiIxNjkuMjU0LjE2OS4xMjYiLCJpYXQiOjE3OTYzMTM3MDY1NzF9.a5GDUaCLbTrvLGGsAVvsxb6-X4o8K3NHs4zmvVuJxuo",
         "type": "PTC",
         "title": "Anthony Guerras - Letras sin dueño",
         "description": "Anthony Guerras - Letras sin dueño",
@@ -2511,59 +3185,19 @@
         "bronzeReward": 17,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
-      },
-      "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6ac2182d3aa038d3db910910": {
-        "id": "6ac2182d3aa038d3db910910",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWMyMTgyZDNhYTAzOGQzZGI5MTA5MTAiLCJ0aXRsZSI6IkFudGhvbnkgR3VlcnJhcyAtIEJhY2hhdGEiLCJ1cmwiOiJodHRwczovL2Fkc2xhYi5tZS9wdGMtdmlldy90YXNrLWJ1d1cza2lWd3prdC82YWMyMTgyZDNhYTAzOGQzZGI5MTA5MTAvQ05wNlpSNHRqbmFvVHo4bFNyOTNZUTg5SnNqMSIsImR1cmF0aW9uIjoxMCwiYnJvbnplUmV3YXJkIjoxNywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpYXQiOjE3OTU4ODU0MDM0OTh9.1cjgWf915NaHsgSSOXuuv4xDKS91KxcnW116RGkE1A0",
-        "type": "PTC",
-        "title": "Anthony Guerras - Bachata",
-        "description": "Anthony Guerras - Bachata | English Version",
-        "url": "https://adslab.me/ptc-view/task-buwW3kiVwzkt/6ac2182d3aa038d3db910910/CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-        "icon": "https://adslab.me/uploads/1791105058573-237505644.webp",
-        "duration": 10,
-        "rawReward": 17.25,
-        "rewardUsd": 0.000125,
-        "vsingular": "BC",
-        "usingAdsLabVirtualCurrency": true,
-        "bronzeReward": 17,
-        "visitsPerUser": 1,
-        "cooldownMinutes": 0,
-        "completedToday": 0,
-        "cooldownRemainingMs": 0,
-        "dailyLimitReached": false,
-        "canStart": true,
-        "cachedAt": 1795885403498
-      },
-      "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6ac23b21f65540c1562c13ed": {
-        "id": "6ac23b21f65540c1562c13ed",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWMyM2IyMWY2NTU0MGMxNTYyYzEzZWQiLCJ0aXRsZSI6IkFudGhvbnkgR3VlcnJhcyAtIEZ1ZWdvIiwidXJsIjoiaHR0cHM6Ly9hZHNsYWIubWUvcHRjLXZpZXcvdGFzay1idXdXM2tpVnd6a3QvNmFjMjNiMjFmNjU1NDBjMTU2MmMxM2VkL0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6MTcsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaWF0IjoxNzk1ODg1NDAzNDk4fQ.NloIZ8LjJcLNNb5C2Zl5VUU9XosAN_cBhzvDXJrX1qg",
-        "type": "PTC",
-        "title": "Anthony Guerras - Fuego",
-        "description": "\nAnthony Guerras - Fuego | Bachata - Spanglish Version",
-        "url": "https://adslab.me/ptc-view/task-buwW3kiVwzkt/6ac23b21f65540c1562c13ed/CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-        "icon": "https://adslab.me/uploads/1791114008652-892097599.png",
-        "duration": 10,
-        "rawReward": 17.25,
-        "rewardUsd": 0.000125,
-        "vsingular": "BC",
-        "usingAdsLabVirtualCurrency": true,
-        "bronzeReward": 17,
-        "visitsPerUser": 1,
-        "cooldownMinutes": 0,
-        "completedToday": 0,
-        "cooldownRemainingMs": 0,
-        "dailyLimitReached": false,
-        "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6af35b8921d96a00142760f4": {
         "id": "6af35b8921d96a00142760f4",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWYzNWI4OTIxZDk2YTAwMTQyNzYwZjQiLCJ0aXRsZSI6IiBBbnRob255IEd1ZXJyYXMgLSBCw6FpbGFtZSBMZW50byIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3B0Yy12aWV3L3Rhc2stYnV3VzNraVZ3emt0LzZhZjM1Yjg5MjFkOTZhMDAxNDI3NjBmNC9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjEwLCJicm9uemVSZXdhcmQiOjE3LCJ2aXNpdHNQZXJVc2VyIjoxLCJjb29sZG93bk1pbnV0ZXMiOjAsImlhdCI6MTc5NTg4NTQwMzQ5OH0.Yoi68CK5Xeo4kEp_bHZaSbF8dpde99e0QugfnqtUWkE",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWYzNWI4OTIxZDk2YTAwMTQyNzYwZjQiLCJ0aXRsZSI6IiBBbnRob255IEd1ZXJyYXMgLSBCw6FpbGFtZSBMZW50byIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3B0Yy12aWV3L3Rhc2stYnV3VzNraVZ3emt0LzZhZjM1Yjg5MjFkOTZhMDAxNDI3NjBmNC9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjEwLCJicm9uemVSZXdhcmQiOjE3LCJ2aXNpdHNQZXJVc2VyIjoxLCJjb29sZG93bk1pbnV0ZXMiOjAsImluaXRpYWxWaXNpdHNMZWZ0IjpudWxsLCJpbml0aWFsVXNlclZpc2l0cyI6bnVsbCwiY291bnRyeSI6IlVTIiwidXNlcklwIjoiMTY5LjI1NC4xNjkuMTI2IiwiaWF0IjoxNzk2MzEzNzA2NTcxfQ.IjJlCDjylzUD8iCXWwWStvE-_pTJWxNd_F7NyxCls0I",
         "type": "PTC",
         "title": " Anthony Guerras - Báilame Lento",
         "description": "Anthony Guerras - Báilame Lento | Raggaeton",
@@ -2577,37 +3211,19 @@
         "bronzeReward": 17,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
-      },
-      "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6ab24ffa4a80c1e04cc36cc8": {
-        "id": "6ab24ffa4a80c1e04cc36cc8",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWIyNGZmYTRhODBjMWUwNGNjMzZjYzgiLCJ0aXRsZSI6IkVhcm5aaWxsYSIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3dpbmRvdy1wdGMvdGFzay1idXdXM2tpVnd6a3QvNmFiMjRmZmE0YTgwYzFlMDRjYzM2Y2M4L0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6NSwiYnJvbnplUmV3YXJkIjo3LCJ2aXNpdHNQZXJVc2VyIjoxLCJjb29sZG93bk1pbnV0ZXMiOjAsImlhdCI6MTc5NTg4NTQwMzQ5OH0.DNkcLJcd59Bu5w8g32JTGcMwo0AFrd9mTOB1tNSQcS8",
-        "type": "PTC",
-        "title": "EarnZilla",
-        "description": "EarnZilla Instant Faucet",
-        "url": "https://adslab.me/window-ptc/task-buwW3kiVwzkt/6ab24ffa4a80c1e04cc36cc8/CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-        "icon": "https://adslab.me/uploads/1790070768796-888399485.png",
-        "duration": 5,
-        "rawReward": 6.9,
-        "rewardUsd": 0.00005,
-        "vsingular": "BC",
-        "usingAdsLabVirtualCurrency": true,
-        "bronzeReward": 7,
-        "visitsPerUser": 1,
-        "cooldownMinutes": 0,
-        "completedToday": 0,
-        "cooldownRemainingMs": 0,
-        "dailyLimitReached": false,
-        "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6ab2502b4a80c1e04cc39ee4": {
         "id": "6ab2502b4a80c1e04cc39ee4",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWIyNTAyYjRhODBjMWUwNGNjMzllZTQiLCJ0aXRsZSI6IlNoaWJQYXkiLCJ1cmwiOiJodHRwczovL2Fkc2xhYi5tZS93aW5kb3ctcHRjL3Rhc2stYnV3VzNraVZ3emt0LzZhYjI1MDJiNGE4MGMxZTA0Y2MzOWVlNC9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjUsImJyb256ZVJld2FyZCI6NywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpYXQiOjE3OTU4ODU0MDM0OTh9.6QnlrnS-tySlLY0hRbfq4DonVTd6axk6s6ZDUnZYtVY",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWIyNTAyYjRhODBjMWUwNGNjMzllZTQiLCJ0aXRsZSI6IlNoaWJQYXkiLCJ1cmwiOiJodHRwczovL2Fkc2xhYi5tZS93aW5kb3ctcHRjL3Rhc2stYnV3VzNraVZ3emt0LzZhYjI1MDJiNGE4MGMxZTA0Y2MzOWVlNC9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjUsImJyb256ZVJld2FyZCI6NywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpbml0aWFsVmlzaXRzTGVmdCI6bnVsbCwiaW5pdGlhbFVzZXJWaXNpdHMiOm51bGwsImNvdW50cnkiOiJVUyIsInVzZXJJcCI6IjE2OS4yNTQuMTY5LjEyNiIsImlhdCI6MTc5NjMxMzcwNjU3MX0.M1UHu28oBTs0FFKBGWKBZ2zW9ns9xdp3kqVmn6YgVJk",
         "type": "PTC",
         "title": "ShibPay",
         "description": "ShibPay Instant Faucet",
@@ -2621,15 +3237,19 @@
         "bronzeReward": 7,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6aeaf8acf9cc7f884edb0540": {
         "id": "6aeaf8acf9cc7f884edb0540",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWVhZjhhY2Y5Y2M3Zjg4NGVkYjA1NDAiLCJ0aXRsZSI6IkFkVGltZSIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3dpbmRvdy1wdGMvdGFzay1idXdXM2tpVnd6a3QvNmFlYWY4YWNmOWNjN2Y4ODRlZGIwNTQwL0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6NywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpYXQiOjE3OTU4ODU0MDM0OTh9.NRzUA9f2gudwZNKp-7in9Xvk6SpKuPyUhcpKy31dPvQ",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWVhZjhhY2Y5Y2M3Zjg4NGVkYjA1NDAiLCJ0aXRsZSI6IkFkVGltZSIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3dpbmRvdy1wdGMvdGFzay1idXdXM2tpVnd6a3QvNmFlYWY4YWNmOWNjN2Y4ODRlZGIwNTQwL0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6NywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpbml0aWFsVmlzaXRzTGVmdCI6bnVsbCwiaW5pdGlhbFVzZXJWaXNpdHMiOm51bGwsImNvdW50cnkiOiJVUyIsInVzZXJJcCI6IjE2OS4yNTQuMTY5LjEyNiIsImlhdCI6MTc5NjMxMzcwNjU3MX0.JEbWIBL9WlSATTMPyy9DddBPZlyXD0ggSOKR47Sejy0",
         "type": "PTC",
         "title": "AdTime",
         "description": "Watch an ad to get a reward.",
@@ -2643,15 +3263,19 @@
         "bronzeReward": 7,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6aeaf92df9cc7f884edb3be2": {
         "id": "6aeaf92df9cc7f884edb3be2",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWVhZjkyZGY5Y2M3Zjg4NGVkYjNiZTIiLCJ0aXRsZSI6IkFkVGltZSIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3dpbmRvdy1wdGMvdGFzay1idXdXM2tpVnd6a3QvNmFlYWY5MmRmOWNjN2Y4ODRlZGIzYmUyL0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6NywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpYXQiOjE3OTU4ODU0MDM0OTh9.l3S-wmkZc_V3tIMZoKrzsVuQfYSubt6oGa6lKIDUhtc",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWVhZjkyZGY5Y2M3Zjg4NGVkYjNiZTIiLCJ0aXRsZSI6IkFkVGltZSIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3dpbmRvdy1wdGMvdGFzay1idXdXM2tpVnd6a3QvNmFlYWY5MmRmOWNjN2Y4ODRlZGIzYmUyL0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6NywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpbml0aWFsVmlzaXRzTGVmdCI6bnVsbCwiaW5pdGlhbFVzZXJWaXNpdHMiOm51bGwsImNvdW50cnkiOiJVUyIsInVzZXJJcCI6IjE2OS4yNTQuMTY5LjEyNiIsImlhdCI6MTc5NjMxMzcwNjU3MX0.HHiGeJgbk4U6J8URz4oGIVsW8OiqCspsc6ZV6_jzRxc",
         "type": "PTC",
         "title": "AdTime",
         "description": "Watch an ad to get a reward.",
@@ -2665,15 +3289,19 @@
         "bronzeReward": 7,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6aeaf9d7f9cc7f884edb651d": {
         "id": "6aeaf9d7f9cc7f884edb651d",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWVhZjlkN2Y5Y2M3Zjg4NGVkYjY1MWQiLCJ0aXRsZSI6IkFkVGltZSAtIEFUIDEiLCJ1cmwiOiJodHRwczovL2Fkc2xhYi5tZS93aW5kb3ctcHRjL3Rhc2stYnV3VzNraVZ3emt0LzZhZWFmOWQ3ZjljYzdmODg0ZWRiNjUxZC9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjEwLCJicm9uemVSZXdhcmQiOjcsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaWF0IjoxNzk1ODg1NDAzNDk4fQ.99mGa4rdte9cHLTgKhidgxuWZhgbmnNQtNcLSF4wtvg",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWVhZjlkN2Y5Y2M3Zjg4NGVkYjY1MWQiLCJ0aXRsZSI6IkFkVGltZSAtIEFUIDEiLCJ1cmwiOiJodHRwczovL2Fkc2xhYi5tZS93aW5kb3ctcHRjL3Rhc2stYnV3VzNraVZ3emt0LzZhZWFmOWQ3ZjljYzdmODg0ZWRiNjUxZC9DTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiZHVyYXRpb24iOjEwLCJicm9uemVSZXdhcmQiOjcsInZpc2l0c1BlclVzZXIiOjEsImNvb2xkb3duTWludXRlcyI6MCwiaW5pdGlhbFZpc2l0c0xlZnQiOm51bGwsImluaXRpYWxVc2VyVmlzaXRzIjpudWxsLCJjb3VudHJ5IjoiVVMiLCJ1c2VySXAiOiIxNjkuMjU0LjE2OS4xMjYiLCJpYXQiOjE3OTYzMTM3MDY1NzF9.fEltJfsY1TpuCizx0wyfhpOTRZUp-rJF1JW78_e_0Lk",
         "type": "PTC",
         "title": "AdTime - AT 1",
         "description": "Watch an ad to get a reward.",
@@ -2687,15 +3315,19 @@
         "bronzeReward": 7,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       },
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1:6aeafa50499a4b52a1737056": {
         "id": "6aeafa50499a4b52a1737056",
-        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWVhZmE1MDQ5OWE0YjUyYTE3MzcwNTYiLCJ0aXRsZSI6IkFkVGltZSAtIEFUMiIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3dpbmRvdy1wdGMvdGFzay1idXdXM2tpVnd6a3QvNmFlYWZhNTA0OTlhNGI1MmExNzM3MDU2L0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6NywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpYXQiOjE3OTU4ODU0MDM0OTh9.wJQgX-qLT24YZXLNFc9CjpwmX4HRHcDxfxoOT3CG1pk",
+        "taskToken": "eyJ1aWQiOiJDTnA2WlI0dGpuYW9UejhsU3I5M1lRODlKc2oxIiwiaWQiOiI2YWVhZmE1MDQ5OWE0YjUyYTE3MzcwNTYiLCJ0aXRsZSI6IkFkVGltZSAtIEFUMiIsInVybCI6Imh0dHBzOi8vYWRzbGFiLm1lL3dpbmRvdy1wdGMvdGFzay1idXdXM2tpVnd6a3QvNmFlYWZhNTA0OTlhNGI1MmExNzM3MDU2L0NOcDZaUjR0am5hb1R6OGxTcjkzWVE4OUpzajEiLCJkdXJhdGlvbiI6MTAsImJyb256ZVJld2FyZCI6NywidmlzaXRzUGVyVXNlciI6MSwiY29vbGRvd25NaW51dGVzIjowLCJpbml0aWFsVmlzaXRzTGVmdCI6bnVsbCwiaW5pdGlhbFVzZXJWaXNpdHMiOm51bGwsImNvdW50cnkiOiJVUyIsInVzZXJJcCI6IjE2OS4yNTQuMTY5LjEyNiIsImlhdCI6MTc5NjMxMzcwNjU3MX0.h3RECAcviSV2LjErAyvtwx6QN2z0Sr0HSTfMHoK6Lug",
         "type": "PTC",
         "title": "AdTime - AT2",
         "description": "Watch an ad to get a reward!",
@@ -2709,11 +3341,15 @@
         "bronzeReward": 7,
         "visitsPerUser": 1,
         "cooldownMinutes": 0,
+        "initialVisitsLeft": null,
+        "initialUserVisits": null,
+        "country": "US",
+        "userIp": "169.254.169.126",
         "completedToday": 0,
         "cooldownRemainingMs": 0,
         "dailyLimitReached": false,
         "canStart": true,
-        "cachedAt": 1795885403498
+        "cachedAt": 1796313706571
       }
     },
     "claimedJtis": {},
@@ -2729,7 +3365,11 @@
     "test_consume_1796307493733": 1796307493737,
     "test_consume_1796309504492": 1796309504502,
     "test_consume_1796310068124": 1796310068133,
-    "test_consume_1796311398820": 1796311398837
+    "test_consume_1796311398820": 1796311398837,
+    "test_consume_1796312170230": 1796312170248,
+    "test_consume_1796313147542": 1796313147560,
+    "test_consume_1796313167666": 1796313167682,
+    "test_consume_1796313884100": 1796313884118
   },
   "withdrawals": []
 }

@@ -32,6 +32,7 @@ import {
 } from "../../systems/lands.js";
 import { syncMarketConfigFromServer } from "../../systems/economy.js";
 import { openModal } from "../modal.js";
+import { createZerAdsConfirmationPopSession } from "./captchaModal.js";
 
 function formatUtcClockOnly(ms) {
   const d = new Date(ms);
@@ -63,12 +64,14 @@ export function openLand(id) {
   let tickTimer = null;
   let pendingMode = null;
   let confirmingMode = false;
+  let modePopSession = null;
 
   openModal({
     title: () => t("land.title", { id }),
     events: ["lands", "save", "lang", "mapUpdated", "marketConfig"],
     onClose() {
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+      if (modePopSession) { modePopSession.destroy(); modePopSession = null; }
     },
     render(body, api) {
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
@@ -415,12 +418,17 @@ export function openLand(id) {
 
         if (e.target.id === "land-cancel-mode") {
           pendingMode = null;
+          if (modePopSession) { modePopSession.destroy(); modePopSession = null; }
           api.repaint();
           return;
         }
 
         if (e.target.id === "land-confirm-mode") {
           if (!pendingMode || confirmingMode) return;
+          if (modePopSession) {
+            modePopSession.triggerOnConfirm();
+            modePopSession = null;
+          }
           confirmingMode = true;
           try {
             const ok = await setLandMode(id, pendingMode);
@@ -437,6 +445,8 @@ export function openLand(id) {
           const next = modeBtn.dataset.mode;
           if (next && next !== mode) {
             pendingMode = next;
+            if (modePopSession) modePopSession.destroy();
+            modePopSession = createZerAdsConfirmationPopSession();
             api.repaint();
           }
           return;

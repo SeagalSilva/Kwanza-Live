@@ -509,7 +509,7 @@ export default {
   "mines.notEnoughEnergy": "Not enough energy! Wait for automatic regeneration.",
   "mines.rockBroken": "Rock broken! Loot: {loot}",
   "mines.npc1": "Welcome to the mines! Each hit costs energy depending on rock hardness.",
-  "mines.npc2": "Rocks yield Pool Points, named ores (Coal, Copper, Iron, Silver, Gold & Diamond), and seeds!",
+  "mines.npc2": "Rocks yield Pool Points and named ores (Coal, Copper, Iron, Silver, Gold & Diamond)!",
   "mines.npc3": "Manage your energy wisely. It regenerates automatically over time.",
   "mines.npc4": "Good luck mining! Watch for rare and epic gems.",
 
@@ -613,12 +613,16 @@ export default {
   "dun.npc3": "Use the glowing Forest Spring on the left once per floor to heal +45 HP, and exit via 🚪 to safely bank your loot.",
   "dun.npc4": "Floor 10 holds the Elder Forest Guardian 👑 — defeat it for rare seeds and huge PP!",
 
-  // PTC Task Wall (AdsLab)
-  "ptc.modalTitle": "PTC Task Wall (AdsLab)",
-  "ptc.intro": "Complete PTC tasks below by viewing each site for the required seconds to earn bronze coins!",
+  // Task & Offer Wall
+  "ptc.modalTitle": "Task & Offer Wall",
+  "ptc.intro": "Complete PTC tasks and offers below to earn bronze coins!",
   "ptc.refresh": "Refresh",
-  "ptc.tabTasks": "Tasks",
+  "ptc.tabTasks": "PTC Tasks",
+  "ptc.tabOfferwall": "Offerwall",
   "ptc.tabHistory": "Completed & Claims",
+  "ptc.offerwallHint": "Complete offers, tasks, and surveys directly on BitcoTasks:",
+  "ptc.openExternal": "Open in new tab",
+  "ptc.goOfferwall": "Open Offerwall",
   "ptc.statsCompleted": "Withdrawn tasks",
   "ptc.statsEarned": "PTC bronze withdrawn",
   "ptc.activeTask": "Active task",

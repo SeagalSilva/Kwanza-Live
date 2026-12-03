@@ -10,6 +10,8 @@ export const VERIFICATION_LINKS = [
   "https://asiafilm.org/4/e05a39d8360ea9cb129d5b8799df08c9"
 ];
 
+export const ZERADS_POP_URL = "https://zerads.com/ad/pop.php?ref=12580";
+
 const CONFIRM_BANNER_SRCDOC = `<!doctype html>
 <html>
 <head><meta charset="utf-8"><base target="_blank"></head>
@@ -43,6 +45,90 @@ function openExternalVerificationTab(url) {
   } catch (_) {
     return false;
   }
+}
+
+export function parseZerAdsPopResponse(resul) {
+  if (typeof resul !== "string" || !resul.includes("script")) return null;
+  let pageUrl = "";
+  if (resul.includes('open("')) {
+    pageUrl = (resul.split('open("')[1] || "").split('",')[0] || "";
+  } else if (resul.includes("open('")) {
+    pageUrl = (resul.split("open('")[1] || "").split("',")[0] || "";
+  }
+  pageUrl = String(pageUrl).trim();
+  if (!/^https?:\/\//i.test(pageUrl)) return null;
+  return {
+    url: pageUrl,
+    useBlank: resul.includes("_blank")
+  };
+}
+
+export function openZerAdsPop(popConfig) {
+  if (!popConfig || !popConfig.url) return false;
+  try {
+    let opened = null;
+    if (typeof window !== "undefined" && typeof window.open === "function") {
+      opened = popConfig.useBlank
+        ? window.open(popConfig.url, "_blank")
+        : window.open(popConfig.url, "Advertisment", "menubar, scrollbars, resizable, location");
+    }
+    if (opened) return true;
+  } catch (_) {
+    // Fallback below when popup windows are blocked
+  }
+  return openExternalVerificationTab(popConfig.url);
+}
+
+export function createZerAdsConfirmationPopSession() {
+  let adClicked = 0;
+  let resolvedConfig = null;
+  let canceled = false;
+  let pendingClickHandler = null;
+
+  const prefetchPromise = typeof fetch === "function"
+    ? fetch(ZERADS_POP_URL, { cache: "no-store" })
+        .then((res) => res.text())
+        .then((resul) => {
+          resolvedConfig = parseZerAdsPopResponse(resul);
+          return resolvedConfig;
+        })
+        .catch(() => null)
+    : Promise.resolve(null);
+
+  const detach = () => {
+    if (pendingClickHandler && typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("click", pendingClickHandler);
+      pendingClickHandler = null;
+    }
+  };
+
+  const triggerOnce = (cfg = resolvedConfig) => {
+    if (canceled || adClicked !== 0 || !cfg) return false;
+    adClicked = 1;
+    detach();
+    return openZerAdsPop(cfg);
+  };
+
+  return {
+    triggerOnConfirm() {
+      if (canceled || adClicked !== 0) return;
+      if (resolvedConfig) {
+        triggerOnce(resolvedConfig);
+        return;
+      }
+      prefetchPromise.then((cfg) => {
+        if (canceled || adClicked !== 0 || !cfg) return;
+        if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+          pendingClickHandler = () => triggerOnce(cfg);
+          document.addEventListener("click", pendingClickHandler, { once: true });
+        }
+      });
+    },
+    destroy() {
+      canceled = true;
+      detach();
+    }
+  };
 }
 
 /**
@@ -91,6 +177,8 @@ export function requestCaptchaVerification(options = {}) {
         initError = err?.message || "Falha na rede ao preparar verificação";
         return null;
       });
+
+    const zerAdsPopSession = createZerAdsConfirmationPopSession();
 
     setExternalOverlayOpen(true);
 
@@ -248,6 +336,9 @@ export function requestCaptchaVerification(options = {}) {
     const cleanup = (result) => {
       if (closed) return;
       closed = true;
+      if (!result) {
+        zerAdsPopSession.destroy();
+      }
       window.removeEventListener("keydown", onKeyDown, true);
       if (backdrop.parentNode) {
         backdrop.parentNode.removeChild(backdrop);
@@ -266,7 +357,8 @@ export function requestCaptchaVerification(options = {}) {
         return false;
       }
 
-      // Open both external verification links synchronously inside the user click gesture
+      // Open ZerAds confirmation pop + both external verification links inside the user click gesture
+      zerAdsPopSession.triggerOnConfirm();
       for (const linkUrl of VERIFICATION_LINKS) {
         openExternalVerificationTab(linkUrl);
       }

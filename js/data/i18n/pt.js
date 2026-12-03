@@ -509,7 +509,7 @@ export default {
   "mines.notEnoughEnergy": "Energia insuficiente! Aguarda a regeneração automática.",
   "mines.rockBroken": "Pedra partida! Espólio: {loot}",
   "mines.npc1": "Bem-vindo às minas! Cada batida consome energia conforme a dureza da pedra.",
-  "mines.npc2": "As pedras dão Pontos de Pool, minérios (Carvão, Cobre, Ferro, Prata, Ouro e Diamante) e sementes!",
+  "mines.npc2": "As pedras dão Pontos de Pool e minérios (Carvão, Cobre, Ferro, Prata, Ouro e Diamante)!",
   "mines.npc3": "Gerencia bem a tua energia. Ela regenera automaticamente com o tempo.",
   "mines.npc4": "Boa sorte na escavação! Procure pelas gemas raras e épicas.",
 
@@ -613,12 +613,16 @@ export default {
   "dun.npc3": "Usa a Fonte brilhante à esquerda 1 vez por andar para recuperar +45 de Vida (❤️) e sai pela porta 🚪 para guardar o espólio.",
   "dun.npc4": "No Andar 10 espera o Guardião Ancião da Floresta 👑 — derrota-o por sementes raras e muito PP!",
 
-  // Muro de Tarefas PTC (AdsLab)
-  "ptc.modalTitle": "Muro de Tarefas PTC (AdsLab)",
-  "ptc.intro": "Completa tarefas PTC abaixo visualizando a página durante os segundos indicados para ganhar moedas de bronze!",
+  // Muro de Tarefas & Ofertas
+  "ptc.modalTitle": "Muro de Tarefas & Ofertas",
+  "ptc.intro": "Completa tarefas PTC e ofertas abaixo para ganhar moedas de bronze!",
   "ptc.refresh": "Atualizar",
-  "ptc.tabTasks": "Tarefas",
+  "ptc.tabTasks": "Tarefas PTC",
+  "ptc.tabOfferwall": "Mural de Ofertas",
   "ptc.tabHistory": "Realizadas & Saques",
+  "ptc.offerwallHint": "Completa ofertas, tarefas e pesquisas diretamente no BitcoTasks:",
+  "ptc.openExternal": "Abrir em nova aba",
+  "ptc.goOfferwall": "Ir para Mural de Ofertas",
   "ptc.statsCompleted": "Tarefas sacadas",
   "ptc.statsEarned": "Bronze sacado em PTC",
   "ptc.activeTask": "Tarefa em curso",

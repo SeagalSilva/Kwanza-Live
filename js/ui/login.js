@@ -2,9 +2,12 @@ import { loginWithGoogle, loginAnonymously } from "../systems/auth.js";
 import { t } from "../i18n.js";
 import { $ } from "../utils.js";
 
-function fitLoginBauvalBanner() {
-  const slot = document.getElementById("login-bauval-banner");
+function fitLoginBannerSlot(slot) {
   if (!slot) return;
+  if (slot.style?.display === "none") {
+    slot.style.height = "";
+    return;
+  }
   const wrap = slot.closest?.(".login-banner-wrap") || slot.parentElement;
   const availW = Math.max(200, (wrap?.clientWidth || window.innerWidth - 28));
   const scale = Math.min(1, availW / 468);
@@ -24,17 +27,27 @@ function fitLoginBauvalBanner() {
   slot.style.height = `${Math.round(60 * scale)}px`;
 }
 
+function fitLoginBanners() {
+  fitLoginBannerSlot(document.getElementById("login-bauval-banner"));
+  fitLoginBannerSlot(document.getElementById("ZerAds468"));
+}
+
 export function initLogin() {
   const btn = $("#btn-google");
   const guestBtn = $("#btn-guest");
   const msg = $("#login-msg");
 
-  const slot = document.getElementById("login-bauval-banner");
-  if (slot && typeof MutationObserver === "function") {
-    const mo = new MutationObserver(() => fitLoginBauvalBanner());
-    mo.observe(slot, { childList: true, subtree: true });
-    window.addEventListener("resize", fitLoginBauvalBanner, { passive: true });
-    fitLoginBauvalBanner();
+  const slots = [
+    document.getElementById("login-bauval-banner"),
+    document.getElementById("ZerAds468")
+  ].filter(Boolean);
+  if (slots.length > 0 && typeof MutationObserver === "function") {
+    const mo = new MutationObserver(() => fitLoginBanners());
+    for (const slot of slots) {
+      mo.observe(slot, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    }
+    window.addEventListener("resize", fitLoginBanners, { passive: true });
+    fitLoginBanners();
   }
 
   btn.onclick = async () => {

@@ -17,8 +17,12 @@ import {
   initGameAdSign,
   stopGameAdSign,
   showAdCountdownAndTrigger,
+  showGameAdSign,
   syncGameAdSignProximity,
   hideGameAdSign,
+  getActiveSignProvider,
+  resetSignOscillation,
+  renderZerAds300Data,
   TIMER_RING_CIRCUMFERENCE
 } from "../js/systems/adSign.js";
 
@@ -401,6 +405,82 @@ test("login screen replaces AdsLab banner with 468x60 bauval banner and explains
   assert.match(pt["login.how4"], /USDC/i);
   assert.match(en["login.how4Title"], /Withdraw/i);
   assert.match(en["login.how4"], /FaucetPay/i);
+
+  // Login screen also includes the ZerAds 468x60 banner cleanly
+  assert.match(html, /id="ZerAds468"/);
+  assert.match(html, /https:\/\/zerads\.com\/ad\/ad\.php\?ref=12580&width=468/);
+  assert.match(screensCss, /#ZerAds468 iframe/);
+  const loginJs = fs.readFileSync(path.join(ROOT_DIR, "js/ui/login.js"), "utf8");
+  assert.match(loginJs, /ZerAds468/);
+});
+
+test("game ad signboard oscillates between AdsLab unit-n271qherh and ZerAds 300x250", async () => {
+  const html = fs.readFileSync(path.join(ROOT_DIR, "index.html"), "utf8");
+  const hudCss = fs.readFileSync(path.join(ROOT_DIR, "css/hud.css"), "utf8");
+  assert.match(html, /id="ZerAds300"/);
+  assert.match(hudCss, /#ZerAds300/);
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  const prevUid = S.uid;
+  const prevProfile = S.profile;
+  const { elements, doc } = createMockDom();
+  const zerEl = createMockElement("ZerAds300");
+  zerEl.innerHTML = "";
+  zerEl.style.display = "none";
+  zerEl.querySelector = () => ({ srcdoc: "" });
+  elements["ZerAds300"] = zerEl;
+  doc.querySelectorAll = (sel) => (sel.includes("ZerAds300") ? [zerEl] : []);
+
+  let fetchCalls = 0;
+  globalThis.fetch = async (url) => {
+    fetchCalls += 1;
+    assert.equal(url, "https://zerads.com/ad/ad.php?ref=12580&width=300");
+    return {
+      text: async () => '<meta http-equiv="refresh" content="280"><div>ZerAds Mock</div>'
+    };
+  };
+  globalThis.document = doc;
+  globalThis.window = { adslab_banners: [] };
+  S.uid = "user_osc";
+  S.profile = { username: "oscillator" };
+  resetSignOscillation();
+
+  try {
+    // Opening 1 starts on adslab, then oscillates to zerads after oscillateMs
+    assert.equal(showGameAdSign("Placa", { manual: true, oscillateMs: 60 }), true);
+    assert.equal(getActiveSignProvider(), "adslab");
+    assert.equal(elements["adslab-banner-unit-n271qherh"].style.display, "flex");
+    assert.equal(zerEl.style.display, "none");
+
+    await new Promise((r) => setTimeout(r, 95));
+    assert.equal(getActiveSignProvider(), "zerads");
+    assert.equal(elements["adslab-banner-unit-n271qherh"].style.display, "none");
+    assert.equal(zerEl.style.display, "inline-block");
+    assert.equal(fetchCalls, 1);
+    assert.equal(zerEl.__zerAdsIframeSrcdoc, "<div>ZerAds Mock</div>");
+
+    hideGameAdSign();
+
+    // Opening 2 alternates starting provider to zerads
+    assert.equal(showGameAdSign("Placa", { manual: true, oscillateMs: 200 }), true);
+    assert.equal(getActiveSignProvider(), "zerads");
+
+    // Render *BLANK* fallback renders Advertise Here link
+    const blankEl = createMockElement("ZerAds300Blank");
+    renderZerAds300Data(blankEl, "*BLANK*");
+    assert.match(blankEl.innerHTML, /https:\/\/zerads\.com\/index\.php\?view=site&id=12580/);
+    assert.match(blankEl.innerHTML, /Advertise Here/);
+  } finally {
+    hideGameAdSign();
+    resetSignOscillation();
+    S.uid = prevUid;
+    S.profile = prevProfile;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+  }
 });
 
 

@@ -1,5 +1,5 @@
-// Multiplayer presence: publish my position, receive everybody else's.
-import { db, ref, set, update, onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, serverTimestamp } from "../firebase.js";
+// Multiplayer presence: publish my position + city + gather updates, receive everybody else's.
+import { db, ref, update, onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, serverTimestamp } from "../firebase.js";
 import { S, now } from "../state.js";
 import { sanitizeLook } from "../data/character.js";
 import { registerSpeechBubble } from "./chat.js";
@@ -9,9 +9,74 @@ import { mergeBillboardAds } from "./market.js";
 const STALE_MS = 60_000;
 let offs = [];
 let myRef = null;
-let lastSent = { x: 0, y: 0, d: "", t: 0, actSeq: 0 };
+let lastSent = { x: 0, y: 0, d: "", room: "", city: "", t: 0, actSeq: 0 };
 
-const PRESENCE_FIELDS = ["name", "look", "x", "y", "d", "m", "room", "t", "chat", "act"];
+const PRESENCE_FIELDS = ["name", "look", "x", "y", "d", "m", "room", "city", "t", "chat", "act", "gatherSync"];
+const gatherHandlers = new Map();     // kind -> fn({ kind, cityId, node, at })
+const latestGatherCache = new Map();  // `${kind}:${cityId}` -> Map(nodeId -> node)
+
+function shouldAcceptGatherNode(current, incoming) {
+  if (!incoming || typeof incoming !== "object" || !incoming.id) return false;
+  if (!current || typeof current !== "object") return true;
+  const curCycle = Number(current.cycle) || 0;
+  const incCycle = Number(incoming.cycle) || 0;
+  if (incCycle !== curCycle) return incCycle > curCycle;
+  const curTs = Number(current.updatedAt) || 0;
+  const incTs = Number(incoming.updatedAt) || 0;
+  if (incTs !== curTs) return incTs > curTs;
+  return (Number(incoming.hp) || 0) < (Number(current.hp) || 0);
+}
+
+function recordGatherSync(gs) {
+  if (!gs || typeof gs !== "object" || !gs.kind || !gs.node || !gs.node.id) return;
+  const kind = String(gs.kind);
+  const cityId = String(gs.cityId || gs.node.cityId || "kwanza_central");
+  const cacheKey = `${kind}:${cityId}`;
+  let bucket = latestGatherCache.get(cacheKey);
+  if (!bucket) {
+    bucket = new Map();
+    latestGatherCache.set(cacheKey, bucket);
+  }
+  const existing = bucket.get(gs.node.id);
+  if (shouldAcceptGatherNode(existing, gs.node)) {
+    bucket.set(gs.node.id, { ...gs.node, cityId });
+    const handler = gatherHandlers.get(kind);
+    if (handler) {
+      try { handler({ kind, cityId, node: { ...gs.node, cityId }, at: Number(gs.at) || Date.now() }); } catch (_) {}
+    }
+  }
+}
+
+export function registerGatherSyncHandler(kind, handler) {
+  if (!kind) return;
+  if (typeof handler === "function") gatherHandlers.set(kind, handler);
+  else gatherHandlers.delete(kind);
+}
+
+export function getBufferedGatherNodes(kind, cityId) {
+  const bucket = latestGatherCache.get(`${kind}:${cityId || "kwanza_central"}`);
+  if (!bucket) return [];
+  return Array.from(bucket.values());
+}
+
+export function publishGatherSync(kind, cityId, node) {
+  if (!myRef || !kind || !node || !node.id) return;
+  const safeCity = cityId || node.cityId || S.currentCity || "kwanza_central";
+  const payload = {
+    kind: String(kind),
+    cityId: safeCity,
+    node: { ...node, cityId: safeCity },
+    at: Date.now()
+  };
+  recordGatherSync(payload);
+  update(myRef, { gatherSync: payload }).catch(() => {});
+}
+
+export function publishCityPresence(cityId) {
+  if (!myRef || !cityId) return;
+  lastSent.city = cityId;
+  update(myRef, { city: cityId, t: serverTimestamp() }).catch(() => {});
+}
 
 export function startPresence(me) {
   stopPresence();
@@ -21,12 +86,14 @@ export function startPresence(me) {
   // (Re)announce myself every time the connection is (re)established.
   offs.push(onValue(ref(db, ".info/connected"), (s) => {
     if (s.val() !== true) return;
-    for (const f of ["x", "y", "d", "m", "room", "t", "chat"]) {
+    for (const f of ["x", "y", "d", "m", "room", "city", "t", "chat", "gatherSync"]) {
       onDisconnect(ref(db, `world/players/${uid}/${f}`)).remove();
     }
+    const city = S.currentCity || "kwanza_central";
     update(myRef, {
       name: S.profile.username, look: sanitizeLook(S.profile.look),
-      x: round(me.x), y: round(me.y), d: me.dir, m: 0, room: S.room || "world", t: serverTimestamp()
+      x: round(me.x), y: round(me.y), d: me.dir, m: 0,
+      room: S.room || "world", city, t: serverTimestamp()
     }).catch(() => {});
   }));
 
@@ -39,6 +106,9 @@ export function startPresence(me) {
       mergeBillboardAds(v.billboardAds);
     }
     if (s.key === S.uid) return;
+    if (v && typeof v === "object" && v.gatherSync) {
+      recordGatherSync(v.gatherSync);
+    }
     if (!v || typeof v.x !== "number") {
       delete S.players[s.key];
       return;
@@ -62,14 +132,15 @@ const round = (n) => Math.round(n * 100) / 100;
 export function publishPosition(me) {
   if (!myRef) return;
   const x = round(me.x), y = round(me.y), room = S.room || "world";
+  const city = S.currentCity || "kwanza_central";
   const nowMs = Date.now();
   const hasAction = !!(me.action && nowMs - me.action.startedAt < me.action.durationMs);
   const actSeq = hasAction ? me.action.seq : 0;
-  const changed = x !== lastSent.x || y !== lastSent.y || me.dir !== lastSent.d || room !== lastSent.room || actSeq !== lastSent.actSeq;
+  const changed = x !== lastSent.x || y !== lastSent.y || me.dir !== lastSent.d || room !== lastSent.room || city !== lastSent.city || actSeq !== lastSent.actSeq;
   const heartbeat = nowMs - lastSent.t > 15_000;
   if (!changed && !heartbeat) return;
-  lastSent = { x, y, d: me.dir, room, t: nowMs, actSeq };
-  const payload = { x, y, d: me.dir, m: me.moving ? 1 : 0, room, t: serverTimestamp() };
+  lastSent = { x, y, d: me.dir, room, city, t: nowMs, actSeq };
+  const payload = { x, y, d: me.dir, m: me.moving ? 1 : 0, room, city, t: serverTimestamp() };
   if (hasAction) {
     payload.act = {
       k: me.action.kind,
@@ -91,10 +162,9 @@ export const isFresh = (p) => !p.t || now() - p.t < STALE_MS;
 export function stopPresence() {
   offs.forEach((off) => { try { off(); } catch (_) {} });
   offs = [];
+  latestGatherCache.clear();
   if (myRef) {
-    const basePath = myRef.toString ? null : null;
-    void basePath;
-    for (const f of ["x", "y", "d", "m", "room", "t", "chat"]) {
+    for (const f of ["x", "y", "d", "m", "room", "city", "t", "chat", "gatherSync"]) {
       if (S.uid) onDisconnect(ref(db, `world/players/${S.uid}/${f}`)).cancel().catch(() => {});
     }
     const clearPatch = {};

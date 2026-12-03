@@ -11,6 +11,7 @@ import { isDraggingMapItem } from "../world/editor.js";
 import { syncLandsFromServer } from "./lands.js";
 import { syncMarketConfigFromServer, applyServerMarketIfChanged } from "./economy.js";
 import { handleServerBannerBroadcast } from "./adSign.js";
+import { publishCityPresence } from "./presence.js";
 
 const ADMIN_EMAIL = "seagalsilva@gmail.com";
 
@@ -226,7 +227,12 @@ export function applyServerMapIfChanged(state, { force = false } = {}) {
   if (cities && !cities.some((c) => c.id === targetCityId)) {
     targetCityId = cities[0].id;
   }
-  S.currentCity = targetCityId;
+  if (S.currentCity !== targetCityId) {
+    S.currentCity = targetCityId;
+    publishCityPresence(targetCityId);
+  } else {
+    S.currentCity = targetCityId;
+  }
 
   const hasCityMap = Boolean(state.cityMaps && state.cityMaps[targetCityId]);
   const activeMap = hasCityMap ? state.cityMaps[targetCityId] : (state.mapConfig || null);
@@ -348,6 +354,7 @@ export async function chooseCity(cityId) {
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data?.error || "City change failed");
     S.currentCity = data.cityId;
+    publishCityPresence(data.cityId);
     if (S.save) S.save.cityId = data.cityId;
     update(ref(db), { [`users/${S.uid}/save/cityId`]: data.cityId }).catch(() => {});
     applyServerMapIfChanged(data, { force: true });

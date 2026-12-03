@@ -16,6 +16,60 @@ import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
 import { getForestExit } from "./map.js";
 import { hash2 } from "../utils.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnTreeChopFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
+import { publishGatherSync, registerGatherSyncHandler, getBufferedGatherNodes } from "../systems/presence.js";
+
+const currentCityId = () => S.currentCity || "kwanza_central";
+
+function isNewerGatherNode(current, incoming) {
+  if (!incoming || typeof incoming !== "object" || !incoming.id) return false;
+  if (!current || typeof current !== "object") return true;
+  const curCycle = Number(current.cycle) || 0;
+  const incCycle = Number(incoming.cycle) || 0;
+  if (incCycle !== curCycle) return incCycle > curCycle;
+  const curTs = Number(current.updatedAt) || 0;
+  const incTs = Number(incoming.updatedAt) || 0;
+  if (incTs !== curTs) return incTs > curTs;
+  return (Number(incoming.hp) || 0) < (Number(current.hp) || 0);
+}
+
+function applyIncomingTree(tree, serverNow = Date.now(), fromRemote = false) {
+  if (!tree || !tree.id) return false;
+  const cityId = currentCityId();
+  if (tree.cityId && tree.cityId !== cityId) return false;
+  const existing = remoteTrees[tree.id];
+  if (fromRemote && !isNewerGatherNode(existing, tree)) return false;
+
+  const hadPrev = prevTreeHp.has(tree.id);
+  const oldHp = prevTreeHp.get(tree.id);
+  const now = Date.now();
+  const spawnStamp = Number(tree.spawnedAt) || 0;
+  const freshSpawn =
+    spawnStamp > 0 &&
+    serverNow - spawnStamp < 3200 &&
+    seenSpawnStamp.get(tree.id) !== spawnStamp;
+
+  if ((hadPrev && oldHp <= 0 && tree.hp > 0) || freshSpawn) {
+    if (spawnStamp > 0) seenSpawnStamp.set(tree.id, spawnStamp);
+    treeRegrowAnims.set(tree.id, { startedAt: now, durationMs: 650 });
+  } else if (fromRemote && existing && tree.hp < existing.hp) {
+    triggerTreeChopFx(tree.id, tree.hp <= 0);
+  }
+
+  remoteTrees[tree.id] = { ...tree, cityId };
+  prevTreeHp.set(tree.id, tree.hp);
+  return true;
+}
+
+async function syncRemoteTreeToServer(cityId, tree) {
+  if (!tree || !tree.id) return;
+  try {
+    await fetch("/api/forest/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cityId, tree })
+    });
+  } catch (_) {}
+}
 
 export const FOREST_W = 26;
 export const FOREST_H = 16;
@@ -99,13 +153,20 @@ function triggerTreeChopFx(treeId, felled = false) {
 
 export function startForestSync() {
   stopForestSync();
+  remoteTrees = {};
   prevTreeHp.clear();
   seenSpawnStamp.clear();
   treeRegrowAnims.clear();
   treeChopShake.clear();
   clearActionEffects("forest");
+  registerGatherSyncHandler("forest", ({ cityId, node }) => {
+    if (cityId !== currentCityId()) return;
+    if (applyIncomingTree(node, Date.now(), true)) {
+      syncRemoteTreeToServer(cityId, node);
+    }
+  });
   fetchForestState();
-  syncTimer = setInterval(fetchForestState, 3000);
+  syncTimer = setInterval(fetchForestState, 1500);
 }
 
 export function stopForestSync() {
@@ -113,36 +174,40 @@ export function stopForestSync() {
     clearInterval(syncTimer);
     syncTimer = null;
   }
+  registerGatherSyncHandler("forest", null);
   clearActionEffects("forest");
 }
 
 async function fetchForestState() {
+  const cityId = currentCityId();
   try {
-    const res = await fetch("/api/forest/state");
+    const res = await fetch(`/api/forest/state?cityId=${encodeURIComponent(cityId)}`);
     if (!res.ok) return;
     const data = await res.json();
+    if ((data.cityId || cityId) !== currentCityId()) return;
     const nextTrees = data.trees || {};
     const now = Date.now();
     const serverNow = Number(data.serverNow) || now;
 
+    remoteTrees = {};
     for (const tree of Object.values(nextTrees)) {
       if (!tree) continue;
-      const hadPrev = prevTreeHp.has(tree.id);
-      const oldHp = prevTreeHp.get(tree.id);
-      const spawnStamp = Number(tree.spawnedAt) || 0;
-      const freshSpawn =
-        spawnStamp > 0 &&
-        serverNow - spawnStamp < 3200 &&
-        seenSpawnStamp.get(tree.id) !== spawnStamp;
-
-      if ((hadPrev && oldHp <= 0 && tree.hp > 0) || freshSpawn) {
-        if (spawnStamp > 0) seenSpawnStamp.set(tree.id, spawnStamp);
-        treeRegrowAnims.set(tree.id, { startedAt: now, durationMs: 650 });
-      }
-      prevTreeHp.set(tree.id, tree.hp);
+      applyIncomingTree(tree, serverNow, false);
     }
 
-    remoteTrees = nextTrees;
+    const buffered = getBufferedGatherNodes("forest", cityId);
+    const newerNodes = [];
+    for (const bNode of buffered) {
+      if (applyIncomingTree(bNode, now, true)) newerNodes.push(bNode);
+    }
+    if (newerNodes.length > 0) {
+      fetch("/api/forest/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cityId, trees: newerNodes })
+      }).catch(() => {});
+    }
+
     treeConfigs = data.treeConfigs || {};
   } catch (_) {}
 }
@@ -277,11 +342,13 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
     playAxeHit();
 
     try {
+      const cityId = currentCityId();
       const res = await fetch("/api/forest/chop", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           treeId: tree.id,
+          cityId,
           uid: S.uid,
           name: S.profile?.username || "Jogador",
           energyCurrent: curEnergy,
@@ -294,12 +361,16 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
       });
       const data = await res.json();
       if (!res.ok || !data.allowed) {
+        if (data?.tree) {
+          applyIncomingTree(data.tree, Date.now(), false);
+        }
         toast(data.error === "Insufficient energy" ? t("mines.notEnoughEnergy") : t("msg.error"), "bad");
         return;
       }
 
       remoteTrees[tree.id] = data.tree;
       prevTreeHp.set(tree.id, data.tree.hp);
+      publishGatherSync("forest", data.cityId || cityId, data.tree);
       triggerTreeChopFx(tree.id, !!data.felled);
       spawnTreeChopFx({
         room: "forest",
@@ -826,8 +897,9 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
 
   // Players in Forest
   const look = sanitizeLook(S.profile?.look);
+  const myCity = currentCityId();
   for (const o of g.others) {
-    if ((o.p.room || "world") !== "forest") continue;
+    if ((o.p.room || "world") !== "forest" || (o.p.city || "kwanza_central") !== myCity) continue;
     entities.push({
       y: o.p.dy * TILE_SIZE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, {
@@ -860,7 +932,7 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
     }
   }
   for (const o of g.others) {
-    if ((o.p.room || "world") !== "forest") continue;
+    if ((o.p.room || "world") !== "forest" || (o.p.city || "kwanza_central") !== myCity) continue;
     drawCharacterNameTag(ctx, o.p.name || "?", o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE - 54);
   }
 }

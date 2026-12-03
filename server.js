@@ -68,6 +68,10 @@ app.use(express.static(__dirname, {
   extensions: ["html", "htm"]
 }));
 
+app.get(["/zerads.txt", "/zerads.com-12580"], (req, res) => {
+  res.type("text/plain").send("zerads.com-12580");
+});
+
 // Fallback to index.html for client-side navigation
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));

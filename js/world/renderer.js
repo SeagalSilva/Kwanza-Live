@@ -633,8 +633,9 @@ export function render(ctx, g) {
 
   const look = sanitizeLook(S.profile?.look);
   const actNowMs = Date.now();
+  const myCity = S.currentCity || "kwanza_central";
   for (const o of g.others) {
-    if ((o.p.room || "world") !== "world") continue;
+    if ((o.p.room || "world") !== "world" || (o.p.city || "kwanza_central") !== myCity) continue;
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {

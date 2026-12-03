@@ -13,6 +13,60 @@ import { itemEmoji, itemName } from "../data/items.js";
 import { getEffectiveActionStats } from "../data/tools.js";
 import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnMineHitFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
+import { publishGatherSync, registerGatherSyncHandler, getBufferedGatherNodes } from "../systems/presence.js";
+
+const currentCityId = () => S.currentCity || "kwanza_central";
+
+function isNewerGatherNode(current, incoming) {
+  if (!incoming || typeof incoming !== "object" || !incoming.id) return false;
+  if (!current || typeof current !== "object") return true;
+  const curCycle = Number(current.cycle) || 0;
+  const incCycle = Number(incoming.cycle) || 0;
+  if (incCycle !== curCycle) return incCycle > curCycle;
+  const curTs = Number(current.updatedAt) || 0;
+  const incTs = Number(incoming.updatedAt) || 0;
+  if (incTs !== curTs) return incTs > curTs;
+  return (Number(incoming.hp) || 0) < (Number(current.hp) || 0);
+}
+
+function applyIncomingRock(rock, serverNow = Date.now(), fromRemote = false) {
+  if (!rock || !rock.id) return false;
+  const cityId = currentCityId();
+  if (rock.cityId && rock.cityId !== cityId) return false;
+  const existing = remoteRocks[rock.id];
+  if (fromRemote && !isNewerGatherNode(existing, rock)) return false;
+
+  const hadPrev = prevRockHp.has(rock.id);
+  const oldHp = prevRockHp.get(rock.id);
+  const now = Date.now();
+  const spawnStamp = Number(rock.spawnedAt) || 0;
+  const freshServerSpawn =
+    spawnStamp > 0 &&
+    serverNow - spawnStamp < 3200 &&
+    seenSpawnStamp.get(rock.id) !== spawnStamp;
+
+  if ((hadPrev && oldHp <= 0 && rock.hp > 0) || freshServerSpawn) {
+    if (spawnStamp > 0) seenSpawnStamp.set(rock.id, spawnStamp);
+    triggerRockCeilingSpawn(rock.id, now);
+  } else if (fromRemote && existing && rock.hp < existing.hp && rock.hp > 0) {
+    rockHitAnims.set(rock.id, { startedAt: now, durationMs: 260, dirX: 0, dirY: 1 });
+  }
+
+  remoteRocks[rock.id] = { ...rock, cityId };
+  prevRockHp.set(rock.id, rock.hp);
+  return true;
+}
+
+async function syncRemoteRockToServer(cityId, rock) {
+  if (!rock || !rock.id) return;
+  try {
+    await fetch("/api/mines/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cityId, rock })
+    });
+  } catch (_) {}
+}
 
 export const MINES_W = 26;
 export const MINES_H = 16;
@@ -89,13 +143,20 @@ function triggerRockCeilingSpawn(rockId, startedAt = Date.now()) {
 
 export function startMinesSync() {
   stopMinesSync();
+  remoteRocks = {};
   prevRockHp.clear();
   seenSpawnStamp.clear();
   rockSpawnAnims.clear();
   rockHitAnims.clear();
   clearActionEffects("mines");
+  registerGatherSyncHandler("mines", ({ cityId, node }) => {
+    if (cityId !== currentCityId()) return;
+    if (applyIncomingRock(node, Date.now(), true)) {
+      syncRemoteRockToServer(cityId, node);
+    }
+  });
   fetchMinesState();
-  syncTimer = setInterval(fetchMinesState, 3000);
+  syncTimer = setInterval(fetchMinesState, 1500);
 }
 
 export function stopMinesSync() {
@@ -103,36 +164,40 @@ export function stopMinesSync() {
     clearInterval(syncTimer);
     syncTimer = null;
   }
+  registerGatherSyncHandler("mines", null);
   clearActionEffects("mines");
 }
 
 async function fetchMinesState() {
+  const cityId = currentCityId();
   try {
-    const res = await fetch("/api/mines/state");
+    const res = await fetch(`/api/mines/state?cityId=${encodeURIComponent(cityId)}`);
     if (res.ok) {
       const data = await res.json();
+      if ((data.cityId || cityId) !== currentCityId()) return;
       const nextRocks = data.rocks || {};
       const now = Date.now();
       const serverNow = Number(data.serverNow) || now;
 
+      remoteRocks = {};
       for (const rock of Object.values(nextRocks)) {
         if (!rock) continue;
-        const hadPrev = prevRockHp.has(rock.id);
-        const oldHp = prevRockHp.get(rock.id);
-        const spawnStamp = Number(rock.spawnedAt) || 0;
-        const freshServerSpawn =
-          spawnStamp > 0 &&
-          serverNow - spawnStamp < 3200 &&
-          seenSpawnStamp.get(rock.id) !== spawnStamp;
-
-        if ((hadPrev && oldHp <= 0 && rock.hp > 0) || freshServerSpawn) {
-          if (spawnStamp > 0) seenSpawnStamp.set(rock.id, spawnStamp);
-          triggerRockCeilingSpawn(rock.id, now);
-        }
-        prevRockHp.set(rock.id, rock.hp);
+        applyIncomingRock(rock, serverNow, false);
       }
 
-      remoteRocks = nextRocks;
+      const buffered = getBufferedGatherNodes("mines", cityId);
+      const newerNodes = [];
+      for (const bNode of buffered) {
+        if (applyIncomingRock(bNode, now, true)) newerNodes.push(bNode);
+      }
+      if (newerNodes.length > 0) {
+        fetch("/api/mines/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cityId, rocks: newerNodes })
+        }).catch(() => {});
+      }
+
       rockConfigs = data.rockConfigs || {};
     }
   } catch (_) {}
@@ -250,11 +315,13 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
     playMineHit();
 
     try {
+      const cityId = currentCityId();
       const res = await fetch("/api/mines/hit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rockId: rock.id,
+          cityId,
           uid: S.uid,
           name: S.profile?.username || "Jogador",
           energyCurrent: curEnergy,
@@ -267,12 +334,16 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
       });
       const data = await res.json();
       if (!res.ok || !data.allowed) {
+        if (data?.rock) {
+          applyIncomingRock(data.rock, Date.now(), false);
+        }
         toast(data.error === "Insufficient energy" ? t("mines.notEnoughEnergy") : t("msg.error"), "bad");
         return;
       }
 
       remoteRocks[rock.id] = data.rock;
       prevRockHp.set(rock.id, data.rock.hp);
+      publishGatherSync("mines", data.cityId || cityId, data.rock);
 
       const dxHit = actor ? rock.x + 0.5 - actor.x : 0;
       const dyHit = actor ? rock.y + 0.5 - actor.y : 0;
@@ -318,14 +389,6 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
             if (qty > 0) {
               updates[savePath(S.uid, `inv/${oreId}`)] = increment(qty);
               msgs.push(`+${qty} ${itemEmoji(oreId)} ${itemName(oreId)}`);
-            }
-          }
-        }
-        if (loot.seeds) {
-          for (const [seedId, qty] of Object.entries(loot.seeds)) {
-            if (qty > 0) {
-              updates[savePath(S.uid, `inv/${seedId}`)] = increment(qty);
-              msgs.push(`+${qty} ${itemEmoji(seedId)} ${itemName(seedId)}`);
             }
           }
         }
@@ -866,8 +929,9 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
 
   // Draw Player
   const look = sanitizeLook(S.profile?.look);
+  const myCity = currentCityId();
   for (const o of g.others) {
-    if ((o.p.room || "world") !== "mines") continue;
+    if ((o.p.room || "world") !== "mines" || (o.p.city || "kwanza_central") !== myCity) continue;
     entities.push({
       y: o.p.dy * TILE_SIZE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, {
@@ -901,7 +965,7 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
   }
 
   for (const o of g.others) {
-    if ((o.p.room || "world") !== "mines") continue;
+    if ((o.p.room || "world") !== "mines" || (o.p.city || "kwanza_central") !== myCity) continue;
     drawCharacterNameTag(ctx, o.p.name || "?", o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE - 54);
   }
 }

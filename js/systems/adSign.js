@@ -9,19 +9,28 @@ import { on } from "../bus.js";
 export const ADSLAB_BANNER_UNIT_ID = "unit-n271qherh";
 export const ADSLAB_BANNER_CONTAINER = "adslab-banner-unit-n271qherh";
 export const ADSLAB_BANNER_SCRIPT_URL = "https://serve.adslab.me/api/banner/js";
+export const ZERADS_SIGN_CONTAINER = "ZerAds300";
+export const ZERADS_SIGN_URL = "https://zerads.com/ad/ad.php?ref=12580&width=300";
+export const ZERADS_SIGN_ADVERTISE_URL = "https://zerads.com/index.php?view=site&id=12580";
 export const GAME_SIGN_MIN_INTERVAL_MS = 5 * 60 * 1000;
 export const GAME_SIGN_MAX_INTERVAL_MS = 6 * 60 * 1000;
 export const GAME_SIGN_COUNTDOWN_MS = 10000;
 export const GAME_SIGN_DURATION_MS = 26000;
+export const GAME_SIGN_OSCILLATE_MS = 13000;
 export const TIMER_RING_CIRCUMFERENCE = 2 * Math.PI * 15; // r = 15 in index.html SVG
 
 let signCycleTimer = null;
 let signCycleActive = false;
 let signHideTimer = null;
+let signOscillateTimer = null;
 let signCountdownTimer = null;
 let busListenersReady = false;
 const boundButtons = new WeakSet();
 let signBannerRetryCount = 0;
+let signProviderIndex = 0;
+let activeSignProvider = "adslab";
+let zerAds300Loaded = false;
+let zerAds300Promise = null;
 let currentSignLabelKey = null;
 let currentSignLabel = null;
 let currentTimerLabelKey = null;
@@ -120,6 +129,100 @@ function ensureGameBannerLoaded() {
   }
 }
 
+function clearSignOscillateTimer() {
+  if (signOscillateTimer) {
+    clearInterval(signOscillateTimer);
+    signOscillateTimer = null;
+  }
+}
+
+export function renderZerAds300Data(element, rawData) {
+  if (!element) return false;
+  const data = typeof rawData === "string" ? rawData : "";
+  if (element.style) {
+    element.style.display = "inline-block";
+  }
+  if (data.includes("*BLANK*") === false) {
+    const clean = data.replace('<meta http-equiv="refresh" content="280">', "");
+    element.innerHTML = "<iframe style='border:none;' width='300' height='250'></iframe>";
+    const iframe = typeof element.querySelector === "function" ? element.querySelector("iframe") : null;
+    if (iframe) {
+      iframe.srcdoc = clean;
+    }
+    element.__zerAdsIframeSrcdoc = clean;
+  } else {
+    element.innerHTML =
+      `<a href='${ZERADS_SIGN_ADVERTISE_URL}' target='_blank' rel='noopener noreferrer'>` +
+      "<div style='width: 300px; height: 250px; background-color: rgba(200, 200, 200, 0.1); position: relative;'>" +
+      "<div style='position: absolute; color: #999; font-size: 30px; top: 37%; left: 17%; font-family: Arial; '><i>Advertise Here</i></div>" +
+      "</div></a>";
+  }
+  return true;
+}
+
+function ensureZerAds300Loaded() {
+  if (typeof document === "undefined" || typeof fetch !== "function") return null;
+  const container = document.getElementById(ZERADS_SIGN_CONTAINER);
+  if (!container) return null;
+  if (zerAds300Loaded) return Promise.resolve(true);
+  if (zerAds300Promise) return zerAds300Promise;
+
+  zerAds300Promise = fetch(ZERADS_SIGN_URL)
+    .then((response) => response.text())
+    .then((data) => {
+      const elements = typeof document.querySelectorAll === "function"
+        ? document.querySelectorAll(`[id="${ZERADS_SIGN_CONTAINER}"]`)
+        : [];
+      const list = elements && elements.length > 0 ? elements : [container];
+      for (const element of list) {
+        if (!element) continue;
+        zerAds300Loaded = true;
+        renderZerAds300Data(element, data);
+        if (activeSignProvider !== "zerads" && element.style) {
+          element.style.display = "none";
+        }
+        break;
+      }
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => {
+      zerAds300Promise = null;
+    });
+  return zerAds300Promise;
+}
+
+export function setActiveSignProvider(provider) {
+  activeSignProvider = provider === "zerads" ? "zerads" : "adslab";
+  if (typeof document === "undefined") return activeSignProvider;
+
+  const adslabEl = document.getElementById(ADSLAB_BANNER_CONTAINER);
+  const zeradsEl = document.getElementById(ZERADS_SIGN_CONTAINER);
+
+  if (activeSignProvider === "zerads") {
+    if (adslabEl?.style) adslabEl.style.display = "none";
+    if (zeradsEl?.style) zeradsEl.style.display = "inline-block";
+    ensureZerAds300Loaded();
+  } else {
+    ensureGameBannerLoaded();
+    if (adslabEl?.style) adslabEl.style.display = "flex";
+    if (zeradsEl?.style) zeradsEl.style.display = "none";
+  }
+  return activeSignProvider;
+}
+
+export function getActiveSignProvider() {
+  return activeSignProvider;
+}
+
+export function resetSignOscillation() {
+  clearSignOscillateTimer();
+  signProviderIndex = 0;
+  activeSignProvider = "adslab";
+  zerAds300Loaded = false;
+  zerAds300Promise = null;
+}
+
 function applySignTitleAndClose(labelOrKey = null) {
   const titleEl = typeof document !== "undefined" ? document.getElementById("game-ad-sign-title") : null;
   if (titleEl) {
@@ -140,6 +243,7 @@ function hideSignBannerOnly() {
     clearTimeout(signHideTimer);
     signHideTimer = null;
   }
+  clearSignOscillateTimer();
   currentSignLabelKey = null;
   currentSignLabel = null;
   const el = getGameSignEl();
@@ -154,7 +258,7 @@ export function hideGameAdSign() {
   hideSignBannerOnly();
 }
 
-export function showGameAdSign(label = null, { manual = false, labelKey = null } = {}) {
+export function showGameAdSign(label = null, { manual = false, labelKey = null, oscillateMs = GAME_SIGN_OSCILLATE_MS } = {}) {
   if (!manual && isAdExempt()) return false;
   if (!S.uid || !S.profile) return false;
 
@@ -162,7 +266,20 @@ export function showGameAdSign(label = null, { manual = false, labelKey = null }
   const el = getGameSignEl();
   if (!el) return false;
 
-  ensureGameBannerLoaded();
+  const initialProvider = signProviderIndex % 2 === 0 ? "adslab" : "zerads";
+  signProviderIndex += 1;
+  setActiveSignProvider(initialProvider);
+
+  clearSignOscillateTimer();
+  const safeOscillateMs = Math.max(50, Number(oscillateMs) || GAME_SIGN_OSCILLATE_MS);
+  signOscillateTimer = setInterval(() => {
+    const currentEl = getGameSignEl();
+    if (!currentEl || !S.uid || !S.profile) {
+      clearSignOscillateTimer();
+      return;
+    }
+    setActiveSignProvider(activeSignProvider === "adslab" ? "zerads" : "adslab");
+  }, safeOscillateMs);
 
   currentSignLabelKey = labelKey || null;
   currentSignLabel = label || null;

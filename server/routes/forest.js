@@ -2,6 +2,16 @@ import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { resolveOptionalFirebaseUid, persistUserPoolToFirebase } from "../services/firebasePoolSync.js";
+import {
+  resolveGatherCityId,
+  seededUnit,
+  seededInt,
+  buildDeterministicCitySpots,
+  mergeGatherNode,
+  persistGatherNodeToRtdb,
+  persistAllGatherNodesToRtdb,
+  hydrateGatherFromRtdbIfNeeded
+} from "../services/firebaseGatherSync.js";
 import { getEffectiveActionStats } from "../../js/data/tools.js";
 
 const router = Router();
@@ -9,7 +19,7 @@ const router = Router();
 // Tree tiers configuration for the Forest woodcutting area:
 // - pine:     cost 3 energy, 2-3 hits. Drops 1-2 Madeira de Pinheiro + 3-9 PP
 // - oak:      cost 5 energy, 2-4 hits. Drops 1-2 Madeira de Carvalho + 8-20 PP
-// - mahogany: cost 8 energy, 3-5 hits. Drops 1-2 Madeira de Mogno + 22-48 PP (+20% random seed)
+// - mahogany: cost 8 energy, 3-5 hits. Drops 1-2 Madeira de Mogno + 22-48 PP (+25% random seed)
 // - elder:    cost 12 energy, 4-5 hits. Drops 1-2 Madeira Anciã + 60-130 PP (+1-2 random seeds)
 
 const CROP_IDS = ["corn", "beans", "peanut", "cassava", "banana", "pineapple"];
@@ -23,73 +33,102 @@ const SEED_MAP = {
 };
 
 export const TREE_CONFIGS = {
-  pine:     { name: "Pinheiro",      cost: 3,  minHits: 2, maxHits: 3, woodId: "wood_pine" },
-  oak:      { name: "Carvalho",      cost: 5,  minHits: 2, maxHits: 4, woodId: "wood_oak" },
-  mahogany: { name: "Mogno",         cost: 8,  minHits: 3, maxHits: 5, woodId: "wood_mahogany" },
-  elder:    { name: "Árvore Anciã",  cost: 12, minHits: 4, maxHits: 5, woodId: "wood_elder" }
+  pine:     { name: "Pinheiro",      cost: 3,  minHits: 2, maxHits: 3, respawnMs: 35_000, woodId: "wood_pine" },
+  oak:      { name: "Carvalho",      cost: 5,  minHits: 2, maxHits: 4, respawnMs: 45_000, woodId: "wood_oak" },
+  mahogany: { name: "Mogno",         cost: 8,  minHits: 3, maxHits: 5, respawnMs: 65_000, woodId: "wood_mahogany" },
+  elder:    { name: "Árvore Anciã",  cost: 12, minHits: 4, maxHits: 5, respawnMs: 90_000, woodId: "wood_elder" }
 };
 
-const INITIAL_TREES_COUNT = 16;
+export const INITIAL_TREES_COUNT = 16;
 
 function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-function generateRandomTier() {
-  const roll = Math.random();
-  if (roll < 0.48) return "pine";
+export function generateTreeTierForSeed(seedStr) {
+  const roll = seededUnit(seedStr);
+  if (roll < 0.50) return "pine";
   if (roll < 0.80) return "oak";
   if (roll < 0.94) return "mahogany";
   return "elder";
 }
 
-function pickTreeSpot(occupied) {
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const x = randomInt(5, 23);
-    const y = randomInt(2, 13);
-    // Keep west arrival road (x<=5, y=6..9) and NPC camp (x<=5, y<=6) unobstructed
-    if (x <= 6 && y >= 5 && y <= 10) continue;
-    const key = `${x}_${y}`;
-    if (!occupied.has(key)) {
-      occupied.add(key);
-      return { x, y };
+function getCityForestSpots(cityId) {
+  return buildDeterministicCitySpots(cityId, "forest", INITIAL_TREES_COUNT, {
+    minX: 2,
+    maxX: 23,
+    minY: 2,
+    maxY: 13,
+    minManhattanGap: 2,
+    isExcluded: (x, y) => {
+      // Keep western arrival road & return trail clear
+      if (x <= 6 && y >= 5 && y <= 10) return true;
+      // Keep Lumberjack NPC & log pile/campfire clear
+      if (x <= 6 && y <= 6) return true;
+      return false;
     }
-  }
-  return { x: randomInt(6, 23), y: randomInt(2, 13) };
+  });
 }
 
-function createTree(id, occupied = new Set()) {
-  const tier = generateRandomTier();
+function createTree(id, index, cityId, spot, cycle = 0, spawnedAt = 0) {
+  const seedBase = `forest:${cityId}:${id}:c${cycle}`;
+  const tier = generateTreeTierForSeed(`${seedBase}:tier`);
   const cfg = TREE_CONFIGS[tier];
-  const maxHp = randomInt(cfg.minHits, cfg.maxHits);
-  const pos = pickTreeSpot(occupied);
+  const maxHp = seededInt(`${seedBase}:hp`, cfg.minHits, cfg.maxHits);
   return {
     id,
+    cityId,
     tier,
     hp: maxHp,
     maxHp,
-    x: pos.x,
-    y: pos.y,
+    x: spot.x,
+    y: spot.y,
+    cycle,
     respawnAt: 0,
-    spawnedAt: 0
+    spawnedAt,
+    updatedAt: spawnedAt || 1
   };
 }
 
-function ensureForestState() {
-  if (!dbState.forest) dbState.forest = { trees: {} };
-  if (!dbState.forest.trees) dbState.forest.trees = {};
-  const trees = dbState.forest.trees;
-  if (Object.keys(trees).length === 0) {
-    const occupied = new Set();
-    for (let i = 1; i <= INITIAL_TREES_COUNT; i++) {
-      const treeId = `tree_${i}`;
-      trees[treeId] = createTree(treeId, occupied);
-    }
-    saveDb();
+export function ensureForestCityState(rawCityId) {
+  const cityId = resolveGatherCityId(rawCityId);
+  if (!dbState.forest || typeof dbState.forest !== "object") dbState.forest = { byCity: {}, trees: {} };
+  if (!dbState.forest.byCity || typeof dbState.forest.byCity !== "object") dbState.forest.byCity = {};
+
+  const spots = getCityForestSpots(cityId);
+  let trees = dbState.forest.byCity[cityId];
+  let changed = false;
+
+  if (!trees || typeof trees !== "object") {
+    trees = {};
+    dbState.forest.byCity[cityId] = trees;
+    changed = true;
   }
+
+  for (let i = 1; i <= INITIAL_TREES_COUNT; i++) {
+    const treeId = `tree_${i}`;
+    const spot = spots[i - 1] || { x: 6 + ((i * 2) % 17), y: 2 + (i % 10) };
+    const existing = trees[treeId];
+    if (!existing || typeof existing !== "object" || !TREE_CONFIGS[existing.tier]) {
+      trees[treeId] = createTree(treeId, i, cityId, spot, 0, 0);
+      changed = true;
+    } else {
+      if (existing.cityId !== cityId) { existing.cityId = cityId; changed = true; }
+      if (existing.x !== spot.x || existing.y !== spot.y) {
+        existing.x = spot.x;
+        existing.y = spot.y;
+        changed = true;
+      }
+      if (!Number.isFinite(Number(existing.cycle))) { existing.cycle = 0; changed = true; }
+      if (!Number.isFinite(Number(existing.updatedAt))) { existing.updatedAt = 1; changed = true; }
+    }
+  }
+
+  if (changed) saveDb();
+  return { cityId, trees, spots };
 }
 
-function rollTreeLoot(tier) {
+export function rollTreeLoot(tier) {
   const loot = { pp: 0, woods: {}, seeds: {} };
   const addWood = (woodId, count = 1) => {
     if (count > 0) loot.woods[woodId] = (loot.woods[woodId] || 0) + count;
@@ -122,51 +161,103 @@ function rollTreeLoot(tier) {
   return loot;
 }
 
-router.get("/state", (req, res) => {
-  ensureForestState();
-  const now = Date.now();
+function processForestRespawns(cityId, trees, spots, now) {
   let changed = false;
-
-  const occupied = new Set(
-    Object.values(dbState.forest.trees)
-      .filter((t) => t && t.hp > 0)
-      .map((t) => `${t.x}_${t.y}`)
-  );
-
-  for (const tree of Object.values(dbState.forest.trees)) {
-    if (tree && tree.hp <= 0 && tree.respawnAt > 0 && now >= tree.respawnAt) {
-      const fresh = createTree(tree.id, occupied);
-      tree.tier = fresh.tier;
-      tree.hp = fresh.maxHp;
-      tree.maxHp = fresh.maxHp;
-      tree.x = fresh.x;
-      tree.y = fresh.y;
-      tree.respawnAt = 0;
-      tree.spawnedAt = now;
+  for (let i = 1; i <= INITIAL_TREES_COUNT; i++) {
+    const treeId = `tree_${i}`;
+    const tree = trees[treeId];
+    if (!tree) continue;
+    if (tree.hp <= 0 && tree.respawnAt > 0 && now >= tree.respawnAt) {
+      const nextCycle = (Number(tree.cycle) || 0) + 1;
+      const spot = spots[i - 1] || { x: tree.x, y: tree.y };
+      const fresh = createTree(treeId, i, cityId, spot, nextCycle, now);
+      trees[treeId] = fresh;
       changed = true;
     }
   }
-  if (changed) saveDb();
+  return changed;
+}
+
+router.get("/state", async (req, res) => {
+  const { cityId, trees, spots } = ensureForestCityState(req.query?.cityId);
+  await hydrateGatherFromRtdbIfNeeded(cityId, "forest", trees);
+
+  const now = Date.now();
+  const respawned = processForestRespawns(cityId, trees, spots, now);
+  if (respawned) {
+    saveDb();
+    persistAllGatherNodesToRtdb(cityId, "forest", trees).catch(() => {});
+  }
 
   res.json({
-    trees: dbState.forest.trees,
+    cityId,
+    trees,
     treeConfigs: TREE_CONFIGS,
     serverNow: now
   });
 });
 
+router.post("/sync", (req, res) => {
+  const { cityId: rawCityId, tree: singleTree, trees: incomingTrees } = req.body || {};
+  const { cityId, trees, spots } = ensureForestCityState(rawCityId);
+  const now = Date.now();
+  let changed = false;
+
+  const list = [];
+  if (singleTree && typeof singleTree === "object" && singleTree.id) list.push(singleTree);
+  if (incomingTrees && typeof incomingTrees === "object") {
+    for (const t of Object.values(incomingTrees)) {
+      if (t && typeof t === "object" && t.id) list.push(t);
+    }
+  }
+
+  for (const inc of list) {
+    const existing = trees[inc.id];
+    if (!existing) continue;
+    const idx = Number(String(inc.id).replace("tree_", "")) || 1;
+    const spot = spots[idx - 1] || { x: existing.x, y: existing.y };
+    const sanitized = {
+      ...existing,
+      tier: TREE_CONFIGS[inc.tier] ? inc.tier : existing.tier,
+      hp: Math.max(0, Math.min(Number(inc.maxHp) || existing.maxHp, Number(inc.hp) || 0)),
+      maxHp: Math.max(1, Math.min(20, Number(inc.maxHp) || existing.maxHp)),
+      x: spot.x,
+      y: spot.y,
+      cityId,
+      cycle: Math.max(0, Math.round(Number(inc.cycle) || 0)),
+      respawnAt: Math.max(0, Number(inc.respawnAt) || 0),
+      spawnedAt: Math.max(0, Number(inc.spawnedAt) || 0),
+      updatedAt: Math.max(0, Number(inc.updatedAt) || 0)
+    };
+    const merged = mergeGatherNode(existing, sanitized);
+    if (merged && merged !== existing) {
+      trees[inc.id] = merged;
+      changed = true;
+    }
+  }
+
+  if (processForestRespawns(cityId, trees, spots, now)) changed = true;
+  if (changed) saveDb();
+
+  res.json({ ok: true, cityId, trees, serverNow: now });
+});
+
 router.post("/chop", async (req, res) => {
-  const { treeId, uid: rawUid, name, energyCurrent, toolId, skillBonuses } = req.body || {};
+  const { treeId, cityId: rawCityId, uid: rawUid, name, energyCurrent, toolId, skillBonuses } = req.body || {};
   if (!treeId || !rawUid) return res.status(400).json({ error: "Missing treeId or uid" });
 
   const auth = await resolveOptionalFirebaseUid(req, rawUid);
   const uid = auth.verified ? auth.uid : String(rawUid);
 
-  ensureForestState();
+  const { cityId, trees, spots } = ensureForestCityState(rawCityId);
+  await hydrateGatherFromRtdbIfNeeded(cityId, "forest", trees);
+
   const now = Date.now();
-  const tree = dbState.forest.trees[treeId];
+  processForestRespawns(cityId, trees, spots, now);
+
+  const tree = trees[treeId];
   if (!tree) return res.status(404).json({ error: "Tree not found" });
-  if (tree.hp <= 0) return res.status(400).json({ error: "Tree already felled" });
+  if (tree.hp <= 0) return res.status(400).json({ error: "Tree already felled", tree, cityId });
 
   const cfg = TREE_CONFIGS[tree.tier] || TREE_CONFIGS.pine;
   const boundedSkill = skillBonuses && typeof skillBonuses === "object"
@@ -183,11 +274,12 @@ router.post("/chop", async (req, res) => {
   }
 
   tree.hp = Math.max(0, tree.hp - toolStats.power);
+  tree.updatedAt = now;
   let loot = null;
   let dailyPoints = null;
 
   if (tree.hp <= 0) {
-    tree.respawnAt = now + 35_000;
+    tree.respawnAt = now + (cfg.respawnMs || 45_000);
     loot = rollTreeLoot(tree.tier);
     if (toolStats.lootBonusPct > 0) {
       if (loot.pp > 0) {
@@ -209,9 +301,11 @@ router.post("/chop", async (req, res) => {
   }
 
   saveDb();
+  persistGatherNodeToRtdb(cityId, "forest", tree).catch(() => {});
 
   res.json({
     allowed: true,
+    cityId,
     energyCost,
     damage: toolStats.power,
     tree,

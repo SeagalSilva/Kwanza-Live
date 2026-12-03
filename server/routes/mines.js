@@ -2,92 +2,122 @@ import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { resolveOptionalFirebaseUid, persistUserPoolToFirebase } from "../services/firebasePoolSync.js";
+import {
+  resolveGatherCityId,
+  seededUnit,
+  seededInt,
+  buildDeterministicCitySpots,
+  mergeGatherNode,
+  persistGatherNodeToRtdb,
+  persistAllGatherNodesToRtdb,
+  hydrateGatherFromRtdbIfNeeded
+} from "../services/firebaseGatherSync.js";
 import { getEffectiveActionStats } from "../../js/data/tools.js";
 
 const router = Router();
 
-// Rock tiers configuration (Pool Points, named ores, and seeds):
-// - common: cost 3 energy, 1-3 hits. Loot: 2-10 PP, 35% chance of 1 random seed + Carvão / Minério de Cobre.
-// - uncommon: cost 5 energy, 1-4 hits. Loot: 8-22 PP, 1 random seed + Minério de Cobre / Carvão / Minério de Ferro.
-// - rare: cost 7 energy, 2-5 hits. Loot: 25-55 PP, 2 random seeds + Minério de Ferro + Minério de Prata.
-// - epic: cost 10 energy, 4-5 hits. Loot: 100-250 PP, 4 random seeds + Minério de Prata + Minério de Ouro.
-// - legendary: cost 15 energy, 4-5 hits. Loot: 300-500 PP, 10 random seeds + Minério de Ouro + Diamante Bruto.
-
-const CROP_IDS = ["corn", "beans", "peanut", "cassava", "banana", "pineapple"];
-const SEED_MAP = {
-  corn: "seed_corn",
-  beans: "seed_beans",
-  peanut: "seed_peanut",
-  cassava: "seed_cassava",
-  banana: "seed_banana",
-  pineapple: "seed_pineapple"
+// Rock tiers configuration (Pool Points and named ores ONLY — no seeds):
+// Quality rocks and precious ores (Prata, Ouro, Diamante) are significantly rarer and tougher.
+export const ROCK_CONFIGS = {
+  common:    { name: "Comum",    cost: 3,  minHits: 2, maxHits: 3, respawnMs: 150_000, emoji: "🪨" },
+  uncommon:  { name: "Incomum",  cost: 5,  minHits: 3, maxHits: 5, respawnMs: 210_000, emoji: "🗿" },
+  rare:      { name: "Rara",     cost: 8,  minHits: 4, maxHits: 6, respawnMs: 300_000, emoji: "💎" },
+  epic:      { name: "Épica",    cost: 12, minHits: 6, maxHits: 8, respawnMs: 480_000, emoji: "🔮" },
+  legendary: { name: "Lendária", cost: 16, minHits: 8, maxHits: 10, respawnMs: 720_000, emoji: "🌟" }
 };
 
-const ROCK_CONFIGS = {
-  common:    { name: "Comum", cost: 3, minHits: 1, maxHits: 3, emoji: "🪨" },
-  uncommon:  { name: "Incomum", cost: 5, minHits: 1, maxHits: 4, emoji: "🗿" },
-  rare:      { name: "Rara", cost: 7, minHits: 2, maxHits: 5, emoji: "💎" },
-  epic:      { name: "Épica", cost: 10, minHits: 4, maxHits: 5, emoji: "🔮" },
-  legendary: { name: "Lendária", cost: 15, minHits: 4, maxHits: 5, emoji: "🌟" }
-};
-
-const MAX_ROCKS = 20;
+export const MAX_ROCKS = 20;
 
 function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-function generateRandomTier() {
-  const roll = Math.random();
-  if (roll < 0.45) return "common";
-  if (roll < 0.75) return "uncommon";
-  if (roll < 0.92) return "rare";
-  if (roll < 0.98) return "epic";
+export function generateTierForSeed(seedStr) {
+  const roll = seededUnit(seedStr);
+  if (roll < 0.75) return "common";
+  if (roll < 0.91) return "uncommon";
+  if (roll < 0.975) return "rare";
+  if (roll < 0.995) return "epic";
   return "legendary";
 }
 
-function createRock(id, index = 1) {
-  const tier = generateRandomTier();
+function getCityMineSpots(cityId) {
+  return buildDeterministicCitySpots(cityId, "mines", MAX_ROCKS, {
+    minX: 2,
+    maxX: 23,
+    minY: 2,
+    maxY: 13,
+    minManhattanGap: 2,
+    isExcluded: (x, y) => {
+      // Keep NPC Miner & parked ore cart area clear
+      if (x <= 6 && y <= 7) return true;
+      // Keep south entrance/exit archway & center rail spawn corridor clear
+      if (x >= 11 && x <= 15 && y >= 10) return true;
+      return false;
+    }
+  });
+}
+
+function createRock(id, index, cityId, spot, cycle = 0, spawnedAt = 0) {
+  const seedBase = `mines:${cityId}:${id}:c${cycle}`;
+  const tier = generateTierForSeed(`${seedBase}:tier`);
   const cfg = ROCK_CONFIGS[tier];
-  const maxHp = randomInt(cfg.minHits, cfg.maxHits);
-  // Fixed predictable positions so all players see identical rocks
-  const fixedX = 2 + ((index * 5) % 21);
-  const fixedY = 3 + (Math.floor((index - 1) / 3) * 2) % 11;
+  const maxHp = seededInt(`${seedBase}:hp`, cfg.minHits, cfg.maxHits);
   return {
     id,
+    cityId,
     tier,
     hp: maxHp,
     maxHp,
-    x: fixedX,
-    y: fixedY,
+    x: spot.x,
+    y: spot.y,
+    cycle,
     respawnAt: 0,
-    spawnedAt: 0
+    spawnedAt,
+    updatedAt: spawnedAt || 1
   };
 }
 
-function ensureMinesState() {
-  if (!dbState.mines) dbState.mines = { rocks: {} };
-  const rocks = dbState.mines.rocks;
+export function ensureMinesCityState(rawCityId) {
+  const cityId = resolveGatherCityId(rawCityId);
+  if (!dbState.mines || typeof dbState.mines !== "object") dbState.mines = { byCity: {}, rocks: {} };
+  if (!dbState.mines.byCity || typeof dbState.mines.byCity !== "object") dbState.mines.byCity = {};
+
+  const spots = getCityMineSpots(cityId);
+  let rocks = dbState.mines.byCity[cityId];
   let changed = false;
+
+  if (!rocks || typeof rocks !== "object") {
+    rocks = {};
+    dbState.mines.byCity[cityId] = rocks;
+    changed = true;
+  }
+
   for (let i = 1; i <= MAX_ROCKS; i++) {
     const rockId = `rock_${i}`;
-    if (!rocks[rockId]) {
-      rocks[rockId] = createRock(rockId, i);
+    const spot = spots[i - 1] || { x: 2 + ((i * 3) % 20), y: 2 + (i % 10) };
+    const existing = rocks[rockId];
+    if (!existing || typeof existing !== "object" || !ROCK_CONFIGS[existing.tier]) {
+      rocks[rockId] = createRock(rockId, i, cityId, spot, 0, 0);
       changed = true;
+    } else {
+      if (existing.cityId !== cityId) { existing.cityId = cityId; changed = true; }
+      if (existing.x !== spot.x || existing.y !== spot.y) {
+        existing.x = spot.x;
+        existing.y = spot.y;
+        changed = true;
+      }
+      if (!Number.isFinite(Number(existing.cycle))) { existing.cycle = 0; changed = true; }
+      if (!Number.isFinite(Number(existing.updatedAt))) { existing.updatedAt = 1; changed = true; }
     }
   }
+
   if (changed) saveDb();
+  return { cityId, rocks, spots };
 }
 
-function rollLoot(tier) {
-  const loot = { pp: 0, seeds: {}, ores: {} };
-  const addSeed = (count = 1) => {
-    for (let i = 0; i < count; i++) {
-      const cropId = CROP_IDS[Math.floor(Math.random() * CROP_IDS.length)];
-      const seedId = SEED_MAP[cropId] || "seed_corn";
-      loot.seeds[seedId] = (loot.seeds[seedId] || 0) + 1;
-    }
-  };
+export function rollLoot(tier) {
+  const loot = { pp: 0, ores: {} };
   const addOre = (oreId, count = 1) => {
     if (count > 0) {
       loot.ores[oreId] = (loot.ores[oreId] || 0) + count;
@@ -95,77 +125,147 @@ function rollLoot(tier) {
   };
 
   if (tier === "common") {
-    loot.pp = randomInt(2, 10);
-    if (Math.random() < 0.35) addSeed(1);
-    if (Math.random() < 0.62) {
+    loot.pp = randomInt(2, 8);
+    if (Math.random() < 0.78) {
       addOre("ore_coal", randomInt(1, 2));
     } else {
       addOre("ore_copper", 1);
     }
   } else if (tier === "uncommon") {
-    loot.pp = randomInt(8, 22);
-    addSeed(1);
-    addOre("ore_copper", randomInt(1, 2));
-    if (Math.random() < 0.5) addOre("ore_coal", 1);
-    if (Math.random() < 0.45) addOre("ore_iron", 1);
+    loot.pp = randomInt(7, 18);
+    addOre("ore_copper", 1);
+    if (Math.random() < 0.40) addOre("ore_coal", 1);
+    if (Math.random() < 0.25) addOre("ore_iron", 1);
   } else if (tier === "rare") {
-    loot.pp = randomInt(25, 55);
-    addSeed(2);
-    addOre("ore_iron", randomInt(1, 2));
-    addOre("ore_silver", 1);
+    loot.pp = randomInt(20, 45);
+    addOre("ore_iron", 1);
+    if (Math.random() < 0.35) addOre("ore_iron", 1);
+    if (Math.random() < 0.55) {
+      addOre("ore_silver", 1);
+    } else {
+      addOre("ore_copper", 1);
+    }
   } else if (tier === "epic") {
-    loot.pp = randomInt(100, 250);
-    addSeed(4);
-    addOre("ore_silver", 2);
-    addOre("ore_gold", randomInt(1, 2));
+    loot.pp = randomInt(80, 180);
+    addOre("ore_silver", 1);
+    if (Math.random() < 0.35) addOre("ore_silver", 1);
+    if (Math.random() < 0.45) {
+      addOre("ore_gold", 1);
+    } else {
+      addOre("ore_iron", 1);
+    }
   } else if (tier === "legendary") {
-    loot.pp = randomInt(300, 500);
-    addSeed(10);
-    addOre("ore_gold", 2);
-    addOre("ore_diamond", randomInt(1, 2));
+    loot.pp = randomInt(220, 420);
+    addOre("ore_gold", 1);
+    if (Math.random() < 0.30) addOre("ore_gold", 1);
+    if (Math.random() < 0.35) {
+      addOre("ore_diamond", 1);
+    } else {
+      addOre("ore_silver", 1);
+    }
   }
   return loot;
 }
 
-router.get("/state", (req, res) => {
-  ensureMinesState();
-  const now = Date.now();
+function processMineRespawns(cityId, rocks, spots, now) {
   let changed = false;
-
-  for (const rock of Object.values(dbState.mines.rocks)) {
+  for (let i = 1; i <= MAX_ROCKS; i++) {
+    const rockId = `rock_${i}`;
+    const rock = rocks[rockId];
+    if (!rock) continue;
     if (rock.hp <= 0 && rock.respawnAt > 0 && now >= rock.respawnAt) {
-      const fresh = createRock(rock.id);
-      rock.tier = fresh.tier;
-      rock.hp = fresh.maxHp;
-      rock.maxHp = fresh.maxHp;
-      rock.respawnAt = 0;
-      rock.spawnedAt = now;
+      const nextCycle = (Number(rock.cycle) || 0) + 1;
+      const spot = spots[i - 1] || { x: rock.x, y: rock.y };
+      const fresh = createRock(rockId, i, cityId, spot, nextCycle, now);
+      rocks[rockId] = fresh;
       changed = true;
     }
   }
-  if (changed) saveDb();
+  return changed;
+}
+
+router.get("/state", async (req, res) => {
+  const { cityId, rocks, spots } = ensureMinesCityState(req.query?.cityId);
+  await hydrateGatherFromRtdbIfNeeded(cityId, "mines", rocks);
+
+  const now = Date.now();
+  const respawned = processMineRespawns(cityId, rocks, spots, now);
+  if (respawned) {
+    saveDb();
+    persistAllGatherNodesToRtdb(cityId, "mines", rocks).catch(() => {});
+  }
 
   res.json({
-    rocks: dbState.mines.rocks,
+    cityId,
+    rocks,
     rockConfigs: ROCK_CONFIGS,
     serverNow: now
   });
 });
 
+router.post("/sync", (req, res) => {
+  const { cityId: rawCityId, rock: singleRock, rocks: incomingRocks } = req.body || {};
+  const { cityId, rocks, spots } = ensureMinesCityState(rawCityId);
+  const now = Date.now();
+  let changed = false;
+
+  const list = [];
+  if (singleRock && typeof singleRock === "object" && singleRock.id) list.push(singleRock);
+  if (incomingRocks && typeof incomingRocks === "object") {
+    for (const r of Object.values(incomingRocks)) {
+      if (r && typeof r === "object" && r.id) list.push(r);
+    }
+  }
+
+  for (const inc of list) {
+    const existing = rocks[inc.id];
+    if (!existing) continue;
+    const idx = Number(String(inc.id).replace("rock_", "")) || 1;
+    const spot = spots[idx - 1] || { x: existing.x, y: existing.y };
+    const sanitized = {
+      ...existing,
+      tier: ROCK_CONFIGS[inc.tier] ? inc.tier : existing.tier,
+      hp: Math.max(0, Math.min(Number(inc.maxHp) || existing.maxHp, Number(inc.hp) || 0)),
+      maxHp: Math.max(1, Math.min(20, Number(inc.maxHp) || existing.maxHp)),
+      x: spot.x,
+      y: spot.y,
+      cityId,
+      cycle: Math.max(0, Math.round(Number(inc.cycle) || 0)),
+      respawnAt: Math.max(0, Number(inc.respawnAt) || 0),
+      spawnedAt: Math.max(0, Number(inc.spawnedAt) || 0),
+      updatedAt: Math.max(0, Number(inc.updatedAt) || 0)
+    };
+    const merged = mergeGatherNode(existing, sanitized);
+    if (merged && merged !== existing) {
+      rocks[inc.id] = merged;
+      changed = true;
+    }
+  }
+
+  if (processMineRespawns(cityId, rocks, spots, now)) changed = true;
+  if (changed) saveDb();
+
+  res.json({ ok: true, cityId, rocks, serverNow: now });
+});
+
 router.post("/hit", async (req, res) => {
-  const { rockId, uid: rawUid, name, energyCurrent, toolId, skillBonuses } = req.body || {};
+  const { rockId, cityId: rawCityId, uid: rawUid, name, energyCurrent, toolId, skillBonuses } = req.body || {};
   if (!rockId || !rawUid) return res.status(400).json({ error: "Missing rockId or uid" });
 
   const auth = await resolveOptionalFirebaseUid(req, rawUid);
   const uid = auth.verified ? auth.uid : String(rawUid);
 
-  ensureMinesState();
-  const now = Date.now();
-  const rock = dbState.mines.rocks[rockId];
-  if (!rock) return res.status(404).json({ error: "Rock not found" });
-  if (rock.hp <= 0) return res.status(400).json({ error: "Rock already broken" });
+  const { cityId, rocks, spots } = ensureMinesCityState(rawCityId);
+  await hydrateGatherFromRtdbIfNeeded(cityId, "mines", rocks);
 
-  const cfg = ROCK_CONFIGS[rock.tier];
+  const now = Date.now();
+  processMineRespawns(cityId, rocks, spots, now);
+
+  const rock = rocks[rockId];
+  if (!rock) return res.status(404).json({ error: "Rock not found" });
+  if (rock.hp <= 0) return res.status(400).json({ error: "Rock already broken", rock, cityId });
+
+  const cfg = ROCK_CONFIGS[rock.tier] || ROCK_CONFIGS.common;
   const boundedSkill = skillBonuses && typeof skillBonuses === "object"
     ? {
         extraToolLootPct: Math.max(0, Math.min(30, Number(skillBonuses.extraToolLootPct) || 0)),
@@ -180,11 +280,12 @@ router.post("/hit", async (req, res) => {
   }
 
   rock.hp = Math.max(0, rock.hp - toolStats.power);
+  rock.updatedAt = now;
   let loot = null;
   let dailyPoints = null;
 
   if (rock.hp <= 0) {
-    rock.respawnAt = now + 180_000; // 3 minutes respawn
+    rock.respawnAt = now + (cfg.respawnMs || 180_000);
     loot = rollLoot(rock.tier);
     if (toolStats.lootBonusPct > 0) {
       if (loot.pp > 0) {
@@ -206,9 +307,11 @@ router.post("/hit", async (req, res) => {
   }
 
   saveDb();
+  persistGatherNodeToRtdb(cityId, "mines", rock).catch(() => {});
 
   res.json({
     allowed: true,
+    cityId,
     energyCost,
     damage: toolStats.power,
     rock,

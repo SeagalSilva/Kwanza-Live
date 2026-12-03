@@ -315,3 +315,95 @@ test("All 6 gameplay flows ask action confirmation, show Casino risk warning, op
   assert.match(en["captcha.frameDesc"], /ads|advertisements/i);
 });
 
+test("Task Wall embeds BitcoTasks offerwall iframe with dynamic user id and preserves iframe on background saves", () => {
+  const ptcModalSrc = fs.readFileSync(path.resolve("js/ui/modals/ptcTasks.js"), "utf8");
+  assert.match(ptcModalSrc, /https:\/\/bitcotasks\.com\/offerwall\/t1el6utdxfxbhg908iypiico51zte9\//);
+  assert.match(ptcModalSrc, /style="width:100%;height:800px;"/);
+  assert.match(ptcModalSrc, /scrolling="yes"/);
+  assert.match(ptcModalSrc, /frameborder="0"/);
+  assert.match(ptcModalSrc, /buildBitcoTasksOfferwallUrl\(S\.uid\)/);
+  assert.match(ptcModalSrc, /activeTab === "offerwall"/);
+  assert.match(ptcModalSrc, /modal-wide/);
+
+  const cssSrc = fs.readFileSync(path.resolve("css/modal.css"), "utf8");
+  assert.match(cssSrc, /\.ptc-offerwall-box/);
+  assert.match(cssSrc, /\.modal\.modal-wide/);
+
+  const baseMatch = ptcModalSrc.match(/BITCOTASKS_OFFERWALL_BASE\s*=\s*"([^"]+)"/);
+  assert.ok(baseMatch);
+  const fnMatch = ptcModalSrc.match(/export function buildBitcoTasksOfferwallUrl\(uid = S\.uid\) \{([\s\S]*?)\n\}/);
+  assert.ok(fnMatch);
+  const buildUrl = new Function("BITCOTASKS_OFFERWALL_BASE", "uid", fnMatch[1]);
+  assert.equal(
+    buildUrl(baseMatch[1], "player_42"),
+    "https://bitcotasks.com/offerwall/t1el6utdxfxbhg908iypiico51zte9/player_42"
+  );
+  assert.equal(
+    buildUrl(baseMatch[1], "uid with space"),
+    "https://bitcotasks.com/offerwall/t1el6utdxfxbhg908iypiico51zte9/uid%20with%20space"
+  );
+  assert.equal(
+    buildUrl(baseMatch[1], ""),
+    "https://bitcotasks.com/offerwall/t1el6utdxfxbhg908iypiico51zte9/guest"
+  );
+});
+
+test("Confirmation screens prefetch and trigger ZerAds pop script once on confirmation", async () => {
+  const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
+  const landSrc = fs.readFileSync(path.resolve("js/ui/modals/land.js"), "utf8");
+  assert.match(modalSrc, /https:\/\/zerads\.com\/ad\/pop\.php\?ref=12580/);
+  assert.match(modalSrc, /zerAdsPopSession\.triggerOnConfirm\(\)/);
+  assert.match(modalSrc, /Advertisment/);
+  assert.match(landSrc, /createZerAdsConfirmationPopSession/);
+  assert.match(landSrc, /modePopSession\.triggerOnConfirm\(\)/);
+
+  const { parseZerAdsPopResponse, createZerAdsConfirmationPopSession } = await import("../js/ui/modals/captchaModal.js");
+
+  assert.equal(parseZerAdsPopResponse("no ad available"), null);
+  assert.deepEqual(
+    parseZerAdsPopResponse('<script>window.open("https://example.org/promo?a=1", "_blank");</script>'),
+    { url: "https://example.org/promo?a=1", useBlank: true }
+  );
+  assert.deepEqual(
+    parseZerAdsPopResponse('<script>window.open("https://example.org/popup", "Advertisment", "menubar");</script>'),
+    { url: "https://example.org/popup", useBlank: false }
+  );
+  assert.equal(
+    parseZerAdsPopResponse('<script>window.open("javascript:alert(1)", "_blank");</script>'),
+    null
+  );
+
+  const prevFetch = globalThis.fetch;
+  const prevWin = globalThis.window;
+  const openedCalls = [];
+  globalThis.fetch = async (url) => {
+    assert.equal(url, "https://zerads.com/ad/pop.php?ref=12580");
+    return {
+      text: async () => '<script>window.open("https://zerads.com/go/123", "Advertisment", "menubar");</script>'
+    };
+  };
+  globalThis.window = {
+    open: (...args) => {
+      openedCalls.push(args);
+      return {};
+    }
+  };
+
+  try {
+    const session = createZerAdsConfirmationPopSession();
+    await new Promise((r) => setTimeout(r, 20));
+    session.triggerOnConfirm();
+    session.triggerOnConfirm(); // Second trigger ignored (AdClicked == 1)
+    assert.equal(openedCalls.length, 1);
+    assert.deepEqual(openedCalls[0], [
+      "https://zerads.com/go/123",
+      "Advertisment",
+      "menubar, scrollbars, resizable, location"
+    ]);
+  } finally {
+    globalThis.fetch = prevFetch;
+    globalThis.window = prevWin;
+  }
+});
+
+

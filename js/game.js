@@ -104,11 +104,12 @@ function loop(ts) {
   focus = computeFocus();
   setInteractLabel(focusLabel(focus));
 
-  // smooth other players in the same room
+  // smooth other players in the same room and city
   const myRoom = S.room || "world";
+  const myCity = S.currentCity || "kwanza_central";
   const others = [];
   for (const [id, p] of Object.entries(S.players)) {
-    if (!isFresh(p) || (p.room || "world") !== myRoom) continue;
+    if (!isFresh(p) || (p.room || "world") !== myRoom || (p.city || "kwanza_central") !== myCity) continue;
     const k = Math.min(1, dt * 10);
     const px = p.dx, py = p.dy;
     p.dx += (p.x - p.dx) * k; p.dy += (p.y - p.dy) * k;
