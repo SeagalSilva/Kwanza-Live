@@ -5,6 +5,7 @@ import path from "node:path";
 import express from "express";
 import { createEconomyRouter } from "../server/routes/economy.js";
 import { createMailRouter } from "../server/routes/mail.js";
+import { createWorkstationRouter } from "../server/routes/workstation.js";
 import captchaRouter from "../server/routes/captcha.js";
 import { dbState } from "../server/db.js";
 import pt from "../js/data/i18n/pt.js";
@@ -301,8 +302,18 @@ test("All 6 gameplay flows ask action confirmation, show Casino risk warning, op
 
   const interSrc = fs.readFileSync(path.resolve("js/world/interactions.js"), "utf8");
   assert.match(interSrc, /if \(f\.id === "casino"\) return enterCasinoWithConfirmation\(\);/);
+  assert.match(interSrc, /if \(f\.id === "mines"\) return enterMinesWithConfirmation\(me, exitMapEditMode\);/);
+  assert.match(interSrc, /enterMinesWithConfirmation/);
+  assert.match(interSrc, /t\("captcha\.minesTitle"\)/);
   assert.match(interSrc, /warningText:\s*t\("captcha\.casinoRiskWarning"\)/);
   assert.match(interSrc, /\/api\/captcha\/consume/);
+
+  const wsSrc = fs.readFileSync(path.resolve("js/systems/workstation.js"), "utf8");
+  assert.match(wsSrc, /t\("captcha\.poolDepositTitle"\)/);
+  assert.match(wsSrc, /t\("captcha\.poolClaimShiftTitle"\)/);
+  assert.match(wsSrc, /t\("captcha\.poolClaimDailyTitle"\)/);
+
+  assert.match(mailSrc, /t\("captcha\.mailClaimPoolTitle"\)/);
 
   const marketSrc = fs.readFileSync(path.resolve("js/systems/market.js"), "utf8");
   assert.match(marketSrc, /captcha\.bazaarListQuestion/);
@@ -313,6 +324,16 @@ test("All 6 gameplay flows ask action confirmation, show Casino risk warning, op
   assert.match(en["captcha.casinoRiskWarning"], /own risk/i);
   assert.match(pt["captcha.frameDesc"], /publicidades|pubs/i);
   assert.match(en["captcha.frameDesc"], /ads|advertisements/i);
+  assert.ok(pt["captcha.minesTitle"]);
+  assert.ok(en["captcha.minesTitle"]);
+  assert.ok(pt["captcha.poolDepositTitle"]);
+  assert.ok(en["captcha.poolDepositTitle"]);
+  assert.ok(pt["captcha.poolClaimShiftTitle"]);
+  assert.ok(en["captcha.poolClaimShiftTitle"]);
+  assert.ok(pt["captcha.poolClaimDailyTitle"]);
+  assert.ok(en["captcha.poolClaimDailyTitle"]);
+  assert.ok(pt["captcha.mailClaimPoolTitle"]);
+  assert.ok(en["captcha.mailClaimPoolTitle"]);
 });
 
 test("Task Wall embeds BitcoTasks offerwall iframe with dynamic user id and preserves iframe on background saves", () => {
@@ -405,6 +426,150 @@ test("Confirmation screens prefetch and trigger ZerAds pop script once on confir
   } finally {
     globalThis.fetch = prevFetch;
     globalThis.window = prevWin;
+  }
+});
+
+test("Workstation pool deposit, shift claim, and daily claim require valid captcha", async () => {
+  const uid = `u_ws_cap_${Date.now()}`;
+  const seenTokens = [];
+  const mockVerify = async (tok) => {
+    seenTokens.push(tok);
+    if (tok === "valid_ws_tok") return { valid: true, token: tok };
+    return { valid: false, error: "Invalid captcha" };
+  };
+
+  const srv = await startRouter(
+    createWorkstationRouter({ verifyCaptcha: mockVerify }),
+    "/api/workstation"
+  );
+
+  try {
+    // 1. /validate-deposit without token -> 403
+    const depNoToken = await fetch(`${srv.url}/validate-deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, name: "Worker", amount: 50, clientBalancePP: 100 })
+    });
+    assert.equal(depNoToken.status, 403);
+    const depNoTokenJson = await depNoToken.json();
+    assert.equal(depNoTokenJson.errorCode, "CAPTCHA_REQUIRED");
+
+    // /validate-deposit with bad token -> 403
+    const depBadToken = await fetch(`${srv.url}/validate-deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, name: "Worker", amount: 50, clientBalancePP: 100, captchaToken: "wrong" })
+    });
+    assert.equal(depBadToken.status, 403);
+
+    // /validate-deposit with valid token -> 200
+    const depOk = await fetch(`${srv.url}/validate-deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, name: "Worker", amount: 50, clientBalancePP: 100, captchaToken: "valid_ws_tok" })
+    });
+    assert.equal(depOk.status, 200);
+    const depOkJson = await depOk.json();
+    assert.equal(depOkJson.allowed, true);
+    assert.ok(depOkJson.txId);
+
+    // 2. /claim shift reward without token -> 403
+    const claimNoToken = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid })
+    });
+    assert.equal(claimNoToken.status, 403);
+
+    // /claim shift reward with valid token -> 200 (allowed: false or true based on whether shift ready)
+    const claimOk = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, captchaToken: "valid_ws_tok" })
+    });
+    assert.equal(claimOk.status, 200);
+
+    // 3. /daily-claim without token -> 403
+    const dailyNoToken = await fetch(`${srv.url}/daily-claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid })
+    });
+    assert.equal(dailyNoToken.status, 403);
+
+    // /daily-claim with valid token -> 200
+    const dailyOk = await fetch(`${srv.url}/daily-claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, captchaToken: "valid_ws_tok" })
+    });
+    assert.equal(dailyOk.status, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("Post Office claim requires captcha only when claiming Pool rewards", async () => {
+  const uid = `u_mail_pool_cap_${Date.now()}`;
+  const seenTokens = [];
+  const mockVerify = async (tok) => {
+    seenTokens.push(tok);
+    if (tok === "valid_mail_tok") return { valid: true, token: tok };
+    return { valid: false, error: "Invalid captcha" };
+  };
+
+  const srv = await startRouter(
+    createMailRouter({
+      verifyCaptcha: mockVerify
+    }),
+    "/api/mail"
+  );
+
+  try {
+    // 1. Claiming welcome letter (non-pool) does NOT require captcha
+    const welcomeRes = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, mailId: `welcome_${uid}` })
+    });
+    assert.equal(welcomeRes.status, 200);
+
+    // 2. Claiming shift reward without captcha -> 403
+    const shiftNoToken = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, mailId: `shift_reward_${uid}` })
+    });
+    assert.equal(shiftNoToken.status, 403);
+    const shiftNoTokenJson = await shiftNoToken.json();
+    assert.equal(shiftNoTokenJson.errorCode, "CAPTCHA_REQUIRED");
+
+    // Claiming shift reward with valid captcha -> 200
+    const shiftOk = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, mailId: `shift_reward_${uid}`, captchaToken: "valid_mail_tok" })
+    });
+    assert.equal(shiftOk.status, 200);
+
+    // 3. Claiming daily pool reward without captcha -> 403
+    const dailyNoToken = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, mailId: `daily_pool_${uid}` })
+    });
+    assert.equal(dailyNoToken.status, 403);
+
+    // Claiming daily pool reward with valid captcha -> 200
+    const dailyOk = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, mailId: `daily_pool_${uid}`, captchaToken: "valid_mail_tok" })
+    });
+    assert.equal(dailyOk.status, 200);
+  } finally {
+    if (dbState.userMail) delete dbState.userMail[uid];
+    await srv.close();
   }
 });
 

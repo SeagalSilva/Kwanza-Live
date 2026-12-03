@@ -108,6 +108,21 @@ export async function fetchInbox() {
 
 async function processClaimRequest(payload, successMsgKey) {
   if (!S.uid || mailState.claiming) return false;
+
+  const isPoolReward = payload.claimAll
+    ? ((mailState.shiftClaimableBronze || 0) > 0 || (mailState.dailyClaimableBronze || 0) > 0 || (Array.isArray(mailState.mails) && mailState.mails.some((m) => (m.type === "shift_reward" || m.type === "daily_pool") && !m.claimed)))
+    : (payload.mailId && (payload.mailId.startsWith("shift_reward_") || payload.mailId.startsWith("daily_pool_")));
+
+  let captchaToken = null;
+  if (isPoolReward) {
+    captchaToken = await requestCaptchaVerification({
+      title: t("captcha.mailClaimPoolTitle"),
+      confirmQuestion: t("captcha.mailClaimPoolQuestion"),
+      confirmLabel: t("captcha.mailClaimPoolConfirmCheck")
+    });
+    if (!captchaToken) return false;
+  }
+
   mailState.claiming = true;
   emit("mail", mailState);
   try {
@@ -119,6 +134,7 @@ async function processClaimRequest(payload, successMsgKey) {
         uid: S.uid,
         claimedDailyDates: getClaimedDailyDatesMap(),
         claimedShiftCycles: getClaimedShiftCyclesMap(),
+        captchaToken: captchaToken || undefined,
         ...payload
       })
     });

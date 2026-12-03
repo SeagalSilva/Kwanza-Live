@@ -20,7 +20,7 @@ import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisua
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
 import { drawActionEffects, getActivePlayerAction } from "./actionFx.js";
-import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBillboardAds } from "../data/billboard.js";
+import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBillboardAds, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji } from "../data/billboard.js";
 import { hash2 } from "../utils.js";
 
 export const view = { cw: 0, ch: 0, zoom: 1, dpr: 1, camX: 0, camY: 0 };
@@ -330,7 +330,7 @@ function drawCentralBillboardOverhead(ctx, sign, time, focused) {
   const nowMs = Date.now();
   const activeAds = getActiveBillboardAds(S.billboardAds, nowMs);
   const playlist = buildWeightedBillboardPlaylist(S.billboardAds, nowMs);
-  const activeAd = playlist.length > 0 ? playlist[Math.floor(time / 4.5) % playlist.length] : null;
+  const activeAd = playlist.length > 0 ? playlist[Math.floor(time / BILLBOARD_AD_ROTATION_SECONDS) % playlist.length] : null;
   const isPriority = Boolean(activeAd?.priority);
 
   // Outer glowing billboard aura
@@ -394,14 +394,21 @@ function drawCentralBillboardOverhead(ctx, sign, time, focused) {
   // Top header ribbon
   ctx.fillStyle = isPriority ? "rgba(255, 200, 45, 0.22)" : "rgba(89, 209, 122, 0.16)";
   ctx.fillRect(sx, sy, sw, 14);
-  ctx.fillStyle = isPriority ? "#ffe066" : "#80f0a4";
-  ctx.font = `800 7.5px ${UI_FONT}`;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText(t("ad.billboardHeader"), sx + 6, sy + 7.5);
 
   if (activeAd) {
+    const adTheme = getBillboardTheme(activeAd.theme);
+    const adEmoji = getBillboardAdEmoji(activeAd.icon || adTheme?.defaultIcon);
     const remStr = formatRemainingAdDuration(activeAd.expiresAt, nowMs);
+
+    // Theme banner badge on header
+    ctx.fillStyle = adTheme.badgeBg;
+    ctx.fillRect(sx, sy, 78, 14);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `800 7.5px ${UI_FONT}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(adTheme.tag, sx + 5, sy + 7.5);
+
     ctx.textAlign = "right";
     ctx.fillStyle = isPriority ? "#ffd54f" : "#cde8d6";
     ctx.fillText(
@@ -410,11 +417,11 @@ function drawCentralBillboardOverhead(ctx, sign, time, focused) {
       sy + 7.5
     );
 
-    // Main scrolling bold headline
-    const msg = `${isPriority ? "🌟 " : "📣 "}${activeAd.text}`;
+    // Main scrolling bold headline with custom item/theme icon and text
+    const msg = `${isPriority ? "🌟 " : ""}${adEmoji} ${activeAd.text}`;
     ctx.font = `800 12px ${UI_FONT}`;
     ctx.textAlign = "left";
-    ctx.fillStyle = isPriority ? "#fff2a8" : "#f5c518";
+    ctx.fillStyle = isPriority ? "#fff2a8" : (adTheme.accent || "#f5c518");
     const tw = ctx.measureText(msg).width;
     const span = tw + sw + 20;
     const scrollX = sx + sw - ((time * 38) % Math.max(40, span));
@@ -422,13 +429,18 @@ function drawCentralBillboardOverhead(ctx, sign, time, focused) {
 
     // Footer seller & remaining duration bar
     ctx.font = `700 7.5px ${UI_FONT}`;
-    ctx.fillStyle = "#7ff0a2";
+    ctx.fillStyle = adTheme.color || "#7ff0a2";
     ctx.textAlign = "left";
     ctx.fillText(`👤 ${activeAd.sellerName || "?"}`, sx + 6, sy + sh - 8);
     ctx.textAlign = "right";
     ctx.fillStyle = "#d9e6de";
     ctx.fillText(`⏱️ ${remStr}`, sx + sw - 6, sy + sh - 8);
   } else {
+    ctx.fillStyle = isPriority ? "#ffe066" : "#80f0a4";
+    ctx.font = `800 7.5px ${UI_FONT}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(t("ad.billboardHeader"), sx + 6, sy + 7.5);
     ctx.textAlign = "right";
     ctx.fillStyle = "#ffd54f";
     ctx.fillText("✨ BAZAR", sx + sw - 6, sy + 7.5);

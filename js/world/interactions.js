@@ -140,6 +140,44 @@ async function enterCasinoWithConfirmation() {
   }
 }
 
+let minesEntryPending = false;
+
+async function enterMinesWithConfirmation(me, exitMapEditMode) {
+  if (minesEntryPending || S.room === "mines") return;
+  minesEntryPending = true;
+  try {
+    const captchaToken = await requestCaptchaVerification({
+      title: t("captcha.minesTitle"),
+      confirmQuestion: t("captcha.minesQuestion"),
+      confirmLabel: t("captcha.minesConfirmCheck")
+    });
+    if (!captchaToken) return;
+
+    try {
+      const res = await fetch("/api/captcha/consume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uid: S.uid || undefined,
+          captchaToken
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        toast(data.error || t("captcha.requiredError"), "bad");
+        return;
+      }
+    } catch (_) {
+      toast(t("msg.error"), "bad");
+      return;
+    }
+
+    enterMinesRoom(me, exitMapEditMode);
+  } finally {
+    minesEntryPending = false;
+  }
+}
+
 function handleLeaveCasino() {
   releaseSlotMachine();
   if ((S.casino.roulette?.freeSpins || 0) > 0) {
@@ -301,12 +339,12 @@ export function perform(f) {
   }
   if (f.kind === "building") {
     if (f.id === "casino") return enterCasinoWithConfirmation();
+    if (f.id === "mines") return enterMinesWithConfirmation(me, exitMapEditMode);
     playEnterBuilding();
     if (f.id === "gameMarket") return openGameMarket();
     if (f.id === "bazaar") return enterMarketRoom(me, exitMapEditMode);
     if (f.id === "workstation") return enterWorkstationRoom(me, exitMapEditMode);
     if (f.id === "government") return openGovernment();
-    if (f.id === "mines") return enterMinesRoom(me, exitMapEditMode);
     if (f.id === "postOffice") return enterPostOfficeRoom(me, exitMapEditMode);
     if (f.id === "dungeon") return openDungeonModal({ me, exitEditFn: exitMapEditMode });
     if (f.id === "restaurant") return openRestaurantModal();

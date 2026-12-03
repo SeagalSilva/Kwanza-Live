@@ -221,7 +221,7 @@ export function createMailRouter({
   });
 
   router.post("/claim", async (req, res) => {
-    const { uid: rawUid, mailId, claimAll, claimedDailyDates, claimedShiftCycles } = req.body || {};
+    const { uid: rawUid, mailId, claimAll, claimedDailyDates, claimedShiftCycles, captchaToken } = req.body || {};
     if (!rawUid) return res.status(400).json({ error: "UID is required" });
 
     const auth = await resolveOptionalFirebaseUid(req, rawUid);
@@ -235,6 +235,28 @@ export function createMailRouter({
     const { state: wsState } = getOrUpdateWorkstationUser(key, null, claimedShiftCycles);
     const userRecord = ensureWorkstationUserRecord(key);
     const customMails = ensureUserMailbox(key);
+
+    const isPoolReward = claimAll
+      ? ((wsState.readyToClaimBronze || 0) > 0 || (userRecord.dailyReadyToClaimBronze || 0) > 0)
+      : (mailId === `shift_reward_${key}` || mailId === `daily_pool_${key}`);
+
+    if (isPoolReward && effectiveVerifyCaptcha) {
+      if (!captchaToken) {
+        return res.status(403).json({
+          success: false,
+          error: "Verificação de segurança (captcha) obrigatória para levantar prémios da Pool nos Correios.",
+          errorCode: "CAPTCHA_REQUIRED"
+        });
+      }
+      const capCheck = await effectiveVerifyCaptcha(captchaToken);
+      if (!capCheck?.valid) {
+        return res.status(403).json({
+          success: false,
+          error: capCheck?.error || "Captcha inválido ou ainda não resolvido.",
+          errorCode: capCheck?.errorCode || "CAPTCHA_FAILED"
+        });
+      }
+    }
 
     let claimedBronze = 0;
     let shiftClaimId = null;

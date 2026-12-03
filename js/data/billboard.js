@@ -1,5 +1,7 @@
-// Shared City Billboard & Bazaar Marquee advertising catalog, expiration, and 2x priority weighting.
+// Shared City Billboard & Bazaar Marquee advertising catalog, expiration, 2x priority weighting,
+// 30-second rotation cadence, and visual theme/icon customization.
 export const DAY_MS = 24 * 60 * 60 * 1000;
+export const BILLBOARD_AD_ROTATION_SECONDS = 30;
 
 export const BILLBOARD_PACKAGES = [
   { id: "1d_normal",    days: 1,  priority: false, priceBronze: 150 },
@@ -18,6 +20,155 @@ export const BILLBOARD_PACKAGE_MAP = Object.fromEntries(
 
 export function getBillboardPackage(packageId) {
   return BILLBOARD_PACKAGE_MAP[String(packageId || "")] || null;
+}
+
+// ── Pre-prepared Ad Styles & Banner Themes ──────────────────────
+export const BILLBOARD_THEMES = [
+  {
+    id: "promo",
+    tag: "🔥 PROMOÇÃO",
+    badgeText: "PROMOÇÃO",
+    labelKey: "pm.themePromo",
+    color: "#ff3b30",
+    badgeBg: "#c91a14",
+    accent: "#ff948f",
+    defaultIcon: "fire"
+  },
+  {
+    id: "super_deal",
+    tag: "⚡ SUPER OFERTA",
+    badgeText: "SUPER OFERTA",
+    labelKey: "pm.themeSuperDeal",
+    color: "#ffd54f",
+    badgeBg: "#b8860b",
+    accent: "#fff5b8",
+    defaultIcon: "star"
+  },
+  {
+    id: "mining",
+    tag: "⛏️ MINÉRIO & PICARETA",
+    badgeText: "MINÉRIO & PICARETA",
+    labelKey: "pm.themeMining",
+    color: "#1ec7e6",
+    badgeBg: "#0b667a",
+    accent: "#a8f3ff",
+    defaultIcon: "tool_pickaxe_gold"
+  },
+  {
+    id: "blacksmith",
+    tag: "⚔️ FORJA & COMBATE",
+    badgeText: "FORJA & COMBATE",
+    labelKey: "pm.themeBlacksmith",
+    color: "#ff6a1a",
+    badgeBg: "#a83503",
+    accent: "#ffd0b8",
+    defaultIcon: "tool_sword_gold"
+  },
+  {
+    id: "farming",
+    tag: "🌾 COLHEITAS & QUINTA",
+    badgeText: "COLHEITAS & QUINTA",
+    labelKey: "pm.themeFarming",
+    color: "#59d17a",
+    badgeBg: "#1b6935",
+    accent: "#b8ffd0",
+    defaultIcon: "crop_corn"
+  },
+  {
+    id: "forest",
+    tag: "🪓 MADEIRAS & FLORESTA",
+    badgeText: "MADEIRAS & FLORESTA",
+    labelKey: "pm.themeForest",
+    color: "#c2884a",
+    badgeBg: "#693d16",
+    accent: "#edd3b9",
+    defaultIcon: "tool_axe_gold"
+  },
+  {
+    id: "fishing",
+    tag: "🎣 PESCA & RARIDADES",
+    badgeText: "PESCA & RARIDADES",
+    labelKey: "pm.themeFishing",
+    color: "#3a8bd9",
+    badgeBg: "#124b82",
+    accent: "#b8deff",
+    defaultIcon: "tool_rod_gold"
+  },
+  {
+    id: "exchange",
+    tag: "💰 CÂMBIO & MOEDAS",
+    badgeText: "CÂMBIO & MOEDAS",
+    labelKey: "pm.themeExchange",
+    color: "#f5c518",
+    badgeBg: "#997300",
+    accent: "#fffae0",
+    defaultIcon: "gold"
+  },
+  {
+    id: "general",
+    tag: "🧺 BAZAR DOS JOGADORES",
+    badgeText: "BAZAR DOS JOGADORES",
+    labelKey: "pm.themeGeneral",
+    color: "#80f0a4",
+    badgeBg: "#1a5233",
+    accent: "#d4ffe3",
+    defaultIcon: "bag"
+  }
+];
+
+export const BILLBOARD_THEME_MAP = Object.fromEntries(
+  BILLBOARD_THEMES.map((t) => [t.id, t])
+);
+
+export function getBillboardTheme(themeId) {
+  return BILLBOARD_THEME_MAP[String(themeId || "")] || BILLBOARD_THEMES[0];
+}
+
+// ── Selectable In-Game Icons ────────────────────────────────────
+export const BILLBOARD_ICONS = [
+  // Tools
+  { id: "tool_pickaxe_gold", labelKey: "tool.pickaxe_gold", emoji: "⛏️", itemId: "tool_pickaxe_gold" },
+  { id: "tool_pickaxe_diamond", labelKey: "tool.pickaxe_diamond", emoji: "💎⛏️", itemId: "tool_pickaxe_diamond" },
+  { id: "tool_axe_gold", labelKey: "tool.axe_gold", emoji: "🪓", itemId: "tool_axe_gold" },
+  { id: "tool_sword_gold", labelKey: "tool.sword_gold", emoji: "⚔️", itemId: "tool_sword_gold" },
+  { id: "tool_rod_gold", labelKey: "tool.rod_gold", emoji: "🎣", itemId: "tool_rod_gold" },
+  { id: "tool_armor_iron", labelKey: "tool.armor_iron", emoji: "🛡️", itemId: "tool_armor_iron" },
+
+  // Minerals & Metals
+  { id: "ore_diamond", labelKey: "res.ore_diamond", emoji: "💎", itemId: "ore_diamond" },
+  { id: "ore_gold", labelKey: "res.ore_gold", emoji: "🥇", itemId: "ore_gold" },
+  { id: "ore_silver", labelKey: "res.ore_silver", emoji: "🥈", itemId: "ore_silver" },
+  { id: "ore_iron", labelKey: "res.ore_iron", emoji: "⛓️", itemId: "ore_iron" },
+  { id: "ore_coal", labelKey: "res.ore_coal", emoji: "🪨", itemId: "ore_coal" },
+  { id: "part_gold_ingot", labelKey: "part.gold_ingot", emoji: "🪙", itemId: "part_gold_ingot" },
+
+  // Woods & Crops
+  { id: "wood_mahogany", labelKey: "res.wood_mahogany", emoji: "🪵", itemId: "wood_mahogany" },
+  { id: "wood_pine", labelKey: "res.wood_pine", emoji: "🌲", itemId: "wood_pine" },
+  { id: "crop_corn", labelKey: "crop.corn", emoji: "🌽", itemId: "crop_corn" },
+  { id: "crop_pineapple", labelKey: "crop.pineapple", emoji: "🍍", itemId: "crop_pineapple" },
+  { id: "seed_corn", labelKey: "seed.corn", emoji: "🌱", itemId: "seed_corn" },
+  { id: "fish_golden", labelKey: "res.fish_golden", emoji: "🐠", itemId: "fish_golden" },
+
+  // Emblems & Symbols
+  { id: "fire", labelKey: "pm.iconFire", emoji: "🔥" },
+  { id: "star", labelKey: "pm.iconStar", emoji: "⭐" },
+  { id: "gold", labelKey: "cur.gold", emoji: "👑", currency: "gold" },
+  { id: "bronze", labelKey: "cur.bronze", emoji: "🥉", currency: "bronze" },
+  { id: "bag", labelKey: "pm.iconBag", emoji: "🧺" }
+];
+
+export const BILLBOARD_ICON_MAP = Object.fromEntries(
+  BILLBOARD_ICONS.map((i) => [i.id, i])
+);
+
+export function getBillboardIcon(iconId) {
+  return BILLBOARD_ICON_MAP[String(iconId || "")] || BILLBOARD_ICONS[0];
+}
+
+export function getBillboardAdEmoji(iconId) {
+  const icon = BILLBOARD_ICON_MAP[String(iconId || "")];
+  return icon ? icon.emoji : "📢";
 }
 
 export function getBillboardAdExpiresAt(ad) {

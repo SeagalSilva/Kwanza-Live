@@ -6,7 +6,8 @@ import { increment } from "../firebase.js";
 import { emit } from "../bus.js";
 import { commit, savePath } from "./db.js";
 import { toast } from "../ui/toast.js";
-import { t } from "../i18n.js";
+import { t, fmtNum } from "../i18n.js";
+import { requestCaptchaVerification } from "../ui/modals/captchaModal.js";
 import { fetchInbox } from "./mail.js";
 
 let depositBusy = false;
@@ -98,6 +99,13 @@ export async function depositWorkstationPP(amount) {
     return false;
   }
 
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.poolDepositTitle"),
+    confirmQuestion: t("captcha.poolDepositQuestion", { amount: fmtNum(amt) }),
+    confirmLabel: t("captcha.poolDepositConfirmCheck")
+  });
+  if (!captchaToken) return false;
+
   depositBusy = true;
   const playerName = S.profile?.username || "Jogador";
 
@@ -106,7 +114,7 @@ export async function depositWorkstationPP(amount) {
     const valRes = await fetch("/api/workstation/validate-deposit", {
       method: "POST",
       headers,
-      body: JSON.stringify({ uid: S.uid, name: playerName, amount: amt, clientBalancePP: bal("pp") })
+      body: JSON.stringify({ uid: S.uid, name: playerName, amount: amt, clientBalancePP: bal("pp"), captchaToken })
     });
     const valData = await valRes.json();
     if (!valRes.ok || !valData.allowed) {
@@ -152,6 +160,14 @@ export async function depositWorkstationPP(amount) {
 
 export async function claimWorkstationBronze() {
   if (!S.uid || shiftClaimBusy) return false;
+
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.poolClaimShiftTitle"),
+    confirmQuestion: t("captcha.poolClaimShiftQuestion"),
+    confirmLabel: t("captcha.poolClaimShiftConfirmCheck")
+  });
+  if (!captchaToken) return false;
+
   shiftClaimBusy = true;
   try {
     const headers = await getAuthHeaders(true);
@@ -160,7 +176,8 @@ export async function claimWorkstationBronze() {
       headers,
       body: JSON.stringify({
         uid: S.uid,
-        claimedShiftCycles: getClaimedShiftCyclesMap()
+        claimedShiftCycles: getClaimedShiftCyclesMap(),
+        captchaToken
       })
     });
     if (!res.ok) throw new Error("Server rejected claim");
@@ -217,6 +234,14 @@ export async function claimWorkstationBronze() {
 
 export async function claimDailyPoolBronze() {
   if (!S.uid || dailyClaimBusy) return false;
+
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.poolClaimDailyTitle"),
+    confirmQuestion: t("captcha.poolClaimDailyQuestion"),
+    confirmLabel: t("captcha.poolClaimDailyConfirmCheck")
+  });
+  if (!captchaToken) return false;
+
   dailyClaimBusy = true;
   try {
     const headers = await getAuthHeaders(true);
@@ -225,7 +250,8 @@ export async function claimDailyPoolBronze() {
       headers,
       body: JSON.stringify({
         uid: S.uid,
-        claimedDailyDates: getClaimedDailyDatesMap()
+        claimedDailyDates: getClaimedDailyDatesMap(),
+        captchaToken
       })
     });
     if (!res.ok) throw new Error("Server rejected daily claim");

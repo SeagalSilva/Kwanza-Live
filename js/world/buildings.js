@@ -3,7 +3,7 @@
 import { TILE } from "../config.js";
 import { S } from "../state.js";
 import { t } from "../i18n.js";
-import { buildWeightedBillboardPlaylist, formatRemainingAdDuration } from "../data/billboard.js";
+import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji } from "../data/billboard.js";
 
 const UI_FONT = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
 
@@ -836,7 +836,7 @@ export function drawBuilding(ctx, b, time = 0) {
     if (b.id === "bazaar") {
       const nowMs = Date.now();
       const playlist = buildWeightedBillboardPlaylist(S.billboardAds, nowMs);
-      const activeAd = playlist.length > 0 ? playlist[Math.floor(time / 4.5) % playlist.length] : null;
+      const activeAd = playlist.length > 0 ? playlist[Math.floor(time / BILLBOARD_AD_ROTATION_SECONDS) % playlist.length] : null;
       const isPriority = Boolean(activeAd?.priority);
 
       const mw = frontW - 10;
@@ -873,11 +873,13 @@ export function drawBuilding(ctx, b, time = 0) {
 
       if (activeAd) {
         const rem = formatRemainingAdDuration(activeAd.expiresAt, nowMs);
-        ctx.fillStyle = isPriority ? "#fff2a8" : "#f5c518";
+        const adTheme = getBillboardTheme(activeAd.theme);
+        const adEmoji = getBillboardAdEmoji(activeAd.icon || adTheme?.defaultIcon);
+        ctx.fillStyle = isPriority ? "#fff2a8" : (adTheme.accent || "#f5c518");
         ctx.font = `800 8.5px ${UI_FONT}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const msg = `${isPriority ? "⭐ 2× " : "📣 "}${activeAd.text} · 👤 ${activeAd.sellerName || "?"} · ⏱️ ${rem}`;
+        const msg = `${isPriority ? "⭐ 2× " : ""}${adTheme.tag} ${adEmoji} ${activeAd.text} · 👤 ${activeAd.sellerName || "?"} · ⏱️ ${rem}`;
         const tw = ctx.measureText(msg).width;
         const tx = mx + mw - 4 - ((time * 32) % Math.max(30, tw + mw));
         ctx.fillText(msg, tx, my + mh / 2 + 0.5);

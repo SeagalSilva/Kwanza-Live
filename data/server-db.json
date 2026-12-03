@@ -3,10 +3,34 @@
   "nextMsgId": 8,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
+        {
+          "cycleId": 997956,
+          "depositedPP": 368,
+          "bronzeEarned": 18,
+          "completedAt": 1796322600000,
+          "claimed": true,
+          "claimedAt": 1796322713004
+        },
+        {
+          "cycleId": 997955,
+          "depositedPP": 420,
+          "bronzeEarned": 21,
+          "completedAt": 1796320800000,
+          "claimed": true,
+          "claimedAt": 1796322449763
+        },
+        {
+          "cycleId": 997954,
+          "depositedPP": 1114,
+          "bronzeEarned": 55,
+          "completedAt": 1796319000000,
+          "claimed": true,
+          "claimedAt": 1796319079323
+        },
         {
           "cycleId": 997948,
           "depositedPP": 288,
@@ -150,14 +174,6 @@
           "completedAt": 1795885204394,
           "claimed": true,
           "claimedAt": 1795885208636
-        },
-        {
-          "cycleId": 997608,
-          "depositedPP": 77,
-          "bronzeEarned": 3,
-          "completedAt": 1795707146174,
-          "claimed": true,
-          "claimedAt": 1795707146177
         }
       ],
       "pendingTx": {},
@@ -249,9 +265,24 @@
         "997905": 1796233603340,
         "997908": 1796236382479,
         "997924": 1796278951986,
-        "997948": 1796309610535
+        "997948": 1796309610535,
+        "997954": 1796319079323,
+        "997955": 1796322449763,
+        "997956": 1796322713004
       },
-      "pendingShiftClaims": {},
+      "pendingShiftClaims": {
+        "a69351c1-0044-406b-b6f2-b77584671f39": {
+          "claimId": "a69351c1-0044-406b-b6f2-b77584671f39",
+          "status": "confirmed",
+          "amount": 18,
+          "legacySurplus": 0,
+          "cycleIds": [
+            "997956"
+          ],
+          "createdAt": 1796322712308,
+          "updatedAt": 1796322713004
+        }
+      },
       "claimedDailyDates": {
         "2026-11-23": 1795682091256,
         "2026-11-26": 1795885158092,
@@ -260,12 +291,12 @@
         "2026-12-02": 1796263487752
       },
       "pendingDailyClaims": {},
-      "updatedAt": 1796236045871,
+      "updatedAt": 1796319818262,
       "pendingDailyClaim": null,
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -301,7 +332,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -337,7 +368,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -366,10 +397,26 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997953,
-      "depositedPP": 861,
-      "readyToClaimBronze": 5787,
+      "cycleId": 997957,
+      "depositedPP": 0,
+      "readyToClaimBronze": 5894,
       "history": [
+        {
+          "cycleId": 997955,
+          "depositedPP": 1289,
+          "bronzeEarned": 64,
+          "completedAt": 1796320800000,
+          "claimed": false,
+          "claimedAt": null
+        },
+        {
+          "cycleId": 997953,
+          "depositedPP": 861,
+          "bronzeEarned": 43,
+          "completedAt": 1796317200000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997945,
           "depositedPP": 3065,
@@ -454,13 +501,21 @@
         }
       ],
       "name": "Gojo",
-      "firstDepositedAt": 1796316313064
+      "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
-      "readyToClaimBronze": 921,
+      "readyToClaimBronze": 942,
       "history": [
+        {
+          "cycleId": 997956,
+          "depositedPP": 436,
+          "bronzeEarned": 21,
+          "completedAt": 1796322600000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997951,
           "depositedPP": 781,
@@ -564,7 +619,7 @@
       "firstDepositedAt": 0
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -623,7 +678,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -639,7 +694,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -669,7 +724,7 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -708,7 +763,7 @@
       "firstDepositedAt": 0
     },
     "XDluxhq4YkemLmwpCkoNa6HlFiF3": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -724,7 +779,7 @@
       "firstDepositedAt": 0
     },
     "YRpRQWlGMJXQfsisevlpjjr1n5M2": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -740,7 +795,7 @@
       "firstDepositedAt": 0
     },
     "GS31Jm095hciw9uRYWW3y1j7AKs1": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 5,
       "history": [
@@ -766,7 +821,7 @@
       "firstDepositedAt": 0
     },
     "fb15B2VlyzWM3Yl3XikLtRKyFtW2": {
-      "cycleId": 997953,
+      "cycleId": 997957,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -790,6 +845,43 @@
       "dailyHistory": [],
       "name": "ak47chinazez",
       "firstDepositedAt": 0
+    },
+    "u_ws_cap_1796323171757": {
+      "cycleId": 997957,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {
+        "e6dbf3fc-dd8e-481d-a350-b902ad4b4543": {
+          "amount": 50,
+          "cycleId": 997957,
+          "createdAt": 1796323171770
+        }
+      },
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Worker"
+    },
+    "u_mail_pool_cap_1796323171787": {
+      "cycleId": 997957,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
     }
   },
   "govState": {
@@ -1440,30 +1532,30 @@
         "players": {
           "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
             "name": "KennyCosta",
-            "points": 1845,
-            "earnedPoints": 474,
-            "unspentEarnedPoints": 26,
-            "depositedPoints": 1819,
+            "points": 2333,
+            "earnedPoints": 952,
+            "unspentEarnedPoints": 78,
+            "depositedPoints": 2255,
             "firstEarnedAt": 1796260259460,
-            "updatedAt": 1796313248339
+            "updatedAt": 1796322668811
           },
           "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
             "name": "Gojo",
-            "points": 4326,
-            "earnedPoints": 2889,
+            "points": 5615,
+            "earnedPoints": 3379,
             "unspentEarnedPoints": 0,
-            "depositedPoints": 4326,
+            "depositedPoints": 5615,
             "firstEarnedAt": 1796260064211,
-            "updatedAt": 1796317090714
+            "updatedAt": 1796322668811
           },
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
-            "points": 22923,
-            "earnedPoints": 1102,
-            "unspentEarnedPoints": 814,
-            "depositedPoints": 22109,
+            "points": 24011,
+            "earnedPoints": 2190,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 24011,
             "firstEarnedAt": 1796263995139,
-            "updatedAt": 1796316255339
+            "updatedAt": 1796322668856
           },
           "GS31Jm095hciw9uRYWW3y1j7AKs1": {
             "name": "ABDOUSISIS",
@@ -1590,6 +1682,24 @@
             "depositedPoints": 0,
             "firstEarnedAt": 1796317114028,
             "updatedAt": 1796317114113
+          },
+          "u_gm_cap_1796319973800": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796319973946,
+            "updatedAt": 1796319974041
+          },
+          "u_gm_cap_1796323171425": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796323171571,
+            "updatedAt": 1796323171650
           }
         }
       }
@@ -1597,27 +1707,14 @@
     "pendingSellTx": {}
   },
   "casino": {
-    "machines": {
-      "slot_10": {
-        "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-        "name": "SeagalSilva",
-        "occupiedAt": 1795397521855
-      }
-    },
+    "machines": {},
     "rouletteSessions": {
       "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
         "freeSpins": 0,
         "lockedBet": 0
       }
     },
-    "slotSessions": {
-      "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-        "machineId": "slot_10",
-        "freeSpins": 0,
-        "lockedBet": 0,
-        "mode": null
-      }
-    },
+    "slotSessions": {},
     "pendingSpins": {},
     "pendingPayouts": {
       "84e9bbe5-5870-4610-9911-3acd89d57079": {
@@ -1709,9 +1806,9 @@
           "x": 10,
           "y": 2,
           "cycle": 0,
-          "respawnAt": 1796317235098,
+          "respawnAt": 1796323292740,
           "spawnedAt": 0,
-          "updatedAt": 1796317115537
+          "updatedAt": 1796323173183
         },
         "rock_2": {
           "id": "rock_2",
@@ -2240,7 +2337,7 @@
           "cycle": 0,
           "respawnAt": 0,
           "spawnedAt": 0,
-          "updatedAt": 1796317115087
+          "updatedAt": 1796323172730
         },
         "tree_2": {
           "id": "tree_2",
@@ -2704,6 +2801,36 @@
     ],
     "u_dest": [
       {
+        "id": "gift_1796323171008_bpfe",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796323171008
+      },
+      {
+        "id": "gift_1796319973361_k47h",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796319973361
+      },
+      {
         "id": "gift_1796317113482_dgcb",
         "type": "gift",
         "fromUid": "u_sender",
@@ -2882,6 +3009,23 @@
         "read": false,
         "createdAt": 1796303495622
       }
+    ],
+    "u_mail_pool_cap_1796323171787": [
+      {
+        "id": "welcome_u_mail_pool_cap_1796323171787",
+        "type": "system",
+        "sender": "Correios Centrais",
+        "senderIcon": "📮",
+        "subject": "Bem-vindo ao Correio de Kwanza!",
+        "body": "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
+        "reward": {
+          "bronze": 5
+        },
+        "claimed": true,
+        "read": true,
+        "createdAt": 1796323171793,
+        "claimedAt": 1796323171795
+      }
     ]
   },
   "billboardAds": {
@@ -2908,6 +3052,18 @@
       "seller": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
       "sellerName": "SeagalSilva",
       "text": "Picaretas (EPICA) e (Lendária) - Aproveite tem poucas...."
+    },
+    "ad_1796323074276_e19587cf": {
+      "id": "ad_1796323074276_e19587cf",
+      "createdAt": 1796323074276,
+      "days": 30,
+      "expiresAt": 1798915074276,
+      "packageId": "30d_normal",
+      "priceBronze": 2750,
+      "priority": false,
+      "seller": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+      "sellerName": "SeagalSilva",
+      "text": "Compro Minerio de Bronze no Bazar!!"
     }
   },
   "dungeonUsers": {
@@ -3436,7 +3592,10 @@
     "test_consume_1796313884100": 1796313884118,
     "test_consume_1796316010573": 1796316010597,
     "test_consume_1796316293345": 1796316293364,
-    "test_consume_1796317114142": 1796317114161
+    "test_consume_1796317114142": 1796317114161,
+    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796317767676_ou53m": 1796317782516,
+    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796318859437_623qs": 1796318865463,
+    "test_consume_1796319974076": 1796319974097
   },
   "withdrawals": []
 }

@@ -29,7 +29,9 @@ import {
   DAY_MS,
   BILLBOARD_PACKAGES,
   getBillboardPackage,
-  isBillboardAdActive
+  isBillboardAdActive,
+  getBillboardTheme,
+  getBillboardIcon
 } from "../../js/data/billboard.js";
 import {
   atomicAdjustUserCurrency,
@@ -855,7 +857,7 @@ router.get("/billboard-ads", async (req, res) => {
 });
 
 router.post("/billboard-ads/publish", async (req, res) => {
-  const { uid: rawUid, packageId, text, sellerName } = req.body || {};
+  const { uid: rawUid, packageId, text, sellerName, theme, icon } = req.body || {};
   const pkg = getBillboardPackage(packageId);
   const cleanText = typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
 
@@ -907,6 +909,9 @@ router.post("/billboard-ads/publish", async (req, res) => {
   const nowMs = Date.now();
   const expiresAt = nowMs + pkg.days * DAY_MS;
   const adId = `ad_${nowMs}_${crypto.randomUUID().slice(0, 8)}`;
+  const selectedTheme = getBillboardTheme(theme);
+  const selectedIcon = getBillboardIcon(icon || selectedTheme?.defaultIcon);
+
   const ad = {
     id: adId,
     seller: uid,
@@ -916,6 +921,8 @@ router.post("/billboard-ads/publish", async (req, res) => {
     days: pkg.days,
     priority: Boolean(pkg.priority),
     priceBronze: pkg.priceBronze,
+    theme: selectedTheme.id,
+    icon: selectedIcon.id,
     createdAt: nowMs,
     expiresAt
   };
