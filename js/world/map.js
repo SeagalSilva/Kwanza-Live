@@ -33,7 +33,7 @@ export const isForestExitTile = (tx, ty) => {
 };
 
 export const AD_SIGNS = [
-  { id: "sign_center", x: 25, y: 19, labelKey: "ad.signCenter" },
+  { id: "sign_center", x: 23, y: 19, labelKey: "ad.signCenter" },
   { id: "sign_west",   x: 11, y: 19, labelKey: "ad.signWest" },
   { id: "sign_east",   x: 31, y: 19, labelKey: "ad.signEast" },
   { id: "sign_north",  x: 25, y: 9,  labelKey: "ad.signNorth" },
@@ -165,9 +165,9 @@ function rebuildGrid() {
   // Spawn area stays clear
   reserve(Math.floor(SPAWN.x) - 2, Math.floor(SPAWN.y) - 2, 5, 5, 0);
 
-  // Roadside billboard signs stay clear of trees (plus wide clearance under central billboard)
+  // Roadside billboard signs stay clear of trees (plus wide clearance for central gantry pillars)
   for (const s of AD_SIGNS) {
-    if (s.id === "sign_center") reserve(s.x - 1, s.y, 3, 1, 0);
+    if (s.id === "sign_center") reserve(s.x - 3, s.y - 1, 7, 2, 0);
     else reserve(s.x, s.y, 1, 1, 0);
   }
 
@@ -265,12 +265,18 @@ export const isBlockedStatic = (tx, ty) => {
   return false;
 };
 
+const isSignTileValid = (s) => {
+  const g = GRID[s.y]?.[s.x];
+  if (s.id === "sign_center") return g === T.GRASS || g === T.PATH;
+  return g === T.GRASS;
+};
+
 export const adSignAtTile = (tx, ty) =>
-  AD_SIGNS.find((s) => s.x === tx && s.y === ty && GRID[ty]?.[tx] === T.GRASS) || null;
+  AD_SIGNS.find((s) => s.x === tx && s.y === ty && isSignTileValid(s)) || null;
 
 export const adSignAtWorld = (wx, wy) =>
   AD_SIGNS.find((s) => {
-    if (GRID[s.y]?.[s.x] !== T.GRASS) return false;
+    if (!isSignTileValid(s)) return false;
     if (s.id === "sign_center") {
       return Math.abs(wx - (s.x + 0.5)) <= 3.1 && wy >= s.y - 2.75 && wy <= s.y + 0.5;
     }

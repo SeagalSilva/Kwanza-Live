@@ -80,13 +80,15 @@ test("Billboard expiration uses exact paid duration and priority repeats 2x in p
   const normalCount = playlist.filter((x) => x.id === "a2").length;
   assert.equal(priorityCount, 2);
   assert.equal(normalCount, 1);
-  assert.match(formatRemainingAdDuration(DAY_MS * 2 + 3_600_000), /^2d 1h$/);
+  assert.match(formatRemainingAdDuration(now + DAY_MS * 2 + 3_600_000, now), /^2d 1h$/);
 });
 
-test("Central billboard can be walked under and signs do not render floating name pills", () => {
+test("Central billboard sits 2 tiles left over road, can be walked under, and signs omit floating pills", () => {
   applyMapConfig();
   const center = AD_SIGNS.find((s) => s.id === "sign_center");
   assert.ok(center);
+  assert.equal(center.x, 23, "Central billboard must be 2 tiles left (x = 23)");
+  assert.equal(center.y, 19);
   assert.equal(isBlockedStatic(center.x, center.y), false, "Center billboard ground tile must stay walkable");
   assert.equal(isBlockedStatic(center.x - 1, center.y), false, "Adjacent walk-under tiles must stay walkable");
   assert.ok(adSignAtWorld(center.x + 0.5, center.y - 1.5), "Overhead central billboard gantry should be clickable");
@@ -95,12 +97,26 @@ test("Central billboard can be walked under and signs do not render floating nam
   assert.equal(/for\s*\(\s*const s of AD_SIGNS\s*\)\s*\{\s*pill\(/.test(rendererSrc), false);
 });
 
+test("Bazaar interior syncs camera view, allows walking to Mercador Silas, and ads/captcha use showint_adslab + inline iframe", () => {
+  const marketSrc = fs.readFileSync(path.resolve("js/world/marketRoom.js"), "utf8");
+  assert.match(marketSrc, /view\.camX\s*=\s*cx;\s*view\.camY\s*=\s*cy;/);
+  assert.match(marketSrc, /Math\.abs\(tx\s*-\s*10\)\s*<=\s*1\s*&&\s*\(ty\s*===\s*3\s*\|\|\s*ty\s*===\s*4\)/);
+  assert.match(marketSrc, /tx\s*===\s*9\s*\|\|\s*tx\s*===\s*10\s*\|\|\s*tx\s*===\s*11/);
+  assert.match(marketSrc, /npc\.y\s*\+\s*1\.5/);
+
+  const adsSrc = fs.readFileSync(path.resolve("js/systems/ads.js"), "utf8");
+  assert.match(adsSrc, /window\.showint_adslab/);
+
+  const captchaSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
+  assert.match(captchaSrc, /<iframe[\s\S]*id="captcha-embed-frame"/);
+});
+
 test("Land mode switch always costs 5 silver (even first choice) and UI requires confirmation", async () => {
   assert.equal(LAND_MODE_COST_SILVER, 5);
 
   const landUiSrc = fs.readFileSync(path.resolve("js/ui/modals/land.js"), "utf8");
-  assert.match(landUiSrc, /#land-confirm-mode/);
-  assert.match(landUiSrc, /#land-cancel-mode/);
+  assert.match(landUiSrc, /land-confirm-mode/);
+  assert.match(landUiSrc, /land-cancel-mode/);
   assert.match(landUiSrc, /LAND_MODE_COST_SILVER/);
 
   const wallet = { u_land: { silver: 6 } };

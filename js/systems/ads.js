@@ -34,15 +34,22 @@ export function getRandomAdInterval() {
   return Math.floor(Math.random() * (AD_MAX_INTERVAL_MS - AD_MIN_INTERVAL_MS + 1)) + AD_MIN_INTERVAL_MS;
 }
 
-function waitForInterstitialFn(timeoutMs = 4000) {
+function getInterstitialFn() {
+  if (typeof window === "undefined") return null;
+  if (typeof window.showint_adslab === "function") return window.showint_adslab;
+  if (typeof window.adslabShowInterstitial === "function") return window.adslabShowInterstitial;
+  return null;
+}
+
+function waitForInterstitialFn(timeoutMs = 5000) {
   return new Promise((resolve) => {
-    if (typeof window.adslabShowInterstitial === "function") {
+    if (getInterstitialFn()) {
       resolve(true);
       return;
     }
     const deadline = Date.now() + timeoutMs;
     const iv = setInterval(() => {
-      if (typeof window.adslabShowInterstitial === "function") {
+      if (getInterstitialFn()) {
         clearInterval(iv);
         resolve(true);
       } else if (Date.now() >= deadline) {
@@ -61,7 +68,7 @@ export function ensureAdSlabSdk(uid = S.uid) {
   window.ADSLAB_INT = ADSLAB_INT_ID;
   window.ADSLAB_USER = String(uid || S.uid || "guest");
 
-  if (typeof window.adslabShowInterstitial === "function") {
+  if (getInterstitialFn()) {
     return Promise.resolve(true);
   }
 
@@ -100,6 +107,7 @@ export function ensureAdSlabSdk(uid = S.uid) {
     const s = document.createElement("script");
     s.src = ADSLAB_SDK_URL;
     s.async = true;
+    s.referrerPolicy = "origin-when-cross-origin";
     s.onload = () => {
       s.dataset.adslabLoaded = "1";
       waitForInterstitialFn().then((ok) => {
@@ -240,9 +248,10 @@ async function showInterstitialAd({ force = false } = {}) {
     window.ADSLAB_INT = ADSLAB_INT_ID;
     window.ADSLAB_USER = String(uid);
 
-    if (ready && typeof window.adslabShowInterstitial === "function") {
+    const fn = ready ? getInterstitialFn() : null;
+    if (typeof fn === "function") {
       window.dispatchEvent(new Event("blur"));
-      await Promise.resolve(window.adslabShowInterstitial());
+      await Promise.resolve(fn());
       return true;
     }
 
@@ -250,7 +259,8 @@ async function showInterstitialAd({ force = false } = {}) {
     return false;
   } catch (err) {
     console.warn("[ads] Interstitial call failed:", err);
-    toast(t("ad.sdkUnavailable"), "bad");
+    const reason = typeof err === "string" ? err : err?.message;
+    toast(force && reason ? `${t("ad.sdkUnavailable")} (${reason})` : t("ad.sdkUnavailable"), "bad");
     return false;
   } finally {
     interstitialBusy = false;

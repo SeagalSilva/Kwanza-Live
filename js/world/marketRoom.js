@@ -68,14 +68,14 @@ function drawBadge(ctx, text, x, y, bg, fg, border = "#f5c518") {
 
 export function isMarketRoomBlocked(tx, ty) {
   if (tx < 1 || ty < 1 || tx >= MARKET_ROOM_W - 1 || ty >= MARKET_ROOM_H - 1) {
-    if (ty === MARKET_ROOM_H - 1 && (tx === 9 || tx === 10)) return false;
+    if (ty === MARKET_ROOM_H - 1 && (tx === 9 || tx === 10 || tx === 11)) return false;
     return true;
   }
   if (ty <= 1) return true;
   for (const s of STALLS) {
     if (tx >= s.x && tx < s.x + s.w && ty >= Math.floor(s.y) && ty < Math.ceil(s.y + s.h)) return true;
   }
-  if (Math.abs(tx - 10) <= 1 && Math.abs(ty - 4) <= 1) return true;
+  if (Math.abs(tx - 10) <= 1 && (ty === 3 || ty === 4)) return true;
   return false;
 }
 
@@ -145,8 +145,8 @@ export function performMarketAction(f, handleLeave) {
 }
 
 export function handleMarketTap(wx, wy, me) {
-  if (Math.hypot(wx - MARKET_ROOM_EXIT.x, wy - MARKET_ROOM_EXIT.y) < 1.4) {
-    me.target = { x: MARKET_ROOM_EXIT.x, y: MARKET_ROOM_EXIT.y };
+  if (wy >= MARKET_ROOM_H - 1.8 && wx >= 8.2 && wx <= 11.8) {
+    me.target = { x: MARKET_ROOM_EXIT.x, y: MARKET_ROOM_EXIT.y - 0.2 };
     me.pending = { kind: "exit" };
     return;
   }
@@ -159,12 +159,14 @@ export function handleMarketTap(wx, wy, me) {
   }
   for (const npc of MARKET_NPCS) {
     if (Math.hypot(wx - npc.x, wy - npc.y) < 1.6) {
-      me.target = { x: npc.x, y: npc.y + 1.2 };
+      me.target = { x: npc.x, y: npc.y + 1.5 };
       me.pending = { kind: "npc", npc };
       return;
     }
   }
-  me.target = { x: wx, y: wy };
+  const clampedX = Math.max(1.35, Math.min(MARKET_ROOM_W - 1.35, wx));
+  const clampedY = Math.max(2.35, Math.min(MARKET_ROOM_H - 1.35, wy));
+  me.target = { x: clampedX, y: clampedY };
   me.pending = null;
 }
 
@@ -182,7 +184,7 @@ export function tickMarketPending(me, handleLeave) {
     openPlayerMarket(tab);
     return;
   }
-  if (p.kind === "npc" && Math.hypot(me.x - p.npc.x, me.y - (p.npc.y + 1.2)) <= 1.2) {
+  if (p.kind === "npc" && Math.hypot(me.x - p.npc.x, me.y - (p.npc.y + 1.5)) <= 1.2) {
     me.pending = null; me.target = null; me.dir = "up";
     playEnterBuilding();
     openPlayerMarket("browse");
@@ -197,6 +199,7 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
   let cx = g.me.x * TILE - vw / 2, cy = g.me.y * TILE - vh / 2;
   cx = worldW <= vw ? (worldW - vw) / 2 : Math.max(0, Math.min(worldW - vw, cx));
   cy = worldH <= vh ? (worldH - vh) / 2 : Math.max(0, Math.min(worldH - vh, cy));
+  view.camX = cx; view.camY = cy;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#121b15";
@@ -207,7 +210,7 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
   for (let ty = 0; ty < MARKET_ROOM_H; ty++) {
     for (let tx = 0; tx < MARKET_ROOM_W; tx++) {
       const x = tx * TILE, y = ty * TILE;
-      const isDoor = ty === MARKET_ROOM_H - 1 && (tx === 9 || tx === 10);
+      const isDoor = ty === MARKET_ROOM_H - 1 && (tx === 9 || tx === 10 || tx === 11);
       const isWall = tx === 0 || tx === MARKET_ROOM_W - 1 || ty <= 1 || (ty === MARKET_ROOM_H - 1 && !isDoor);
       if (isWall) {
         ctx.fillStyle = ty <= 1 ? "#3c2718" : "#2b1c11";
@@ -287,5 +290,9 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
     drawBadge(ctx, npc.name, npc.x * TILE, npc.y * TILE - 52, "rgba(18,14,12,0.88)", "#ffffff", "#f5c518");
     const bubble = getNpcBubble(npc, nowMs);
     if (bubble && drawSpeechBubble) drawSpeechBubble(ctx, bubble.text, npc.x * TILE, npc.y * TILE - 64, bubble.alpha);
+  }
+  for (const o of g.others) {
+    if ((o.p.room || "world") !== "marketRoom") continue;
+    drawBadge(ctx, o.p.name || "?", o.p.dx * TILE, o.p.dy * TILE - 54, "rgba(14,23,18,0.78)", "#ffffff", null);
   }
 }

@@ -106,29 +106,44 @@ export async function verifyAdsLabToken(subId) {
   return checkAdsLabToken(subId, { consume: true });
 }
 
+async function callAdsLabCaptchaInit(subId, returnUrl) {
+  const response = await fetch("https://adslab.me/api/v1/captcha/init", {
+    method: "POST",
+    headers: {
+      "x-api-key": getAdsLabApiKey(),
+      "Content-Type": "application/json",
+      "Accept": "application/json"
+    },
+    body: JSON.stringify({
+      sub_id: subId,
+      return_url: returnUrl
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  const data = await response.json().catch(() => null);
+  return { response, data };
+}
+
 router.post("/init", async (req, res) => {
   const cleanSubId = normalizeToken(req.body?.sub_id);
   if (!cleanSubId) {
     return res.status(400).json({ success: false, error: "sub_id required" });
   }
 
-  const returnUrl = resolveReturnUrl(req.body?.return_url, req);
+  const primaryReturnUrl = resolveReturnUrl(req.body?.return_url, req);
+  const fallbackReturnUrl = (process.env.ADSLAB_RETURN_URL || "https://kwanza-live.vercel.app/faucet").trim();
 
   try {
-    const response = await fetch("https://adslab.me/api/v1/captcha/init", {
-      method: "POST",
-      headers: {
-        "x-api-key": getAdsLabApiKey(),
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-      },
-      body: JSON.stringify({
-        sub_id: cleanSubId,
-        return_url: returnUrl
-      }),
-      signal: AbortSignal.timeout(8000)
-    });
-    const data = await response.json().catch(() => null);
+    let { response, data } = await callAdsLabCaptchaInit(cleanSubId, primaryReturnUrl);
+
+    if (
+      (!response.ok || !data || !data.success) &&
+      primaryReturnUrl !== fallbackReturnUrl &&
+      /domain\s*mismatch/i.test(String(data?.message || data?.error || ""))
+    ) {
+      ({ response, data } = await callAdsLabCaptchaInit(cleanSubId, fallbackReturnUrl));
+    }
+
     if (!response.ok || !data || !data.success) {
       return res.status(response.ok ? 400 : 502).json({
         success: false,
@@ -271,6 +286,12 @@ export function handleFaucetReturn(req, res) {
             var ch = new BroadcastChannel("kwanza_captcha");
             ch.postMessage({ type: "adslab_captcha_return", token: token });
             ch.close();
+          }
+        } catch (_) {}
+
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: "adslab_captcha_return", token: token }, window.location.origin);
           }
         } catch (_) {}
 

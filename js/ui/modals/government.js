@@ -15,7 +15,7 @@ import {
   adminDeleteCity
 } from "../../systems/government.js";
 import { enterMapEditMode } from "../../world/editor.js";
-import { triggerAdminSignBanner, triggerAdminSignBanner5Min } from "../../systems/ads.js";
+import { triggerAdminInterstitial, triggerAdminSignBanner, triggerAdminSignBanner5Min } from "../../systems/ads.js";
 import { openModal } from "../modal.js";
 import { toast } from "../toast.js";
 
@@ -161,6 +161,7 @@ export function openGovernment() {
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                   <button id="admin-test-banner-5m" class="btn alt small" type="button" style="flex: 1;">⏱️ ${esc(t("gov.btnTestBanner5m"))}</button>
                   <button id="admin-test-banner-now" class="btn gold small" type="button" style="flex: 1;">🪧 ${esc(t("gov.btnTestBannerNow"))}</button>
+                  <button id="admin-test-interstitial" class="btn alt small" type="button" style="flex: 1;">📺 ${esc(t("gov.btnTestInterstitial"))}</button>
                 </div>
               </div>
             </div>
@@ -260,6 +261,12 @@ export function openGovernment() {
         if (e.target.closest("#admin-test-banner-now")) {
           api.close();
           triggerAdminSignBanner();
+          return;
+        }
+
+        if (e.target.closest("#admin-test-interstitial")) {
+          api.close();
+          triggerAdminInterstitial();
           return;
         }
 

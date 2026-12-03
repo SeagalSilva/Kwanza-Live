@@ -620,7 +620,8 @@ export function render(ctx, g) {
 
   let centerSignToDraw = null;
   for (const s of AD_SIGNS) {
-    if (GRID[s.y]?.[s.x] !== T.GRASS) continue;
+    const gTile = GRID[s.y]?.[s.x];
+    if (s.id === "sign_center" ? (gTile !== T.GRASS && gTile !== T.PATH) : gTile !== T.GRASS) continue;
     const isFocused = g.focus?.kind === "adSign" && g.focus.id === s.id;
     if (s.id === "sign_center") {
       centerSignToDraw = { sign: s, isFocused };

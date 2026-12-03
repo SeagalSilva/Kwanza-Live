@@ -1,4 +1,4 @@
-// AdsLab Anti-Bot Captcha Modal & Verification flow
+// AdsLab Anti-Bot Captcha Modal — Direct In-Site Challenge Frame & Auto-Verification
 import { S } from "../../state.js";
 import { esc } from "../../utils.js";
 import { toast } from "../toast.js";
@@ -60,48 +60,54 @@ export function requestCaptchaVerification() {
       return;
     }
 
-    // Modal overlay matching the game's modal system
+    // Modal overlay embedded directly inside the game viewport
     const backdrop = document.createElement("div");
     backdrop.className = "modal-backdrop";
     backdrop.style.zIndex = "100";
 
     backdrop.innerHTML = `
-      <div class="modal" role="dialog" aria-modal="true" style="width: min(480px, 95vw); border-top-color: #f5c518;">
+      <div class="modal" role="dialog" aria-modal="true" style="width: min(520px, 96vw); max-height: 92vh; border-top-color: #f5c518; display: flex; flex-direction: column;">
         <header>
-          <h2>🛡️ AdsLab Captcha</h2>
+          <h2 style="display:flex; align-items:center; gap:8px;">
+            <span>🛡️ Verificação de Segurança</span>
+            <span id="captcha-status-badge" style="font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(245, 197, 24, 0.18); color: var(--gold); font-weight: 700;">A carregar...</span>
+          </h2>
           <button class="x" id="captcha-close-btn" type="button">✕</button>
         </header>
-        <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
-          <p style="font-size: 13px; color: var(--mut); line-height: 1.4;">
-            Para validar transações, compras e trocas no jogo, complete a verificação anti-bot oficial do AdsLab.
+        <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px; padding-top: 10px;">
+          <p style="font-size: 12.5px; color: var(--mut); line-height: 1.4; margin: 0;">
+            Resolve o desafio diretamente abaixo para validar a tua operação — sem precisar sair do jogo. A confirmação é automática.
           </p>
 
-          <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
-            <div style="font-size: 12px; font-weight: 700; color: var(--gold); display: flex; align-items: center; justify-content: space-between;">
-              <span>Passo 1: Resolver Desafio</span>
-              <span id="captcha-status-badge" style="font-size: 11px; padding: 2px 6px; border-radius: 6px; background: rgba(245, 197, 24, 0.2); color: var(--gold);">Pendente</span>
+          <div style="position: relative; width: 100%; height: 430px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(245, 197, 24, 0.35); background: #13082e;">
+            <div id="captcha-frame-loader" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #e2e8f0; font-size: 13px; background: radial-gradient(circle at center, #22104a, #13082e); z-index: 1;">
+              <div class="loader" style="width: 28px; height: 28px; margin: 0;"></div>
+              <span>A carregar desafio AdsLab no site...</span>
             </div>
-            <a href="${esc(solveUrl)}" target="_blank" rel="noopener" id="captcha-solve-link" class="btn gold big" style="text-decoration: none; font-weight: 700; font-size: 14px; padding: 11px; border-radius: 10px; text-align: center;">
-              🔗 Abrir Captcha no AdsLab
-            </a>
+            <iframe
+              id="captcha-embed-frame"
+              src="${esc(solveUrl)}"
+              title="AdsLab Captcha"
+              referrerpolicy="origin-when-cross-origin"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+              style="position: relative; z-index: 2; width: 100%; height: 100%; border: 0; background: transparent;"
+            ></iframe>
           </div>
 
-          <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
-            <label style="font-size: 12px; font-weight: 700; color: var(--txt); margin: 0;">
-              Passo 2: Confirmar Token (?captcha_sub_id)
-            </label>
-            <input type="text" id="captcha-token-input" value="${esc(captchaToken)}" style="width: 100%; font-size: 12px; padding: 8px 10px; background: #0c1510; border: 1px solid var(--line); border-radius: 8px; color: var(--txt);" />
-            <p style="font-size: 11px; color: var(--mut); margin: 0;">
-              Após concluir na nova aba, o retorno será detetado automaticamente. Também podes clicar abaixo para confirmar manualmente.
-            </p>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;">
+            <span style="font-size: 11px; color: var(--mut);">Não carregou dentro do quadro?</span>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button id="captcha-reload-btn" class="btn alt small" type="button" style="font-size: 11px; padding: 5px 9px;">↻ Recarregar</button>
+              <a href="${esc(solveUrl)}" target="_blank" rel="noopener noreferrer" id="captcha-solve-link" class="btn alt small" style="text-decoration: none; font-size: 11px; padding: 5px 9px;">↗ Abrir fora</a>
+            </div>
           </div>
 
-          <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px;">
+          <div style="display: flex; gap: 8px; justify-content: flex-end;">
             <button id="captcha-cancel-btn" class="btn alt" type="button" style="flex: 1; padding: 10px;">
               Cancelar
             </button>
             <button id="captcha-confirm-btn" class="btn gold" type="button" style="flex: 1; padding: 10px;">
-              ✓ Verificar e Confirmar
+              ✓ Verificar Agora
             </button>
           </div>
         </div>
@@ -110,15 +116,25 @@ export function requestCaptchaVerification() {
 
     document.body.appendChild(backdrop);
 
-    const tokenInput = backdrop.querySelector("#captcha-token-input");
+    const frame = backdrop.querySelector("#captcha-embed-frame");
+    const frameLoader = backdrop.querySelector("#captcha-frame-loader");
     const confirmBtn = backdrop.querySelector("#captcha-confirm-btn");
+    const reloadBtn = backdrop.querySelector("#captcha-reload-btn");
     const badge = backdrop.querySelector("#captcha-status-badge");
 
     let checkInterval = null;
     let closed = false;
     let checking = false;
-    let hasOpenedLink = false;
     let channel = null;
+
+    if (frame) {
+      frame.addEventListener("load", () => {
+        if (frameLoader) frameLoader.style.display = "none";
+        if (badge && badge.textContent === "A carregar...") {
+          badge.textContent = "Aguardando...";
+        }
+      });
+    }
 
     const cleanup = (result) => {
       if (closed) return;
@@ -145,12 +161,11 @@ export function requestCaptchaVerification() {
     };
 
     const checkVerification = async (silent = false) => {
-      if (closed) return false;
-      if (checking) return false;
+      if (closed || checking) return false;
 
-      const token = (tokenInput?.value || captchaToken || "").trim();
+      const token = (captchaToken || "").trim();
       if (!token) {
-        if (!silent) toast("Insira o token do AdsLab", "bad");
+        if (!silent) toast("Token do captcha indisponível.", "bad");
         return false;
       }
 
@@ -171,15 +186,15 @@ export function requestCaptchaVerification() {
 
         if (res.ok && data.success) {
           if (badge) {
-            badge.textContent = "Resolvido!";
-            badge.style.background = "rgba(89, 209, 122, 0.2)";
+            badge.textContent = "Resolvido ✓";
+            badge.style.background = "rgba(89, 209, 122, 0.22)";
             badge.style.color = "var(--ok)";
           }
           toast("Captcha verificado! A concluir operação...", "good");
           cleanup(data.token || token);
           return true;
         } else if (!silent) {
-          toast(data.error || "Captcha ainda não resolvido no AdsLab.", "bad");
+          toast(data.error || "Captcha ainda não resolvido. Conclua o desafio no quadro acima.", "bad");
         }
       } catch (_) {
         if (!silent) toast("Erro de conexão ao verificar captcha", "bad");
@@ -187,7 +202,7 @@ export function requestCaptchaVerification() {
         checking = false;
         if (!closed && confirmBtn) {
           confirmBtn.disabled = false;
-          confirmBtn.textContent = "✓ Verificar e Confirmar";
+          confirmBtn.textContent = "✓ Verificar Agora";
         }
       }
       return false;
@@ -197,7 +212,6 @@ export function requestCaptchaVerification() {
       if (closed || !returnedToken || typeof returnedToken !== "string") return;
       const clean = returnedToken.trim();
       if (!clean) return;
-      if (tokenInput) tokenInput.value = clean;
       captchaToken = clean;
       if (badge) {
         badge.textContent = "A validar...";
@@ -214,15 +228,19 @@ export function requestCaptchaVerification() {
     };
 
     const onMessage = (e) => {
-      if (e.origin !== window.location.origin) return;
-      if (e.data?.type === "adslab_captcha_return" && e.data?.token) {
+      if (e.origin === window.location.origin && e.data?.type === "adslab_captcha_return" && e.data?.token) {
         handleReturnedToken(e.data.token);
+        return;
+      }
+      if (e.origin === "https://adslab.me" && e.data?.type === "ALCAPTCHA_SOLVED") {
+        if (badge) badge.textContent = "A validar...";
+        checkVerification(true);
       }
     };
 
     const onReturnFocus = () => {
-      if (!hasOpenedLink || closed) return;
-      setTimeout(() => checkVerification(true), 200);
+      if (closed) return;
+      setTimeout(() => checkVerification(true), 250);
     };
 
     const onVisibilityChange = () => {
@@ -247,24 +265,29 @@ export function requestCaptchaVerification() {
       }
     } catch (_) {}
 
+    // Auto-poll automatically while the embedded challenge is visible on screen
+    checkInterval = setInterval(() => {
+      checkVerification(true);
+    }, 2000);
+
     backdrop.querySelector("#captcha-close-btn").onclick = () => cleanup(null);
     backdrop.querySelector("#captcha-cancel-btn").onclick = () => cleanup(null);
     if (confirmBtn) {
       confirmBtn.onclick = () => checkVerification(false);
     }
-
-    backdrop.querySelector("#captcha-solve-link").onclick = () => {
-      hasOpenedLink = true;
-      if (badge) {
-        badge.textContent = "A aguardar...";
-      }
-      toast("Resolva o captcha na nova aba. A verificação detectará automaticamente!", "good", 5000);
-      if (!checkInterval) {
-        checkInterval = setInterval(() => {
-          checkVerification(true);
-        }, 2500);
-      }
-    };
+    if (reloadBtn && frame) {
+      reloadBtn.onclick = () => {
+        if (frameLoader) frameLoader.style.display = "flex";
+        if (badge) badge.textContent = "A carregar...";
+        frame.src = solveUrl;
+      };
+    }
+    const solveLink = backdrop.querySelector("#captcha-solve-link");
+    if (solveLink) {
+      solveLink.onclick = () => {
+        if (badge) badge.textContent = "A aguardar...";
+      };
+    }
   });
 
   return activeCaptchaPromise;

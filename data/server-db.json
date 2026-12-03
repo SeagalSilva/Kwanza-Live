@@ -3,10 +3,18 @@
   "nextMsgId": 7,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
+        {
+          "cycleId": 997924,
+          "depositedPP": 21821,
+          "bronzeEarned": 1091,
+          "completedAt": 1796265000000,
+          "claimed": true,
+          "claimedAt": 1796278951986
+        },
         {
           "cycleId": 997908,
           "depositedPP": 22958,
@@ -146,7 +154,7 @@
       ],
       "pendingTx": {},
       "pendingClaim": null,
-      "dailyReadyToClaimBronze": 8945,
+      "dailyReadyToClaimBronze": 0,
       "dailyHistory": [
         {
           "date": "2026-12-02",
@@ -157,8 +165,8 @@
           "inTop": true,
           "tier": "under11",
           "settledAt": 1796256000000,
-          "claimed": false,
-          "claimedAt": null
+          "claimed": true,
+          "claimedAt": 1796263487752
         },
         {
           "date": "2026-12-01",
@@ -231,14 +239,16 @@
         "997903": 1796227244409,
         "997904": 1796229055860,
         "997905": 1796233603340,
-        "997908": 1796236382479
+        "997908": 1796236382479,
+        "997924": 1796278951986
       },
       "pendingShiftClaims": {},
       "claimedDailyDates": {
         "2026-11-23": 1795682091256,
         "2026-11-26": 1795885158092,
         "2026-11-28": 1796137208154,
-        "2026-12-01": 1796169632235
+        "2026-12-01": 1796169632235,
+        "2026-12-02": 1796263487752
       },
       "pendingDailyClaims": {},
       "updatedAt": 1796236045871,
@@ -246,7 +256,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -282,7 +292,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -318,7 +328,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -347,10 +357,18 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
-      "readyToClaimBronze": 5634,
+      "readyToClaimBronze": 5787,
       "history": [
+        {
+          "cycleId": 997945,
+          "depositedPP": 3065,
+          "bronzeEarned": 153,
+          "completedAt": 1796302800000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997922,
           "depositedPP": 400,
@@ -430,7 +448,7 @@
       "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 882,
       "history": [
@@ -529,7 +547,7 @@
       "firstDepositedAt": 0
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -588,7 +606,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -604,7 +622,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -634,7 +652,7 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -673,7 +691,7 @@
       "firstDepositedAt": 0
     },
     "XDluxhq4YkemLmwpCkoNa6HlFiF3": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -685,10 +703,11 @@
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
-      "dailyHistory": []
+      "dailyHistory": [],
+      "firstDepositedAt": 0
     },
     "YRpRQWlGMJXQfsisevlpjjr1n5M2": {
-      "cycleId": 997923,
+      "cycleId": 997946,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -700,7 +719,58 @@
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
-      "dailyHistory": []
+      "dailyHistory": [],
+      "firstDepositedAt": 0
+    },
+    "GS31Jm095hciw9uRYWW3y1j7AKs1": {
+      "cycleId": 997946,
+      "depositedPP": 0,
+      "readyToClaimBronze": 5,
+      "history": [
+        {
+          "cycleId": 997932,
+          "depositedPP": 100,
+          "bronzeEarned": 5,
+          "completedAt": 1796279400000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "ABDOUSISIS"
+    },
+    "fb15B2VlyzWM3Yl3XikLtRKyFtW2": {
+      "cycleId": 997946,
+      "depositedPP": 0,
+      "readyToClaimBronze": 2,
+      "history": [
+        {
+          "cycleId": 997944,
+          "depositedPP": 50,
+          "bronzeEarned": 2,
+          "completedAt": 1796301000000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "ak47chinazez"
     }
   },
   "govState": {
@@ -740,7 +810,7 @@
     "cityDecrees": {},
     "cityMaps": {
       "kwanza_central": {
-        "width": 52,
+        "width": 80,
         "height": 60,
         "publicFarm": {
           "x0": 12,
@@ -756,41 +826,41 @@
             "y": 2
           },
           "gameMarket": {
-            "x": 26,
-            "y": 15
+            "x": 25,
+            "y": 11
           },
           "bazaar": {
-            "x": 35,
+            "x": 41,
             "y": 15
           },
           "casino": {
-            "x": 30,
-            "y": 2
+            "x": 32,
+            "y": 15
           },
           "mines": {
             "x": 2,
             "y": 2
           },
           "postOffice": {
-            "x": 40,
+            "x": 46,
             "y": 10
           },
           "dungeon": {
-            "x": 46,
-            "y": 3
+            "x": 74,
+            "y": 2
           },
           "restaurant": {
-            "x": 18,
-            "y": 8
+            "x": 51,
+            "y": 15
           },
           "blacksmith": {
-            "x": 29,
-            "y": 10
+            "x": 61,
+            "y": 2
           }
         },
         "lands": {},
         "customLands": [],
-        "updatedAt": 1796235097513
+        "updatedAt": 1796265708013
       },
       "lubizi": {
         "width": 48,
@@ -847,7 +917,7 @@
       }
     },
     "mapConfig": {
-      "width": 52,
+      "width": 80,
       "height": 60,
       "publicFarm": {
         "x0": 12,
@@ -863,41 +933,41 @@
           "y": 2
         },
         "gameMarket": {
-          "x": 26,
-          "y": 15
+          "x": 25,
+          "y": 11
         },
         "bazaar": {
-          "x": 35,
+          "x": 41,
           "y": 15
         },
         "casino": {
-          "x": 30,
-          "y": 2
+          "x": 32,
+          "y": 15
         },
         "mines": {
           "x": 2,
           "y": 2
         },
         "postOffice": {
-          "x": 40,
+          "x": 46,
           "y": 10
         },
         "dungeon": {
-          "x": 46,
-          "y": 3
+          "x": 74,
+          "y": 2
         },
         "restaurant": {
-          "x": 18,
-          "y": 8
+          "x": 51,
+          "y": 15
         },
         "blacksmith": {
-          "x": 29,
-          "y": 10
+          "x": 61,
+          "y": 2
         }
       },
       "lands": {},
       "customLands": [],
-      "updatedAt": 1796235097513
+      "updatedAt": 1796265708013
     },
     "signBannerBroadcast": {
       "byUid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
@@ -906,8 +976,9 @@
       "labelKey": "ad.signTitle",
       "triggeredAt": 1796237686677
     },
-    "updatedAt": 1796237686677,
-    "mapUpdatedAt": 1796235097513
+    "billboardAds": {},
+    "updatedAt": 1796265708013,
+    "mapUpdatedAt": 1796265708013
   },
   "landOperations": {
     "L1": {
@@ -1044,56 +1115,56 @@
         "craftFeeBronze": 5
       },
       "part_hardwood_handle": {
-        "craftFeeBronze": 12
-      },
-      "part_elder_shaft": {
         "craftFeeBronze": 25
       },
+      "part_elder_shaft": {
+        "craftFeeBronze": 50
+      },
       "part_copper_head": {
-        "craftFeeBronze": 8
+        "craftFeeBronze": 10
       },
       "part_iron_ingot": {
-        "craftFeeBronze": 15
+        "craftFeeBronze": 25
       },
       "part_gold_ingot": {
-        "craftFeeBronze": 30
+        "craftFeeBronze": 50
       },
       "part_diamond_core": {
-        "craftFeeBronze": 60
+        "craftFeeBronze": 100
       }
     },
     "tools": {
       "tool_pickaxe_wood": {
-        "buyBronze": 60,
-        "craftFeeBronze": 10
+        "buyBronze": 100,
+        "craftFeeBronze": 15
       },
       "tool_pickaxe_iron": {
-        "buyBronze": 220,
-        "craftFeeBronze": 25
+        "buyBronze": 300,
+        "craftFeeBronze": 35
       },
       "tool_pickaxe_gold": {
-        "buyBronze": 650,
-        "craftFeeBronze": 55
+        "buyBronze": 1400,
+        "craftFeeBronze": 150
       },
       "tool_pickaxe_diamond": {
-        "buyBronze": 1500,
-        "craftFeeBronze": 110
+        "buyBronze": 2500,
+        "craftFeeBronze": 500
       },
       "tool_axe_wood": {
-        "buyBronze": 55,
-        "craftFeeBronze": 10
+        "buyBronze": 100,
+        "craftFeeBronze": 15
       },
       "tool_axe_iron": {
-        "buyBronze": 210,
-        "craftFeeBronze": 20
-      },
-      "tool_axe_gold": {
-        "buyBronze": 620,
+        "buyBronze": 400,
         "craftFeeBronze": 50
       },
+      "tool_axe_gold": {
+        "buyBronze": 1000,
+        "craftFeeBronze": 150
+      },
       "tool_axe_diamond": {
-        "buyBronze": 1450,
-        "craftFeeBronze": 100
+        "buyBronze": 2000,
+        "craftFeeBronze": 400
       },
       "tool_rod_wood": {
         "buyBronze": 50,
@@ -1133,7 +1204,7 @@
       }
     }
   },
-  "marketUpdatedAt": 1796241779203,
+  "marketUpdatedAt": 1796279661635,
   "dailyPool": {
     "days": {
       "2026-11-22": {
@@ -1350,21 +1421,57 @@
         "players": {
           "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
             "name": "KennyCosta",
-            "points": 634,
-            "earnedPoints": 10,
-            "unspentEarnedPoints": 9,
-            "depositedPoints": 625,
+            "points": 1476,
+            "earnedPoints": 448,
+            "unspentEarnedPoints": 438,
+            "depositedPoints": 1038,
             "firstEarnedAt": 1796260259460,
-            "updatedAt": 1796262426336
+            "updatedAt": 1796303162105
           },
           "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
             "name": "Gojo",
-            "points": 485,
-            "earnedPoints": 85,
-            "unspentEarnedPoints": 85,
-            "depositedPoints": 400,
+            "points": 3465,
+            "earnedPoints": 2462,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 3465,
             "firstEarnedAt": 1796260064211,
-            "updatedAt": 1796262426336
+            "updatedAt": 1796303162105
+          },
+          "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
+            "name": "SeagalSilva",
+            "points": 22109,
+            "earnedPoints": 288,
+            "unspentEarnedPoints": 288,
+            "depositedPoints": 21821,
+            "firstEarnedAt": 1796263995139,
+            "updatedAt": 1796303162122
+          },
+          "GS31Jm095hciw9uRYWW3y1j7AKs1": {
+            "name": "ABDOUSISIS",
+            "points": 100,
+            "earnedPoints": 0,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 100,
+            "firstEarnedAt": 1796278729973,
+            "updatedAt": 1796303162105
+          },
+          "fb15B2VlyzWM3Yl3XikLtRKyFtW2": {
+            "name": "ak47chinazez",
+            "points": 104,
+            "earnedPoints": 54,
+            "unspentEarnedPoints": 54,
+            "depositedPoints": 50,
+            "firstEarnedAt": 1796299934400,
+            "updatedAt": 1796303162105
+          },
+          "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
+            "name": "EmersonLopes",
+            "points": 4434,
+            "earnedPoints": 1042,
+            "unspentEarnedPoints": 594,
+            "depositedPoints": 3840,
+            "firstEarnedAt": 1796289464644,
+            "updatedAt": 1796303162105
           }
         }
       }
@@ -1884,8 +1991,40 @@
         "read": false,
         "createdAt": 1796262471795
       }
+    ],
+    "u_dest": [
+      {
+        "id": "gift_1796303495623_gyuf",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796303495623
+      },
+      {
+        "id": "welcome_u_dest",
+        "type": "system",
+        "sender": "Correios Centrais",
+        "senderIcon": "📮",
+        "subject": "Bem-vindo ao Correio de Kwanza!",
+        "body": "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
+        "reward": {
+          "bronze": 5
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796303495622
+      }
     ]
   },
+  "billboardAds": {},
   "dungeonUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
       "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",

@@ -172,7 +172,8 @@ export function computeFocus() {
     if (Math.hypot(me.x - l.sign.x, me.y - l.sign.y) < 2.4) return { kind: "land", id: l.id };
   }
   for (const s of AD_SIGNS) {
-    if (GRID[s.y]?.[s.x] !== T.GRASS) continue;
+    const gTile = GRID[s.y]?.[s.x];
+    if (s.id === "sign_center" ? (gTile !== T.GRASS && gTile !== T.PATH) : gTile !== T.GRASS) continue;
     if (Math.hypot(me.x - (s.x + 0.5), me.y - (s.y + 0.5)) < 2.1) return { kind: "adSign", id: s.id, labelKey: s.labelKey };
   }
   {
@@ -326,6 +327,10 @@ export function handleTap(wx, wy) {
   if (sign) {
     me.target = null;
     me.pending = null;
+    if (sign.id === "sign_center") {
+      openPlayerMarket("billboard");
+      return;
+    }
     showAdCountdownAndTrigger(t(sign.labelKey), { manual: true, labelKey: sign.labelKey });
     return;
   }

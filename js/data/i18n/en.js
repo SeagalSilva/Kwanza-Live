@@ -149,6 +149,7 @@ export default {
   "gov.adBannerTestDesc": "Billboards appear every 5–6 min with a countdown. Press 'L' to trigger the banner chronometer for all online players.",
   "gov.btnTestBanner5m": "Test 5 min Cycle",
   "gov.btnTestBannerNow": "Trigger for All (L)",
+  "gov.btnTestInterstitial": "Test Interstitial (P)",
   "gov.banner5mScheduled": "Test scheduled: the banner chronometer will start in 5 minutes.",
 
   // Actions
