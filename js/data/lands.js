@@ -3,6 +3,7 @@
 export const LAND_SIZE = 6;
 export const LAND_PRICE_GOLD = 10;
 export const LAND_PRICE_BRONZE_EQUIV = 1_725_000; // 10 gold = 1,500 silver = 1,725,000 bronze (1,150 bronze/silver, 150 silver/gold)
+export const LAND_MODE_COST_SILVER = 5;
 
 export const LANDS = [
   { id: "L1",  x0: 26, y0: 24, priceGold: LAND_PRICE_GOLD, price: LAND_PRICE_GOLD },

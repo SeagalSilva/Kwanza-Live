@@ -19,7 +19,8 @@ import { renderPostOfficeRoom } from "./postOfficeRoom.js";
 import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisuals.js";
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
-import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
+import { drawActionEffects, getActivePlayerAction } from "./actionFx.js";
+import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBillboardAds } from "../data/billboard.js";
 import { hash2 } from "../utils.js";
 
 export const view = { cw: 0, ch: 0, zoom: 1, dpr: 1, camX: 0, camY: 0 };
@@ -239,66 +240,216 @@ function drawTree(ctx, tx, ty) {
   ctx.beginPath(); ctx.arc(x - 4, y - 31, 7.5, 0, Math.PI * 2); ctx.fill();
 }
 
-function drawAdBillboard(ctx, sign, time, focused) {
+function drawSmallAdSign(ctx, sign, time, focused) {
   const cx = (sign.x + 0.5) * TILE;
   const baseY = (sign.y + 1) * TILE;
-  const isCenter = sign.id === "sign_center";
 
-  // Shadow
-  ctx.fillStyle = "rgba(0,0,0,.22)";
+  ctx.fillStyle = "rgba(0,0,0,.24)";
   ctx.beginPath();
-  ctx.ellipse(cx, baseY - 2, isCenter ? 28 : 15, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, baseY - 2, 16, 5, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Two wooden support posts
-  ctx.fillStyle = "#5c3a21";
-  const postOff = isCenter ? 24 : 11;
-  ctx.fillRect(cx - postOff, baseY - 14, 4, 13);
-  ctx.fillRect(cx + postOff - 4, baseY - 14, 4, 13);
-  // Board body
-  const bw = isCenter ? 78 : 34;
-  const bh = isCenter ? 30 : 22;
-  const bx = cx - bw / 2, by = baseY - (isCenter ? 42 : 34);
-  ctx.fillStyle = "#3c2614";
+
+  ctx.fillStyle = "#4d2f18";
+  ctx.fillRect(cx - 11, baseY - 15, 4, 14);
+  ctx.fillRect(cx + 7, baseY - 15, 4, 14);
+
+  const bw = 38;
+  const bh = 24;
+  const bx = cx - bw / 2;
+  const by = baseY - 36;
+  ctx.fillStyle = "#352112";
   ctx.fillRect(bx, by, bw, bh);
-  // Animated gold/dark display panel
-  const pulse = 0.72 + Math.sin(time * 3 + sign.x) * 0.18;
-  ctx.fillStyle = "#102117";
+
+  const pulse = 0.72 + Math.sin(time * 3 + sign.x) * 0.2;
+  ctx.fillStyle = "#0e1f16";
   ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
 
-  const ads = Object.values(S.billboardAds || {})
-    .filter((a) => a && a.text)
-    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  ctx.fillStyle = `rgba(245, 197, 24, ${pulse})`;
+  ctx.fillRect(bx + 5, by + 5, bw - 10, 4);
+  ctx.fillStyle = "#59d17a";
+  ctx.fillRect(bx + 5, by + 11, bw - 14, 3);
+  ctx.fillRect(bx + 5, by + 16, bw - 18, 2);
 
-  if (isCenter && ads.length > 0) {
-    const activeAd = ads[Math.floor(time / 4.5) % ads.length];
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(bx + 4, by + 4, bw - 8, bh - 8);
-    ctx.clip();
-    ctx.fillStyle = "#f5c518";
-    ctx.font = '800 6.5px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    const msg = `📣 ${activeAd.text} (${activeAd.sellerName || "?"})`;
-    const tw = ctx.measureText(msg).width;
-    const span = tw + (bw - 12);
-    const sx = bx + bw - 6 - ((time * 24) % Math.max(20, span));
-    ctx.fillText(msg, sx, by + 11);
-    ctx.fillStyle = "#59d17a";
-    ctx.font = '600 5.5px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
-    ctx.fillText(`📢 ${ads.length} anúncios ativos`, bx + 6, by + 21);
-    ctx.restore();
-  } else {
-    ctx.fillStyle = `rgba(245, 197, 24, ${pulse})`;
-    ctx.fillRect(bx + 5, by + 5, bw - 10, 4);
-    ctx.fillStyle = "#59d17a";
-    ctx.fillRect(bx + 5, by + 11, bw - 14, 3);
-    ctx.fillRect(bx + 5, by + 15, bw - 18, 2);
-  }
-  // Gold border (brighter when focused)
   ctx.strokeStyle = focused ? "#ffffff" : "#f5c518";
   ctx.lineWidth = focused ? 2 : 1.5;
   ctx.strokeRect(bx, by, bw, bh);
+}
+
+function drawCentralBillboardPillars(ctx, sign) {
+  const cx = (sign.x + 0.5) * TILE;
+  const baseY = (sign.y + 1) * TILE;
+  const spanHalf = 90;
+
+  ctx.save();
+  // Ground shadows under wide flanking gantry posts (clear walkway between them)
+  ctx.fillStyle = "rgba(0,0,0,0.24)";
+  ctx.beginPath();
+  ctx.ellipse(cx - spanHalf, baseY - 2, 10, 4.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + spanHalf, baseY - 2, 10, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Heavy lower pillar bases grounded at (cx +/- 90)
+  for (const px of [cx - spanHalf - 5, cx + spanHalf - 5]) {
+    ctx.fillStyle = "#2b323b";
+    ctx.fillRect(px - 2, baseY - 10, 14, 10);
+    ctx.fillStyle = "#485463";
+    ctx.fillRect(px, baseY - 38, 10, 32);
+    ctx.fillStyle = "#6c7a89";
+    ctx.fillRect(px + 2, baseY - 38, 3, 32);
+    ctx.fillStyle = "#f5c518";
+    ctx.fillRect(px - 1, baseY - 12, 12, 3);
+  }
+  ctx.restore();
+}
+
+function drawCentralBillboardOverhead(ctx, sign, time, focused) {
+  const cx = (sign.x + 0.5) * TILE;
+  const baseY = (sign.y + 1) * TILE;
+  const spanHalf = 90;
+  const bw = 206;
+  const bh = 74;
+  const bx = cx - bw / 2;
+  const by = baseY - 118;
+
+  ctx.save();
+
+  // Upper truss columns connecting grounded bases to overhead gantry frame
+  for (const px of [cx - spanHalf - 4, cx + spanHalf - 4]) {
+    ctx.fillStyle = "#3b4552";
+    ctx.fillRect(px, by + bh - 2, 8, (baseY - 38) - (by + bh) + 6);
+    ctx.fillStyle = "#7a8899";
+    ctx.fillRect(px + 1.5, by + bh - 2, 2.5, (baseY - 38) - (by + bh) + 6);
+  }
+
+  // Soft ground shadow projected below the elevated marquee
+  ctx.fillStyle = "rgba(0,0,0,0.14)";
+  ctx.beginPath();
+  ctx.ellipse(cx, baseY + 2, bw * 0.44, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const nowMs = Date.now();
+  const activeAds = getActiveBillboardAds(S.billboardAds, nowMs);
+  const playlist = buildWeightedBillboardPlaylist(S.billboardAds, nowMs);
+  const activeAd = playlist.length > 0 ? playlist[Math.floor(time / 4.5) % playlist.length] : null;
+  const isPriority = Boolean(activeAd?.priority);
+
+  // Outer glowing billboard aura
+  const glowPulse = 0.65 + Math.sin(time * 4) * 0.25;
+  ctx.fillStyle = isPriority
+    ? `rgba(255, 215, 64, ${(0.22 * glowPulse).toFixed(2)})`
+    : `rgba(89, 209, 122, ${(0.16 * glowPulse).toFixed(2)})`;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx - 6, by - 6, bw + 12, bh + 12, 12);
+  else ctx.rect(bx - 6, by - 6, bw + 12, bh + 12);
+  ctx.fill();
+
+  // Metallic cabinet housing
+  const frameGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+  frameGrad.addColorStop(0, isPriority ? "#523a12" : "#2b333d");
+  frameGrad.addColorStop(1, isPriority ? "#291c07" : "#151a20");
+  ctx.fillStyle = frameGrad;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 8);
+  else ctx.rect(bx, by, bw, bh);
+  ctx.fill();
+
+  ctx.strokeStyle = focused ? "#ffffff" : (isPriority ? "#ffd54f" : "#f5c518");
+  ctx.lineWidth = focused ? 2.6 : 2;
+  ctx.stroke();
+
+  // Chasing LED bulbs along top and bottom marquee bezel
+  const bulbCount = 16;
+  for (let i = 0; i < bulbCount; i++) {
+    const lx = bx + 10 + (i * (bw - 20)) / (bulbCount - 1);
+    const step = Math.floor(time * (isPriority ? 9 : 6));
+    const lit = (i + step) % 3 === 0;
+    ctx.fillStyle = lit
+      ? (isPriority ? "#fff6b3" : "#ffd84d")
+      : (isPriority ? "#b8861e" : "#5a4920");
+    ctx.beginPath();
+    ctx.arc(lx, by + 4.5, 2, 0, Math.PI * 2);
+    ctx.arc(lx, by + bh - 4.5, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Inner LED screen
+  const sx = bx + 7;
+  const sy = by + 9;
+  const sw = bw - 14;
+  const sh = bh - 18;
+  const screenGrad = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+  screenGrad.addColorStop(0, isPriority ? "#1f1506" : "#0b1c15");
+  screenGrad.addColorStop(1, isPriority ? "#120c03" : "#07120d");
+  ctx.fillStyle = screenGrad;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(sx, sy, sw, sh, 4);
+  else ctx.rect(sx, sy, sw, sh);
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(sx + 2, sy + 1, sw - 4, sh - 2);
+  ctx.clip();
+
+  // Top header ribbon
+  ctx.fillStyle = isPriority ? "rgba(255, 200, 45, 0.22)" : "rgba(89, 209, 122, 0.16)";
+  ctx.fillRect(sx, sy, sw, 14);
+  ctx.fillStyle = isPriority ? "#ffe066" : "#80f0a4";
+  ctx.font = `800 7.5px ${UI_FONT}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(t("ad.billboardHeader"), sx + 6, sy + 7.5);
+
+  if (activeAd) {
+    const remStr = formatRemainingAdDuration(activeAd.expiresAt, nowMs);
+    ctx.textAlign = "right";
+    ctx.fillStyle = isPriority ? "#ffd54f" : "#cde8d6";
+    ctx.fillText(
+      isPriority ? `⭐ 2× · ${activeAds.length} 📢` : `${activeAds.length} 📢`,
+      sx + sw - 6,
+      sy + 7.5
+    );
+
+    // Main scrolling bold headline
+    const msg = `${isPriority ? "🌟 " : "📣 "}${activeAd.text}`;
+    ctx.font = `800 12px ${UI_FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillStyle = isPriority ? "#fff2a8" : "#f5c518";
+    const tw = ctx.measureText(msg).width;
+    const span = tw + sw + 20;
+    const scrollX = sx + sw - ((time * 38) % Math.max(40, span));
+    ctx.fillText(msg, scrollX, sy + 30);
+
+    // Footer seller & remaining duration bar
+    ctx.font = `700 7.5px ${UI_FONT}`;
+    ctx.fillStyle = "#7ff0a2";
+    ctx.textAlign = "left";
+    ctx.fillText(`👤 ${activeAd.sellerName || "?"}`, sx + 6, sy + sh - 8);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#d9e6de";
+    ctx.fillText(`⏱️ ${remStr}`, sx + sw - 6, sy + sh - 8);
+  } else {
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#ffd54f";
+    ctx.fillText("✨ BAZAR", sx + sw - 6, sy + 7.5);
+
+    const promo = t("ad.emptyHeadline");
+    ctx.font = `800 11.5px ${UI_FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f5c518";
+    const tw = ctx.measureText(promo).width;
+    const span = tw + sw + 20;
+    const scrollX = sx + sw - ((time * 34) % Math.max(40, span));
+    ctx.fillText(promo, scrollX, sy + 30);
+
+    ctx.font = `700 7.5px ${UI_FONT}`;
+    ctx.fillStyle = "#8ff2ae";
+    ctx.textAlign = "center";
+    ctx.fillText(t("ad.emptySub"), sx + sw / 2, sy + sh - 8);
+  }
+
+  ctx.restore();
+  ctx.restore();
 }
 
 function drawForestExitArch(ctx, fe, time, focused) {
@@ -467,10 +618,16 @@ export function render(ctx, g) {
 
   for (const b of BUILDINGS) entities.push({ y: (b.y + b.h) * TILE, draw: () => drawBuilding(ctx, b, g.time) });
 
+  let centerSignToDraw = null;
   for (const s of AD_SIGNS) {
     if (GRID[s.y]?.[s.x] !== T.GRASS) continue;
     const isFocused = g.focus?.kind === "adSign" && g.focus.id === s.id;
-    entities.push({ y: (s.y + 1) * TILE, draw: () => drawAdBillboard(ctx, s, g.time, isFocused) });
+    if (s.id === "sign_center") {
+      centerSignToDraw = { sign: s, isFocused };
+      entities.push({ y: (s.y + 1) * TILE, draw: () => drawCentralBillboardPillars(ctx, s) });
+    } else {
+      entities.push({ y: (s.y + 1) * TILE, draw: () => drawSmallAdSign(ctx, s, g.time, isFocused) });
+    }
   }
 
   const look = sanitizeLook(S.profile?.look);
@@ -499,18 +656,16 @@ export function render(ctx, g) {
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
   drawActionEffects(ctx, "world", actNowMs);
+  if (centerSignToDraw) {
+    drawCentralBillboardOverhead(ctx, centerSignToDraw.sign, g.time, centerSignToDraw.isFocused);
+  }
 
-  // ── labels (drawn on top) ──
+  // ── labels (drawn on top; signs intentionally have no floating pill labels) ──
   const f = PUBLIC_FARM;
   pill(ctx, `🌾 ${t("place.publicFarm")}`, (f.x0 + f.w / 2) * TILE, (f.y0 - 0.45) * TILE, { size: 12, border: "#59d17a" });
   for (const b of BUILDINGS) {
     const icon = b.id === "gameMarket" ? "🏪" : b.id === "bazaar" ? "🧺" : b.id === "government" ? "🏛️" : b.id === "casino" ? "🎰" : b.id === "mines" ? "⛏️" : b.id === "postOffice" ? "📮" : b.id === "dungeon" ? "🌲" : b.id === "restaurant" ? "🍳" : b.id === "blacksmith" ? "⚒️" : "🔨";
     pill(ctx, `${icon} ${t(`place.${b.id}`)}`, (b.x + b.w / 2) * TILE, (b.y - 0.35) * TILE, { size: 12, border: b.id === "dungeon" ? "#59d17a" : "#f5c518" });
-  }
-  for (const s of AD_SIGNS) {
-    if (s.x < x0 - 1 || s.x > x1 + 1 || s.y < y0 - 1 || s.y > y1 + 1) continue;
-    if (GRID[s.y]?.[s.x] !== T.GRASS) continue;
-    pill(ctx, `🪧 ${t(s.labelKey)}`, (s.x + 0.5) * TILE, (s.y - 0.15) * TILE, { size: 9, border: "#f5c518" });
   }
   for (const l of LAND_META) {
     if (l.x0 > x1 + 1 || l.x0 + LAND_SIZE < x0 - 1 || l.y0 > y1 + 1 || l.y0 + LAND_SIZE < y0 - 1) continue;

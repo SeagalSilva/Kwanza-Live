@@ -21,8 +21,11 @@ import {
   syncAllPlayersPoolFromFirebase,
   persistUserPoolToFirebase
 } from "../services/firebasePoolSync.js";
-
-const router = Router();
+import {
+  atomicAdjustUserCurrency,
+  readUserProfileFromRtdb,
+  resolveRecipientByQuery
+} from "../services/firebaseWallet.js";
 
 function ensureUserMailbox(uid, lang = "pt") {
   const isEn = lang === "en";
@@ -68,369 +71,406 @@ function ensurePendingMailClaims() {
   return dbState.pendingMailClaims;
 }
 
-router.get("/inbox/:uid", async (req, res) => {
-  const rawUid = String(req.params.uid || "");
-  if (!rawUid) return res.status(400).json({ error: "UID is required" });
+export function createMailRouter({
+  adjustWallet = atomicAdjustUserCurrency,
+  resolveRecipient = resolveRecipientByQuery,
+  readProfile = readUserProfileFromRtdb
+} = {}) {
+  const router = Router();
+  const usingDefaultWallet = adjustWallet === atomicAdjustUserCurrency;
 
-  const lang = req.query.lang === "en" ? "en" : "pt";
-  const isEn = lang === "en";
+  router.get("/inbox/:uid", async (req, res) => {
+    const rawUid = String(req.params.uid || "");
+    if (!rawUid) return res.status(400).json({ error: "UID is required" });
 
-  const auth = await resolveOptionalFirebaseUid(req, rawUid);
-  const uid = auth.verified ? auth.uid : rawUid;
+    const lang = req.query.lang === "en" ? "en" : "pt";
+    const isEn = lang === "en";
 
-  const knownDailyDates = req.query.claimedDates ? String(req.query.claimedDates) : null;
-  const knownShiftCycles = req.query.claimedShifts ? String(req.query.claimedShifts) : null;
+    const auth = await resolveOptionalFirebaseUid(req, rawUid);
+    const uid = auth.verified ? auth.uid : rawUid;
 
-  if (auth.idToken) {
-    await Promise.all([
-      hydrateUserPoolFromFirebase(uid, auth.idToken),
-      syncAllPlayersPoolFromFirebase(auth.idToken)
-    ]);
-  } else {
-    await syncAllPlayersPoolFromFirebase("");
-  }
+    const knownDailyDates = req.query.claimedDates ? String(req.query.claimedDates) : null;
+    const knownShiftCycles = req.query.claimedShifts ? String(req.query.claimedShifts) : null;
 
-  settlePastDailyPools();
-  const { state: wsState } = getOrUpdateWorkstationUser(uid, null, knownShiftCycles);
-  const dailyView = getDailyPoolView(uid, Date.now(), knownDailyDates);
-  const userRecord = ensureWorkstationUserRecord(uid);
-  const customMails = ensureUserMailbox(uid, lang);
-
-  const mails = [];
-  let totalClaimableBronze = 0;
-
-  // 1. Shift rewards from Workstation 30-min shifts (only unclaimed cycles!)
-  const shiftBronze = wsState.readyToClaimBronze || 0;
-  if (shiftBronze > 0) {
-    totalClaimableBronze += shiftBronze;
-    const unclaimedShifts = Array.isArray(wsState.history)
-      ? wsState.history.filter((h) => h && !h.claimed && (h.bronzeEarned || 0) > 0).slice(0, 5)
-      : [];
-    const shiftSummary = unclaimedShifts.length > 0
-      ? (isEn ? " Ready shifts: " : " Turnos prontos: ") + unclaimedShifts.map((h) => `${h.depositedPP} PP → +${h.bronzeEarned} 🥉`).join(" · ") + "."
-      : "";
-    mails.push({
-      id: `shift_reward_${uid}`,
-      type: "shift_reward",
-      sender: isEn ? "Job Center" : "Posto de Trabalho",
-      senderIcon: "🔨",
-      subject: isEn ? "30-Minute Shift Reward" : "Recompensa de Turno(s) de 30 Minutos",
-      body: isEn
-        ? `Your 30-minute Job Center shifts were processed and saved! You have ${shiftBronze} accumulated bronze coins ready to claim.${shiftSummary}`
-        : `Os teus turnos de 30 min no Posto de Trabalho foram processados e guardados! Tens ${shiftBronze} moedas de bronze acumuladas e prontas para levantamento.${shiftSummary}`,
-      reward: { bronze: shiftBronze },
-      claimed: false,
-      read: false,
-      createdAt: (unclaimedShifts[0]?.completedAt) || Date.now()
-    });
-  }
-
-  // 2. Daily Pool rewards (only unclaimed UTC dates!)
-  const dailyBronze = dailyView.dailyReadyToClaimBronze || 0;
-  if (dailyBronze > 0) {
-    totalClaimableBronze += dailyBronze;
-    const unclaimedDaily = Array.isArray(userRecord.dailyHistory)
-      ? userRecord.dailyHistory.filter((d) => d && !d.claimed && (d.bronzeEarned || 0) > 0).slice(0, 5)
-      : [];
-    const dailySummary = unclaimedDaily.length > 0
-      ? (isEn ? " Ready days: " : " Dias prontos: ") + unclaimedDaily.map((d) => `${d.date} (#${d.rank}: +${d.bronzeEarned} 🥉)`).join(" · ") + "."
-      : "";
-    mails.push({
-      id: `daily_pool_${uid}`,
-      type: "daily_pool",
-      sender: isEn ? "Kwanza Daily Pool" : "Pool Diária de Kwanza",
-      senderIcon: "🏆",
-      subject: isEn ? "Kwanza Daily Pool Prize" : "Prémio da Pool Diária de Kwanza",
-      body: isEn
-        ? `Congrats on participating in the Daily Pool! You have ${dailyBronze} bronze coins from previous days ready for a one-time claim.${dailySummary}`
-        : `Parabéns pela tua participação na Pool Diária! Tens ${dailyBronze} moedas de bronze de dias anteriores prontas para levantamento único.${dailySummary}`,
-      reward: { bronze: dailyBronze },
-      claimed: false,
-      read: false,
-      createdAt: (unclaimedDaily[0]?.settledAt) || Date.now()
-    });
-  }
-
-  // 3. VIP Ad Exemption Certificate / Notice
-  const adEntry = dbState.adExemptions?.[uid];
-  const now = Date.now();
-  if (adEntry && adEntry.exemptUntil > now) {
-    const daysLeft = Math.ceil((adEntry.exemptUntil - now) / (24 * 60 * 60 * 1000));
-    const dateStr = new Date(adEntry.exemptUntil).toLocaleDateString(isEn ? "en-US" : "pt-PT");
-    mails.push({
-      id: `vip_notice_${uid}`,
-      type: "vip_status",
-      sender: isEn ? "VIP Administration" : "Administração VIP",
-      senderIcon: "👑",
-      subject: isEn ? "👑 VIP Ad Exemption Certificate" : "👑 Certificado de Isenção de Anúncios VIP",
-      body: isEn
-        ? `Your VIP Ad Exemption status is active until ${dateStr} (${daysLeft} days remaining). During this period you are completely exempt from mandatory ads. Thank you for supporting Kwanza Live!`
-        : `O teu estatuto VIP de isenção de anúncios está ativo e válido até ${dateStr} (${daysLeft} dias restantes). Durante este período estás totalmente isento de anúncios obrigatórios. Obrigado por apoiares o Kwanza Live!`,
-      reward: null,
-      claimed: true,
-      read: true,
-      createdAt: adEntry.updatedAt || now
-    });
-  }
-
-  // 4. Custom & system mails
-  for (const m of customMails) {
-    if (m.reward?.bronze && !m.claimed) {
-      totalClaimableBronze += m.reward.bronze;
+    if (auth.idToken) {
+      await Promise.all([
+        hydrateUserPoolFromFirebase(uid, auth.idToken),
+        syncAllPlayersPoolFromFirebase(auth.idToken)
+      ]);
+    } else {
+      await syncAllPlayersPoolFromFirebase("");
     }
-    mails.push(formatCustomMailForLang(m, uid, lang));
-  }
 
-  mails.sort((a, b) => {
-    const aHasReward = a.reward && !a.claimed ? 1 : 0;
-    const bHasReward = b.reward && !b.claimed ? 1 : 0;
-    if (bHasReward !== aHasReward) return bHasReward - aHasReward;
-    return (b.createdAt || 0) - (a.createdAt || 0);
-  });
+    settlePastDailyPools();
+    const { state: wsState } = getOrUpdateWorkstationUser(uid, null, knownShiftCycles);
+    const dailyView = getDailyPoolView(uid, Date.now(), knownDailyDates);
+    const userRecord = ensureWorkstationUserRecord(uid);
+    const customMails = ensureUserMailbox(uid, lang);
 
-  const unreadCount = mails.filter((m) => !m.read || (m.reward && !m.claimed)).length;
+    const mails = [];
+    let totalClaimableBronze = 0;
 
-  if (auth.idToken) {
-    persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
-  }
-
-  res.json({
-    mails,
-    unreadCount,
-    totalClaimableBronze,
-    shiftClaimableBronze: shiftBronze,
-    dailyClaimableBronze: dailyBronze,
-    serverTimeUtc: now
-  });
-});
-
-router.post("/claim", async (req, res) => {
-  const { uid: rawUid, mailId, claimAll, claimedDailyDates, claimedShiftCycles } = req.body || {};
-  if (!rawUid) return res.status(400).json({ error: "UID is required" });
-
-  const auth = await resolveOptionalFirebaseUid(req, rawUid);
-  const key = auth.verified ? auth.uid : String(rawUid);
-
-  if (auth.idToken) {
-    await hydrateUserPoolFromFirebase(key, auth.idToken);
-  }
-
-  settlePastDailyPools();
-  const { state: wsState } = getOrUpdateWorkstationUser(key, null, claimedShiftCycles);
-  const userRecord = ensureWorkstationUserRecord(key);
-  const customMails = ensureUserMailbox(key);
-
-  let claimedBronze = 0;
-  let shiftClaimId = null;
-  let dailyClaimId = null;
-  let claimedDates = [];
-  let claimedShiftCycleIds = [];
-  const claimedCustomIds = [];
-  const claimedItems = {};
-
-  const handleClaimShift = () => {
-    const r = beginShiftClaim(key, claimedShiftCycles);
-    if (r.allowed && r.claimedBronze > 0) {
-      claimedBronze += r.claimedBronze;
-      shiftClaimId = r.claimId;
-      claimedShiftCycleIds = r.claimedShiftCycles || [];
+    // 1. Shift rewards from Workstation 30-min shifts (only unclaimed cycles!)
+    const shiftBronze = wsState.readyToClaimBronze || 0;
+    if (shiftBronze > 0) {
+      totalClaimableBronze += shiftBronze;
+      const unclaimedShifts = Array.isArray(wsState.history)
+        ? wsState.history.filter((h) => h && !h.claimed && (h.bronzeEarned || 0) > 0).slice(0, 5)
+        : [];
+      const shiftSummary = unclaimedShifts.length > 0
+        ? (isEn ? " Ready shifts: " : " Turnos prontos: ") + unclaimedShifts.map((h) => `${h.depositedPP} PP → +${h.bronzeEarned} 🥉`).join(" · ") + "."
+        : "";
+      mails.push({
+        id: `shift_reward_${uid}`,
+        type: "shift_reward",
+        sender: isEn ? "Job Center" : "Posto de Trabalho",
+        senderIcon: "🔨",
+        subject: isEn ? "30-Minute Shift Reward" : "Recompensa de Turno(s) de 30 Minutos",
+        body: isEn
+          ? `Your 30-minute Job Center shifts were processed and saved! You have ${shiftBronze} accumulated bronze coins ready to claim.${shiftSummary}`
+          : `Os teus turnos de 30 min no Posto de Trabalho foram processados e guardados! Tens ${shiftBronze} moedas de bronze acumuladas e prontas para levantamento.${shiftSummary}`,
+        reward: { bronze: shiftBronze },
+        claimed: false,
+        read: false,
+        createdAt: (unclaimedShifts[0]?.completedAt) || Date.now()
+      });
     }
-  };
 
-  const handleClaimDaily = () => {
-    const r = beginDailyPoolClaim(key, claimedDailyDates);
-    if (r.allowed && r.claimedBronze > 0) {
-      claimedBronze += r.claimedBronze;
-      dailyClaimId = r.claimId;
-      claimedDates = r.claimedDates || [];
+    // 2. Daily Pool rewards (only unclaimed UTC dates!)
+    const dailyBronze = dailyView.dailyReadyToClaimBronze || 0;
+    if (dailyBronze > 0) {
+      totalClaimableBronze += dailyBronze;
+      const unclaimedDaily = Array.isArray(userRecord.dailyHistory)
+        ? userRecord.dailyHistory.filter((d) => d && !d.claimed && (d.bronzeEarned || 0) > 0).slice(0, 5)
+        : [];
+      const dailySummary = unclaimedDaily.length > 0
+        ? (isEn ? " Ready days: " : " Dias prontos: ") + unclaimedDaily.map((d) => `${d.date} (#${d.rank}: +${d.bronzeEarned} 🥉)`).join(" · ") + "."
+        : "";
+      mails.push({
+        id: `daily_pool_${uid}`,
+        type: "daily_pool",
+        sender: isEn ? "Kwanza Daily Pool" : "Pool Diária de Kwanza",
+        senderIcon: "🏆",
+        subject: isEn ? "Kwanza Daily Pool Prize" : "Prémio da Pool Diária de Kwanza",
+        body: isEn
+          ? `Congrats on participating in the Daily Pool! You have ${dailyBronze} bronze coins from previous days ready for a one-time claim.${dailySummary}`
+          : `Parabéns pela tua participação na Pool Diária! Tens ${dailyBronze} moedas de bronze de dias anteriores prontas para levantamento único.${dailySummary}`,
+        reward: { bronze: dailyBronze },
+        claimed: false,
+        read: false,
+        createdAt: (unclaimedDaily[0]?.settledAt) || Date.now()
+      });
     }
-  };
 
-  const handleClaimCustom = (m) => {
-    if (m && !m.claimed && m.reward) {
-      if (m.reward.bronze) claimedBronze += m.reward.bronze;
-      if (m.reward.items) {
-        for (const [k, v] of Object.entries(m.reward.items)) {
-          claimedItems[k] = (claimedItems[k] || 0) + v;
-        }
+    // 3. VIP Ad Exemption Certificate / Notice
+    const adEntry = dbState.adExemptions?.[uid];
+    const now = Date.now();
+    if (adEntry && adEntry.exemptUntil > now) {
+      const daysLeft = Math.ceil((adEntry.exemptUntil - now) / (24 * 60 * 60 * 1000));
+      const dateStr = new Date(adEntry.exemptUntil).toLocaleDateString(isEn ? "en-US" : "pt-PT");
+      mails.push({
+        id: `vip_notice_${uid}`,
+        type: "vip_status",
+        sender: isEn ? "VIP Administration" : "Administração VIP",
+        senderIcon: "👑",
+        subject: isEn ? "👑 VIP Ad Exemption Certificate" : "👑 Certificado de Isenção de Anúncios VIP",
+        body: isEn
+          ? `Your VIP Ad Exemption status is active until ${dateStr} (${daysLeft} days remaining). During this period you are completely exempt from mandatory ads. Thank you for supporting Kwanza Live!`
+          : `O teu estatuto VIP de isenção de anúncios está ativo e válido até ${dateStr} (${daysLeft} dias restantes). Durante este período estás totalmente isento de anúncios obrigatórios. Obrigado por apoiares o Kwanza Live!`,
+        reward: null,
+        claimed: true,
+        read: true,
+        createdAt: adEntry.updatedAt || now
+      });
+    }
+
+    // 4. Custom & system mails
+    for (const m of customMails) {
+      if (m.reward?.bronze && !m.claimed) {
+        totalClaimableBronze += m.reward.bronze;
       }
-      m.claimed = true;
-      m.read = true;
-      m.claimedAt = Date.now();
-      claimedCustomIds.push(m.id);
+      mails.push(formatCustomMailForLang(m, uid, lang));
     }
-  };
 
-  if (claimAll) {
-    handleClaimShift();
-    handleClaimDaily();
-    for (const m of customMails) handleClaimCustom(m);
-  } else if (mailId === `shift_reward_${key}`) {
-    handleClaimShift();
-  } else if (mailId === `daily_pool_${key}`) {
-    handleClaimDaily();
-  } else {
-    const target = customMails.find((m) => m.id === mailId);
-    if (target) handleClaimCustom(target);
-  }
+    mails.sort((a, b) => {
+      const aHasReward = a.reward && !a.claimed ? 1 : 0;
+      const bHasReward = b.reward && !b.claimed ? 1 : 0;
+      if (bHasReward !== aHasReward) return bHasReward - aHasReward;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
 
-  let claimId = null;
-  if (claimedBronze > 0 || Object.keys(claimedItems).length > 0) {
-    claimId = crypto.randomUUID();
-    const pending = ensurePendingMailClaims();
-    pending[claimId] = {
-      uid: key,
-      status: "pending",
-      shiftClaimId,
-      dailyClaimId,
-      claimedCustomIds,
-      createdAt: Date.now()
-    };
-    const cutoff = Date.now() - 30 * 60 * 1000;
-    for (const [cid, entry] of Object.entries(pending)) {
-      if (entry.status !== "pending" && entry.createdAt < cutoff) delete pending[cid];
+    const unreadCount = mails.filter((m) => !m.read || (m.reward && !m.claimed)).length;
+
+    if (auth.idToken) {
+      persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
     }
-  }
 
-  saveDb();
-
-  res.json({
-    success: true,
-    claimId,
-    claimedBronze,
-    claimedItems,
-    claimedDates,
-    claimedShiftCycles: claimedShiftCycleIds,
-    remainingShiftBronze: wsState.readyToClaimBronze || 0,
-    remainingDailyBronze: userRecord.dailyReadyToClaimBronze || 0
+    res.json({
+      mails,
+      unreadCount,
+      totalClaimableBronze,
+      shiftClaimableBronze: shiftBronze,
+      dailyClaimableBronze: dailyBronze,
+      serverTimeUtc: now
+    });
   });
-});
 
-router.post("/claim-confirm", async (req, res) => {
-  const { uid: rawUid, claimId } = req.body || {};
-  const auth = await resolveOptionalFirebaseUid(req, rawUid);
-  const key = auth.verified ? auth.uid : String(rawUid || "");
-  const pending = ensurePendingMailClaims();
-  const entry = claimId && pending[claimId];
-  if (entry && entry.uid === key && entry.status === "pending") {
-    entry.status = "confirmed";
-    entry.updatedAt = Date.now();
-    if (entry.shiftClaimId) confirmShiftClaim(key, entry.shiftClaimId);
-    if (entry.dailyClaimId) confirmDailyPoolClaim(key, entry.dailyClaimId);
-    delete pending[claimId];
-    saveDb();
-  }
-  if (key && auth.idToken) {
-    await persistUserPoolToFirebase(key, auth.idToken);
-  }
-  res.json({ success: true });
-});
+  router.post("/claim", async (req, res) => {
+    const { uid: rawUid, mailId, claimAll, claimedDailyDates, claimedShiftCycles } = req.body || {};
+    if (!rawUid) return res.status(400).json({ error: "UID is required" });
 
-router.post("/claim-rollback", async (req, res) => {
-  const { uid: rawUid, claimId } = req.body || {};
-  const auth = await resolveOptionalFirebaseUid(req, rawUid);
-  const key = auth.verified ? auth.uid : String(rawUid || "");
-  const pending = ensurePendingMailClaims();
-  const entry = claimId && pending[claimId];
-  if (entry && entry.uid === key && entry.status === "pending") {
-    entry.status = "rolled_back";
-    entry.updatedAt = Date.now();
+    const auth = await resolveOptionalFirebaseUid(req, rawUid);
+    const key = auth.verified ? auth.uid : String(rawUid);
+
+    if (auth.idToken) {
+      await hydrateUserPoolFromFirebase(key, auth.idToken);
+    }
+
+    settlePastDailyPools();
+    const { state: wsState } = getOrUpdateWorkstationUser(key, null, claimedShiftCycles);
+    const userRecord = ensureWorkstationUserRecord(key);
     const customMails = ensureUserMailbox(key);
 
-    if (entry.shiftClaimId) rollbackShiftClaim(key, entry.shiftClaimId);
-    if (entry.dailyClaimId) rollbackDailyPoolClaim(key, entry.dailyClaimId);
+    let claimedBronze = 0;
+    let shiftClaimId = null;
+    let dailyClaimId = null;
+    let claimedDates = [];
+    let claimedShiftCycleIds = [];
+    const claimedCustomIds = [];
+    const claimedItems = {};
 
-    for (const cid of entry.claimedCustomIds || []) {
-      const m = customMails.find((x) => x.id === cid);
-      if (m) {
-        m.claimed = false;
-        delete m.claimedAt;
+    const handleClaimShift = () => {
+      const r = beginShiftClaim(key, claimedShiftCycles);
+      if (r.allowed && r.claimedBronze > 0) {
+        claimedBronze += r.claimedBronze;
+        shiftClaimId = r.claimId;
+        claimedShiftCycleIds = r.claimedShiftCycles || [];
+      }
+    };
+
+    const handleClaimDaily = () => {
+      const r = beginDailyPoolClaim(key, claimedDailyDates);
+      if (r.allowed && r.claimedBronze > 0) {
+        claimedBronze += r.claimedBronze;
+        dailyClaimId = r.claimId;
+        claimedDates = r.claimedDates || [];
+      }
+    };
+
+    const handleClaimCustom = (m) => {
+      if (m && !m.claimed && m.reward) {
+        if (m.reward.bronze) claimedBronze += m.reward.bronze;
+        if (m.reward.items) {
+          for (const [k, v] of Object.entries(m.reward.items)) {
+            claimedItems[k] = (claimedItems[k] || 0) + v;
+          }
+        }
+        m.claimed = true;
+        m.read = true;
+        m.claimedAt = Date.now();
+        claimedCustomIds.push(m.id);
+      }
+    };
+
+    if (claimAll) {
+      handleClaimShift();
+      handleClaimDaily();
+      for (const m of customMails) handleClaimCustom(m);
+    } else if (mailId === `shift_reward_${key}`) {
+      handleClaimShift();
+    } else if (mailId === `daily_pool_${key}`) {
+      handleClaimDaily();
+    } else {
+      const target = customMails.find((m) => m.id === mailId);
+      if (target) handleClaimCustom(target);
+    }
+
+    let claimId = null;
+    if (claimedBronze > 0 || Object.keys(claimedItems).length > 0) {
+      claimId = crypto.randomUUID();
+      const pending = ensurePendingMailClaims();
+      pending[claimId] = {
+        uid: key,
+        status: "pending",
+        shiftClaimId,
+        dailyClaimId,
+        claimedCustomIds,
+        createdAt: Date.now()
+      };
+      const cutoff = Date.now() - 30 * 60 * 1000;
+      for (const [cid, entry] of Object.entries(pending)) {
+        if (entry.status !== "pending" && entry.createdAt < cutoff) delete pending[cid];
       }
     }
-    delete pending[claimId];
+
     saveDb();
-  }
-  if (key && auth.idToken) {
-    await persistUserPoolToFirebase(key, auth.idToken);
-  }
-  res.json({ success: true });
-});
 
-router.post("/send-gift", async (req, res) => {
-  const { senderUid, recipientQuery, bronzeAmount, message } = req.body || {};
-  if (!senderUid || !recipientQuery) {
-    return res.status(400).json({ error: "Sender and recipient required" });
-  }
-
-  const auth = await resolveOptionalFirebaseUid(req, senderUid);
-  const key = auth.verified ? auth.uid : String(senderUid);
-
-  const taxFee = 10; // bronze tax fee
-  const bronze = Math.max(0, Number(bronzeAmount) || 0);
-  const totalCost = bronze + taxFee;
-
-  if (!dbState.users || !dbState.users[key]) {
-    dbState.users = dbState.users || {};
-    dbState.users[key] = { wallet: { bronze: 0 } };
-  }
-  const senderUser = dbState.users[key];
-  if (!senderUser.wallet) senderUser.wallet = { bronze: 0 };
-  if (senderUser.wallet.bronze < totalCost) {
-    return res.status(400).json({ error: "Not enough bronze coins (includes 10 bronze tax fee)", needed: totalCost });
-  }
-
-  let recipientUid = null;
-  const cleanQ = String(recipientQuery).trim().toLowerCase();
-  if (dbState.userMail && dbState.userMail[recipientQuery]) {
-    recipientUid = recipientQuery;
-  } else {
-    for (const [uId, uData] of Object.entries(dbState.users || {})) {
-      if (String(uData.username || "").toLowerCase() === cleanQ || uId.toLowerCase() === cleanQ) {
-        recipientUid = uId;
-        break;
-      }
-    }
-  }
-
-  if (!recipientUid) {
-    recipientUid = cleanQ;
-  }
-
-  senderUser.wallet.bronze -= totalCost;
-
-  const recipientMails = ensureUserMailbox(recipientUid, "pt");
-  const giftId = `gift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  recipientMails.unshift({
-    id: giftId,
-    type: "gift",
-    sender: senderUser.username || key,
-    senderIcon: "🎁",
-    subject: `🎁 Presente de ${senderUser.username || "Amigo"}`,
-    body: message ? String(message) : "Recebeste um presente especial!",
-    reward: { bronze },
-    claimed: false,
-    read: false,
-    createdAt: Date.now()
+    res.json({
+      success: true,
+      claimId,
+      claimedBronze,
+      claimedItems,
+      claimedDates,
+      claimedShiftCycles: claimedShiftCycleIds,
+      remainingShiftBronze: wsState.readyToClaimBronze || 0,
+      remainingDailyBronze: userRecord.dailyReadyToClaimBronze || 0
+    });
   });
 
-  saveDb();
-  if (key && auth.idToken) {
-    persistUserPoolToFirebase(key, auth.idToken).catch(() => {});
-  }
-  res.json({ success: true, taxCharged: taxFee, remainingBronze: senderUser.wallet.bronze });
-});
+  router.post("/claim-confirm", async (req, res) => {
+    const { uid: rawUid, claimId } = req.body || {};
+    const auth = await resolveOptionalFirebaseUid(req, rawUid);
+    const key = auth.verified ? auth.uid : String(rawUid || "");
+    const pending = ensurePendingMailClaims();
+    const entry = claimId && pending[claimId];
+    if (entry && entry.uid === key && entry.status === "pending") {
+      entry.status = "confirmed";
+      entry.updatedAt = Date.now();
+      if (entry.shiftClaimId) confirmShiftClaim(key, entry.shiftClaimId);
+      if (entry.dailyClaimId) confirmDailyPoolClaim(key, entry.dailyClaimId);
+      delete pending[claimId];
+      saveDb();
+    }
+    if (key && auth.idToken) {
+      await persistUserPoolToFirebase(key, auth.idToken);
+    }
+    res.json({ success: true });
+  });
 
-router.post("/mark-read", (req, res) => {
-  const { uid, mailId } = req.body || {};
-  if (!uid || !mailId) return res.status(400).json({ error: "UID and mailId required" });
+  router.post("/claim-rollback", async (req, res) => {
+    const { uid: rawUid, claimId } = req.body || {};
+    const auth = await resolveOptionalFirebaseUid(req, rawUid);
+    const key = auth.verified ? auth.uid : String(rawUid || "");
+    const pending = ensurePendingMailClaims();
+    const entry = claimId && pending[claimId];
+    if (entry && entry.uid === key && entry.status === "pending") {
+      entry.status = "rolled_back";
+      entry.updatedAt = Date.now();
+      const customMails = ensureUserMailbox(key);
 
-  const customMails = ensureUserMailbox(String(uid));
-  const target = customMails.find((m) => m.id === mailId);
-  if (target) {
-    target.read = true;
-    saveDb();
-  }
-  res.json({ success: true });
-});
+      if (entry.shiftClaimId) rollbackShiftClaim(key, entry.shiftClaimId);
+      if (entry.dailyClaimId) rollbackDailyPoolClaim(key, entry.dailyClaimId);
 
-export default router;
+      for (const cid of entry.claimedCustomIds || []) {
+        const m = customMails.find((x) => x.id === cid);
+        if (m) {
+          m.claimed = false;
+          delete m.claimedAt;
+        }
+      }
+      delete pending[claimId];
+      saveDb();
+    }
+    if (key && auth.idToken) {
+      await persistUserPoolToFirebase(key, auth.idToken);
+    }
+    res.json({ success: true });
+  });
+
+  router.post("/send-gift", async (req, res) => {
+    const { uid: rawUid, senderUid, senderName, recipientQuery, bronzeAmount, message } = req.body || {};
+    const effectiveSender = rawUid || senderUid;
+    const cleanRecipient = typeof recipientQuery === "string" ? recipientQuery.trim() : "";
+    if (!effectiveSender || !cleanRecipient) {
+      return res.status(400).json({ error: "Sender and recipient required" });
+    }
+
+    const auth = usingDefaultWallet
+      ? await resolveOptionalFirebaseUid(req, effectiveSender)
+      : { verified: true, uid: String(effectiveSender), idToken: "test-token" };
+
+    if (usingDefaultWallet && (!auth.verified || !auth.idToken)) {
+      return res.status(401).json({ error: "Authentication required", errorCode: "AUTH_REQUIRED" });
+    }
+
+    const key = auth.verified ? auth.uid : String(effectiveSender);
+    const taxFee = 10; // bronze tax fee
+    const bronze = Math.floor(Number(bronzeAmount));
+    if (!Number.isFinite(bronze) || bronze < 1 || bronze > 10_000_000) {
+      return res.status(400).json({ error: "Bronze amount must be at least 1", errorCode: "INVALID_AMOUNT" });
+    }
+    const totalCost = bronze + taxFee;
+
+    const recipient = await resolveRecipient(cleanRecipient, auth.idToken || "");
+    if (!recipient || !recipient.uid) {
+      return res.status(404).json({ error: "Recipient player not found", errorCode: "RECIPIENT_NOT_FOUND" });
+    }
+
+    const debit = await adjustWallet(key, auth.idToken || "", "bronze", -totalCost);
+    if (!debit.ok) {
+      if (debit.errorCode === "INSUFFICIENT_FUNDS") {
+        return res.status(400).json({
+          error: "Not enough bronze coins (includes 10 bronze tax fee)",
+          errorCode: "INSUFFICIENT_BRONZE",
+          needed: totalCost,
+          currentBronze: debit.current
+        });
+      }
+      return res.status(502).json({
+        error: debit.error || "Failed to charge bronze coins",
+        errorCode: debit.errorCode || "WALLET_ERROR"
+      });
+    }
+
+    let resolvedSenderName = typeof senderName === "string" ? senderName.trim() : "";
+    try {
+      const profile = await readProfile(key, auth.idToken || "");
+      if (profile?.username) resolvedSenderName = profile.username;
+    } catch (_) {}
+    if (!resolvedSenderName) resolvedSenderName = key;
+
+    try {
+      const recipientMails = ensureUserMailbox(recipient.uid, "pt");
+      const giftId = `gift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      recipientMails.unshift({
+        id: giftId,
+        type: "gift",
+        fromUid: key,
+        sender: resolvedSenderName,
+        senderIcon: "🎁",
+        subject: `🎁 Presente de ${resolvedSenderName}`,
+        body: message ? String(message).slice(0, 300) : "Recebeste um presente especial!",
+        reward: { bronze },
+        claimed: false,
+        read: false,
+        createdAt: Date.now()
+      });
+
+      saveDb();
+    } catch (err) {
+      await adjustWallet(key, auth.idToken || "", "bronze", totalCost).catch(() => {});
+      return res.status(500).json({ error: err?.message || "Failed to deliver gift" });
+    }
+
+    if (key && auth.idToken && usingDefaultWallet) {
+      persistUserPoolToFirebase(key, auth.idToken).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      taxCharged: taxFee,
+      bronzeSent: bronze,
+      totalCost,
+      remainingBronze: debit.current,
+      recipientUid: recipient.uid,
+      recipientName: recipient.username || cleanRecipient
+    });
+  });
+
+  router.post("/mark-read", (req, res) => {
+    const { uid, mailId } = req.body || {};
+    if (!uid || !mailId) return res.status(400).json({ error: "UID and mailId required" });
+
+    const customMails = ensureUserMailbox(String(uid));
+    const target = customMails.find((m) => m.id === mailId);
+    if (target) {
+      target.read = true;
+      saveDb();
+    }
+    res.json({ success: true });
+  });
+
+  return router;
+}
+
+export default createMailRouter();

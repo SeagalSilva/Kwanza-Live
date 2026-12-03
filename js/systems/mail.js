@@ -219,18 +219,33 @@ export async function sendGiftMail(recipientQuery, bronzeAmount, message) {
       method: "POST",
       headers,
       body: JSON.stringify({
+        uid: S.uid,
         senderUid: S.uid,
+        senderName: S.profile?.username || "",
         recipientQuery,
         bronzeAmount,
         message
       })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
-      toast(data.error || t("mail.giftError"), "bad");
+      if (data.errorCode === "INSUFFICIENT_BRONZE") {
+        toast(t("mail.giftInsufficientBronze", {
+          needed: data.needed || (Math.floor(Number(bronzeAmount) || 0) + 10),
+          current: data.currentBronze ?? (S.save?.wallet?.bronze || 0)
+        }), "bad", 4500);
+      } else if (data.errorCode === "RECIPIENT_NOT_FOUND") {
+        toast(t("mail.giftRecipientNotFound", { name: recipientQuery }), "bad", 4500);
+      } else {
+        toast(data.error || t("mail.giftError"), "bad");
+      }
       return false;
     }
-    toast(t("mail.giftSentSuccess", { name: recipientQuery }), "good");
+    if (typeof data.remainingBronze === "number" && S.save?.wallet) {
+      S.save.wallet.bronze = data.remainingBronze;
+      emit("save");
+    }
+    toast(t("mail.giftSentSuccess", { name: data.recipientName || recipientQuery }), "good");
     fetchInbox();
     return true;
   } catch (err) {

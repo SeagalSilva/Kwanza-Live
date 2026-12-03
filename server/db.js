@@ -256,6 +256,7 @@ function createDefaultData() {
     },
     adExemptions: {},
     userMail: {},
+    billboardAds: {},
     dungeonUsers: {},
     dungeonDrops: [],
     ptcState: {
@@ -350,6 +351,7 @@ export function normalizeGovState(loadedGov, defGov = createDefaultData().govSta
     signBannerBroadcast: gov.signBannerBroadcast && typeof gov.signBannerBroadcast === "object"
       ? gov.signBannerBroadcast
       : null,
+    billboardAds: gov.billboardAds && typeof gov.billboardAds === "object" ? gov.billboardAds : {},
     updatedAt: inferredUpdatedAt,
     mapUpdatedAt: inferredMapUpdatedAt
   };
@@ -391,6 +393,7 @@ function mergeDefaults(loaded) {
     forest: loaded.forest && typeof loaded.forest === "object" ? loaded.forest : { trees: {} },
     adExemptions: loaded.adExemptions && typeof loaded.adExemptions === "object" ? loaded.adExemptions : {},
     userMail: loaded.userMail && typeof loaded.userMail === "object" ? loaded.userMail : {},
+    billboardAds: loaded.billboardAds && typeof loaded.billboardAds === "object" ? loaded.billboardAds : {},
     dungeonUsers: loaded.dungeonUsers && typeof loaded.dungeonUsers === "object" ? loaded.dungeonUsers : {},
     dungeonDrops: Array.isArray(loaded.dungeonDrops) ? loaded.dungeonDrops : [],
     ptcState: {

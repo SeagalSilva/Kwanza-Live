@@ -8,7 +8,7 @@ import { emit } from "../bus.js";
 import { serverTimestamp, increment } from "../firebase.js";
 import { LAND_META } from "../world/map.js";
 import { MAX_LANDS_PER_PLAYER, MAX_LISTING_PRICE } from "../config.js";
-import { LAND_PRICE_BRONZE_EQUIV, LAND_PRICE_GOLD } from "../data/lands.js";
+import { LAND_PRICE_BRONZE_EQUIV, LAND_PRICE_GOLD, LAND_MODE_COST_SILVER } from "../data/lands.js";
 
 /** Bronze-equivalent price of a land, using its own (admin-editable) gold price. */
 // Scales the default price (LAND_PRICE_BRONZE_EQUIV for LAND_PRICE_GOLD) to any admin-set gold price.
@@ -215,6 +215,10 @@ export async function setLandMode(id, mode) {
   const land = S.lands[id];
   if (!land || land.owner !== S.uid || !LAND_MODES.includes(mode)) return false;
   if ((S.landOps[id]?.mode || "farm") === mode) return true;
+  if ((bal("silver") || 0) < LAND_MODE_COST_SILVER) {
+    toast(t("land.notEnoughSilverToast", { cost: LAND_MODE_COST_SILVER }), "bad", 4500);
+    return false;
+  }
 
   try {
     const res = await fetch("/api/lands/mode", {
@@ -227,7 +231,9 @@ export async function setLandMode(id, mode) {
     if (data.land) updateLocalLandOp(id, data.land);
 
     if (!res.ok || !data.allowed) {
-      if (data.remainingMs && data.nextAllowedAt) {
+      if (data.errorCode === "INSUFFICIENT_SILVER") {
+        toast(t("land.notEnoughSilverToast", { cost: data.costSilver || LAND_MODE_COST_SILVER }), "bad", 4500);
+      } else if (data.remainingMs && data.nextAllowedAt) {
         toast(t("land.modeCooldownToast", {
           time: formatCooldownDuration(data.remainingMs),
           utc: formatUtcDateTime(data.nextAllowedAt)
@@ -236,6 +242,14 @@ export async function setLandMode(id, mode) {
         toast(t("msg.error"), "bad");
       }
       return false;
+    }
+
+    if (typeof data.remainingSilver === "number" && S.save?.wallet) {
+      S.save.wallet.silver = data.remainingSilver;
+      emit("save");
+    } else if (!data.unchanged && S.save?.wallet) {
+      S.save.wallet.silver = Math.max(0, (S.save.wallet.silver || 0) - LAND_MODE_COST_SILVER);
+      emit("save");
     }
 
     toast(t("land.modeUpdated"), "good");

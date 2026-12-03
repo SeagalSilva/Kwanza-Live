@@ -165,8 +165,11 @@ function rebuildGrid() {
   // Spawn area stays clear
   reserve(Math.floor(SPAWN.x) - 2, Math.floor(SPAWN.y) - 2, 5, 5, 0);
 
-  // Roadside billboard signs stay clear of trees
-  for (const s of AD_SIGNS) reserve(s.x, s.y, 1, 1, 0);
+  // Roadside billboard signs stay clear of trees (plus wide clearance under central billboard)
+  for (const s of AD_SIGNS) {
+    if (s.id === "sign_center") reserve(s.x - 1, s.y, 3, 1, 0);
+    else reserve(s.x, s.y, 1, 1, 0);
+  }
 
   // Border forest + scattered trees (preserve eastern road exit to the Forest)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -258,7 +261,7 @@ export const isBlockedStatic = (tx, ty) => {
   if (!inBounds(tx, ty)) return true;
   const g = GRID[ty][tx];
   if (g === T.WATER || g === T.TREE || g === T.BUILDING || g === T.FENCE) return true;
-  if (g === T.GRASS && AD_SIGNS.some((s) => s.x === tx && s.y === ty)) return true;
+  if (g === T.GRASS && AD_SIGNS.some((s) => s.id !== "sign_center" && s.x === tx && s.y === ty)) return true;
   return false;
 };
 
@@ -266,13 +269,17 @@ export const adSignAtTile = (tx, ty) =>
   AD_SIGNS.find((s) => s.x === tx && s.y === ty && GRID[ty]?.[tx] === T.GRASS) || null;
 
 export const adSignAtWorld = (wx, wy) =>
-  AD_SIGNS.find(
-    (s) =>
-      GRID[s.y]?.[s.x] === T.GRASS &&
+  AD_SIGNS.find((s) => {
+    if (GRID[s.y]?.[s.x] !== T.GRASS) return false;
+    if (s.id === "sign_center") {
+      return Math.abs(wx - (s.x + 0.5)) <= 3.1 && wy >= s.y - 2.75 && wy <= s.y + 0.5;
+    }
+    return (
       Math.abs(wx - (s.x + 0.5)) <= 0.55 &&
       wy >= s.y - 0.12 &&
       wy <= s.y + 1.0
-  ) || null;
+    );
+  }) || null;
 
 export const buildingAtTile = (tx, ty) =>
   BUILDINGS.find((b) => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) || null;

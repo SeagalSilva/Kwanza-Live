@@ -9,6 +9,7 @@ import { startSync, stopSync } from "./systems/sync.js";
 import { startChatSync, stopChatSync } from "./systems/chat.js";
 import { syncMapFromServer, startMapSync, stopMapSync } from "./systems/government.js";
 import { syncLandsFromServer } from "./systems/lands.js";
+import { syncBillboardAdsFromServer } from "./systems/market.js";
 import { syncMarketConfigFromServer } from "./systems/economy.js";
 import { showScreen } from "./ui/screens.js";
 import { initLogin } from "./ui/login.js";
@@ -47,7 +48,7 @@ function teardown() {
 async function enterGame() {
   try {
     await Promise.race([
-      Promise.all([syncMapFromServer(), syncLandsFromServer(), syncMarketConfigFromServer()]),
+      Promise.all([syncMapFromServer(), syncLandsFromServer(), syncMarketConfigFromServer(), syncBillboardAdsFromServer()]),
       new Promise((_, reject) => setTimeout(() => reject(new Error("sync timeout")), 3500))
     ]);
   } catch (e) {

@@ -25,6 +25,16 @@ import {
   atomicAdjustUserGold,
   sendFaucetPayUsdc
 } from "../services/faucetpay.js";
+import {
+  DAY_MS,
+  BILLBOARD_PACKAGES,
+  getBillboardPackage,
+  isBillboardAdActive
+} from "../../js/data/billboard.js";
+import {
+  atomicAdjustUserCurrency,
+  readUserProfileFromRtdb
+} from "../services/firebaseWallet.js";
 
 const router = Router();
 const inFlightWithdraws = new Set();
@@ -678,6 +688,211 @@ router.post("/ad-exemption/sync", (req, res) => {
     isExempt: bestUntil > now,
     exemptUntil: bestUntil,
     remainingMs: Math.max(0, bestUntil - now)
+  });
+});
+
+// ==================== CITY BILLBOARD & BAZAAR MARQUEE ADS ====================
+const BILLBOARD_FIREBASE_URL = (
+  process.env.FIREBASE_DATABASE_URL ||
+  "https://kwanzaclick-default-rtdb.europe-west1.firebasedatabase.app"
+).replace(/\/+$/, "");
+const BILLBOARD_FIREBASE_SECRET = process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_DATABASE_SECRET || "";
+let lastBillboardSyncMs = 0;
+
+function pruneExpiredBillboardAds(nowMs = Date.now()) {
+  if (!dbState.billboardAds || typeof dbState.billboardAds !== "object") {
+    dbState.billboardAds = {};
+  }
+  let changed = false;
+  for (const [id, ad] of Object.entries(dbState.billboardAds)) {
+    if (!isBillboardAdActive(ad, nowMs)) {
+      delete dbState.billboardAds[id];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+async function hydrateBillboardAdsFromRtdb(idToken = "", force = false) {
+  const nowMs = Date.now();
+  const pruned = pruneExpiredBillboardAds(nowMs);
+  if (pruned) saveDb();
+  if (!force && nowMs - lastBillboardSyncMs < 5_000) return dbState.billboardAds;
+
+  const auth = idToken || BILLBOARD_FIREBASE_SECRET;
+  if (!auth) return dbState.billboardAds;
+  lastBillboardSyncMs = nowMs;
+
+  let merged = false;
+  try {
+    const govRes = await fetch(
+      `${BILLBOARD_FIREBASE_URL}/world/govState/billboardAds.json?auth=${encodeURIComponent(auth)}`,
+      { method: "GET", signal: AbortSignal.timeout(4500) }
+    );
+    if (govRes.ok) {
+      const govAds = await govRes.json();
+      if (govAds && typeof govAds === "object") {
+        for (const [id, ad] of Object.entries(govAds)) {
+          if (isBillboardAdActive(ad, nowMs)) {
+            dbState.billboardAds[id] = { id, ...ad };
+            merged = true;
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const playersRes = await fetch(
+      `${BILLBOARD_FIREBASE_URL}/world/players.json?auth=${encodeURIComponent(auth)}`,
+      { method: "GET", signal: AbortSignal.timeout(5000) }
+    );
+    if (playersRes.ok) {
+      const players = await playersRes.json();
+      if (players && typeof players === "object") {
+        for (const p of Object.values(players)) {
+          if (!p || typeof p.billboardAds !== "object") continue;
+          for (const [id, ad] of Object.entries(p.billboardAds)) {
+            if (isBillboardAdActive(ad, nowMs)) {
+              dbState.billboardAds[id] = { id, ...ad };
+              merged = true;
+            }
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  if (merged) saveDb();
+  return dbState.billboardAds;
+}
+
+router.get("/billboard-ads", async (req, res) => {
+  const token = extractBearerToken(req);
+  await hydrateBillboardAdsFromRtdb(token, false);
+  const nowMs = Date.now();
+  const active = {};
+  for (const [id, ad] of Object.entries(dbState.billboardAds || {})) {
+    if (isBillboardAdActive(ad, nowMs)) {
+      active[id] = ad;
+    }
+  }
+  res.json({
+    success: true,
+    ads: active,
+    packages: BILLBOARD_PACKAGES,
+    serverNow: nowMs
+  });
+});
+
+router.post("/billboard-ads/publish", async (req, res) => {
+  const { uid: rawUid, packageId, text, sellerName } = req.body || {};
+  const pkg = getBillboardPackage(packageId);
+  const cleanText = typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
+
+  if (!rawUid) {
+    return res.status(400).json({ success: false, error: "UID required" });
+  }
+  if (!pkg) {
+    return res.status(400).json({ success: false, error: "Invalid billboard package", errorCode: "INVALID_PACKAGE" });
+  }
+  if (cleanText.length < 3 || cleanText.length > 140) {
+    return res.status(400).json({
+      success: false,
+      error: "Ad text must be between 3 and 140 characters",
+      errorCode: "INVALID_AD_TEXT"
+    });
+  }
+
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  if (!auth.verified || !auth.idToken) {
+    return res.status(401).json({ success: false, error: "Authentication required", errorCode: "AUTH_REQUIRED" });
+  }
+  const uid = auth.uid;
+
+  const debit = await atomicAdjustUserCurrency(uid, auth.idToken, "bronze", -pkg.priceBronze);
+  if (!debit.ok) {
+    if (debit.errorCode === "INSUFFICIENT_FUNDS") {
+      return res.status(400).json({
+        success: false,
+        error: "Insufficient bronze coins",
+        errorCode: "INSUFFICIENT_BRONZE",
+        needed: pkg.priceBronze,
+        currentBronze: debit.current
+      });
+    }
+    return res.status(502).json({
+      success: false,
+      error: debit.error || "Failed to charge bronze coins",
+      errorCode: debit.errorCode || "WALLET_ERROR"
+    });
+  }
+
+  let resolvedSeller = typeof sellerName === "string" ? sellerName.trim() : "";
+  try {
+    const profile = await readUserProfileFromRtdb(uid, auth.idToken);
+    if (profile?.username) resolvedSeller = profile.username;
+  } catch (_) {}
+  if (!resolvedSeller) resolvedSeller = "Player";
+
+  const nowMs = Date.now();
+  const expiresAt = nowMs + pkg.days * DAY_MS;
+  const adId = `ad_${nowMs}_${crypto.randomUUID().slice(0, 8)}`;
+  const ad = {
+    id: adId,
+    seller: uid,
+    sellerName: resolvedSeller,
+    text: cleanText,
+    packageId: pkg.id,
+    days: pkg.days,
+    priority: Boolean(pkg.priority),
+    priceBronze: pkg.priceBronze,
+    createdAt: nowMs,
+    expiresAt
+  };
+
+  try {
+    pruneExpiredBillboardAds(nowMs);
+    dbState.billboardAds[adId] = ad;
+    saveDb();
+  } catch (err) {
+    await atomicAdjustUserCurrency(uid, auth.idToken, "bronze", pkg.priceBronze).catch(() => {});
+    return res.status(500).json({ success: false, error: err?.message || "Failed to save ad" });
+  }
+
+  // Mirror to Firebase RTDB so all connected clients get real-time updates:
+  // 1) Publisher's own world/players/${uid}/billboardAds (always permitted by DB rules)
+  fetch(`${BILLBOARD_FIREBASE_URL}/world/players/${encodeURIComponent(uid)}/billboardAds/${encodeURIComponent(adId)}.json?auth=${encodeURIComponent(auth.idToken)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(ad),
+    signal: AbortSignal.timeout(4500)
+  }).catch(() => {});
+
+  // 2) Optionally mirror to world/govState/billboardAds if secret or admin token allows it
+  const govAuth = BILLBOARD_FIREBASE_SECRET || auth.idToken;
+  if (govAuth) {
+    fetch(`${BILLBOARD_FIREBASE_URL}/world/govState/billboardAds/${encodeURIComponent(adId)}.json?auth=${encodeURIComponent(govAuth)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ad),
+      signal: AbortSignal.timeout(4500)
+    }).catch(() => {});
+  }
+
+  const active = {};
+  for (const [id, entry] of Object.entries(dbState.billboardAds || {})) {
+    if (isBillboardAdActive(entry, nowMs)) {
+      active[id] = entry;
+    }
+  }
+
+  res.json({
+    success: true,
+    ad,
+    ads: active,
+    remainingBronze: debit.current,
+    serverNow: nowMs
   });
 });
 

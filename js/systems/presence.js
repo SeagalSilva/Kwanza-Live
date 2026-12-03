@@ -4,6 +4,7 @@ import { S, now } from "../state.js";
 import { sanitizeLook } from "../data/character.js";
 import { registerSpeechBubble } from "./chat.js";
 import { mergeRemotePlayerLandOps } from "./lands.js";
+import { mergeBillboardAds } from "./market.js";
 
 const STALE_MS = 60_000;
 let offs = [];
@@ -33,6 +34,9 @@ export function startPresence(me) {
     const v = s.val();
     if (v && typeof v === "object" && v.landsOps) {
       mergeRemotePlayerLandOps(v.landsOps);
+    }
+    if (v && typeof v === "object" && v.billboardAds) {
+      mergeBillboardAds(v.billboardAds);
     }
     if (s.key === S.uid) return;
     if (!v || typeof v.x !== "number") {

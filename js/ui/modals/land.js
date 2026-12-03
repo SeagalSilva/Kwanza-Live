@@ -4,7 +4,7 @@ import { esc, fmtTime } from "../../utils.js";
 import { LAND_META } from "../../world/map.js";
 import { COINS, money, curName } from "../../data/currencies.js";
 import { ALL_ITEM_IDS, itemIcon, itemEmoji, itemName } from "../../data/items.js";
-import { LAND_PRICE_GOLD, LAND_PRICE_BRONZE_EQUIV } from "../../data/lands.js";
+import { LAND_PRICE_GOLD, LAND_PRICE_BRONZE_EQUIV, LAND_MODE_COST_SILVER } from "../../data/lands.js";
 import {
   ANIMAL_TYPES,
   LAND_MODES,
@@ -61,6 +61,8 @@ export function openLand(id) {
   syncMarketConfigFromServer();
 
   let tickTimer = null;
+  let pendingMode = null;
+  let confirmingMode = false;
 
   openModal({
     title: () => t("land.title", { id }),
@@ -116,14 +118,48 @@ export function openLand(id) {
           </div>`;
 
       if (mine) {
-        html += `
-          <div class="tabs">
-            ${LAND_MODES.map((m) => {
-              const active = mode === m;
-              const disabled = cd.locked && !active;
-              return `<button class="${active ? "on" : ""}" data-mode="${m}" type="button" ${disabled ? "disabled" : ""}>${disabled ? "🔒 " : ""}${esc(t(`land.mode.${m}`))}</button>`;
-            }).join("")}
-          </div>`;
+        if (pendingMode && pendingMode !== mode) {
+          const silverBal = bal("silver") || 0;
+          const canPaySilver = silverBal >= LAND_MODE_COST_SILVER;
+          const nextIcon = pendingMode === "animals" ? "🐄" : pendingMode === "bulkShop" ? "🏪" : pendingMode === "luckShop" ? "🎲" : "🌾";
+          html += `
+            <div style="background: rgba(245, 197, 24, 0.08); border: 1px solid rgba(245, 197, 24, 0.55); border-radius: 12px; padding: 14px; display: grid; gap: 10px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span style="font-size:28px;">${nextIcon}</span>
+                <div>
+                  <strong style="font-size:15px;">${esc(t("land.modeConfirmTitle"))}</strong>
+                  <div class="muted" style="font-size:12.5px;">${esc(t(`land.mode.${mode}`))} → <b>${esc(t(`land.mode.${pendingMode}`))}</b></div>
+                </div>
+              </div>
+              <p style="margin:0; font-size:12.5px; line-height:1.45; color: var(--txt);">
+                ${esc(t("land.modeConfirmExplain", {
+                  target: t(`land.mode.${pendingMode}`),
+                  cost: LAND_MODE_COST_SILVER
+                }))}
+              </p>
+              <div style="background: rgba(0,0,0,0.22); border-radius: 8px; padding: 8px 10px; font-size: 12px; display:grid; gap:4px;">
+                <div>🎯 <b>${esc(t(`land.mode.${pendingMode}`))}</b>: ${esc(t(`land.modeDesc.${pendingMode}`))}</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                  <span>💰 ${esc(t("land.modeFeeLabel"))}: ${money(LAND_MODE_COST_SILVER, "silver")}</span>
+                  <span>💳 ${esc(t("gm.balance"))}: ${money(silverBal, "silver")}</span>
+                </div>
+              </div>
+              ${canPaySilver ? "" : `<p style="margin:0; font-size:12px; color: var(--bad); font-weight:700;">⚠️ ${esc(t("land.notEnoughSilverToast", { cost: LAND_MODE_COST_SILVER }))}</p>`}
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button id="land-cancel-mode" class="btn alt" type="button">${esc(t("act.cancel"))}</button>
+                <button id="land-confirm-mode" class="btn gold" type="button" ${!canPaySilver || confirmingMode ? "disabled" : ""}>${esc(t("land.modeConfirmBtn", { cost: LAND_MODE_COST_SILVER }))}</button>
+              </div>
+            </div>`;
+        } else {
+          html += `
+            <div class="tabs">
+              ${LAND_MODES.map((m) => {
+                const active = mode === m;
+                const disabled = cd.locked && !active;
+                return `<button class="${active ? "on" : ""}" data-mode="${m}" type="button" ${disabled ? "disabled" : ""}>${disabled ? "🔒 " : ""}${esc(t(`land.mode.${m}`))}</button>`;
+              }).join("")}
+            </div>`;
+        }
 
         if (cd.locked) {
           html += `
@@ -377,8 +413,34 @@ export function openLand(id) {
       body.onclick = async (e) => {
         if (e.target.id === "land-claim-earnings") { await claimLandShopEarnings(id); return; }
 
+        if (e.target.id === "land-cancel-mode") {
+          pendingMode = null;
+          api.repaint();
+          return;
+        }
+
+        if (e.target.id === "land-confirm-mode") {
+          if (!pendingMode || confirmingMode) return;
+          confirmingMode = true;
+          try {
+            const ok = await setLandMode(id, pendingMode);
+            if (ok) pendingMode = null;
+          } finally {
+            confirmingMode = false;
+            api.repaint();
+          }
+          return;
+        }
+
         const modeBtn = e.target.closest("[data-mode]");
-        if (modeBtn && !modeBtn.disabled) { await setLandMode(id, modeBtn.dataset.mode); return; }
+        if (modeBtn && !modeBtn.disabled) {
+          const next = modeBtn.dataset.mode;
+          if (next && next !== mode) {
+            pendingMode = next;
+            api.repaint();
+          }
+          return;
+        }
 
         const buyAnimBtn = e.target.closest("[data-buy-animal]");
         if (buyAnimBtn && !buyAnimBtn.disabled) {

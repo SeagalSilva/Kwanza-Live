@@ -277,6 +277,10 @@ export function perform(f) {
   }
   if (f.kind === "adSign") {
     const s = AD_SIGNS.find((x) => x.id === f.id);
+    if (s?.id === "sign_center") {
+      openPlayerMarket("billboard");
+      return;
+    }
     const labelKey = s?.labelKey || "ad.signTitle";
     showAdCountdownAndTrigger(t(labelKey), { manual: true, labelKey });
     return;

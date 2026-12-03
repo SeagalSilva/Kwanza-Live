@@ -2,7 +2,7 @@
 import { db, ref, onValue, onChildAdded, query, orderByChild, limitToLast } from "../firebase.js";
 import { S } from "../state.js";
 import { emit } from "../bus.js";
-import { collectSale } from "./market.js";
+import { collectSale, mergeBillboardAds } from "./market.js";
 import { applyServerMapIfChanged, syncMapFromServer } from "./government.js";
 import { applyServerMarketIfChanged } from "./economy.js";
 import { isDraggingMapItem } from "../world/editor.js";
@@ -99,11 +99,7 @@ export function startSync(uid) {
           applyServerMarketIfChanged(v.marketConfig, v.marketUpdatedAt, v.animalMarketConfig, v.blacksmithConfig);
         }
         if (v.billboardAds && typeof v.billboardAds === "object") {
-          S.billboardAds = v.billboardAds;
-          emit("billboardAds");
-        } else {
-          S.billboardAds = {};
-          emit("billboardAds");
+          mergeBillboardAds(v.billboardAds);
         }
         if (v.signBannerBroadcast && typeof v.signBannerBroadcast === "object") {
           handleServerBannerBroadcast(v.signBannerBroadcast);

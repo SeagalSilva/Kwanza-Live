@@ -1,11 +1,16 @@
 // The Bazaar: players buy, sell, place buy orders, manage listings, and post City Billboard ads.
 import { S, now, inv, bal } from "../../state.js";
-import { increment } from "../../firebase.js";
 import { t, fmtNum } from "../../i18n.js";
 import { esc, fmtTime } from "../../utils.js";
 import { COINS, money, curName } from "../../data/currencies.js";
 import { ALL_ITEM_IDS, listSellableItems, itemIcon, itemName } from "../../data/items.js";
 import { MAX_LISTING_PRICE, MAX_PLAYER_LISTINGS, LISTING_TTL_MS } from "../../config.js";
+import {
+  BILLBOARD_PACKAGES,
+  getBillboardPackage,
+  getActiveBillboardAds,
+  formatRemainingAdDuration
+} from "../../data/billboard.js";
 import {
   calcBazaarFee,
   createListing,
@@ -15,11 +20,11 @@ import {
   cancelBuyOrder,
   fulfillBuyOrder,
   isListingExpired,
-  myActiveListingsCount
+  myActiveListingsCount,
+  syncBillboardAdsFromServer,
+  publishBillboardAd
 } from "../../systems/market.js";
-import { commit, savePath } from "../../systems/db.js";
 import { toast } from "../toast.js";
-import { playCoin } from "../../systems/audio.js";
 import { openModal } from "../modal.js";
 
 function remainingText(l) {
@@ -32,6 +37,11 @@ function remainingText(l) {
 export function openPlayerMarket(initialTab = "browse") {
   let tab = ["browse", "sell", "mine", "orders", "billboard"].includes(initialTab) ? initialTab : "browse";
   let filter = "all";
+  let selectedPackageId = BILLBOARD_PACKAGES[0].id;
+  let billboardDraft = "";
+  let publishingAd = false;
+
+  syncBillboardAdsFromServer();
 
   openModal({
     title: () => t("place.bazaar"),
@@ -118,33 +128,75 @@ export function openPlayerMarket(initialTab = "browse") {
           </div>
           ${ordersHtml}`;
       } else if (tab === "billboard") {
+        const nowMs = now();
         const bronzeBal = bal("bronze");
-        const canPay = bronzeBal >= 50;
-        const activeAds = Object.values(S.billboardAds || {})
-          .filter((a) => a && a.text)
-          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-          .slice(0, 12);
+        const selectedPkg = getBillboardPackage(selectedPackageId) || BILLBOARD_PACKAGES[0];
+        const canPay = bronzeBal >= selectedPkg.priceBronze;
+        const activeAds = getActiveBillboardAds(S.billboardAds, nowMs).slice(0, 20);
+
+        const pkgCardsHtml = BILLBOARD_PACKAGES.map((pkg) => {
+          const isSelected = pkg.id === selectedPkg.id;
+          const affordable = bronzeBal >= pkg.priceBronze;
+          const tierLabel = pkg.priority ? `⭐ ${t("pm.adPriorityBadge")}` : t("pm.adNormalBadge");
+          return `
+            <button
+              type="button"
+              data-billboard-pkg="${pkg.id}"
+              style="
+                text-align:left;
+                padding:8px 10px;
+                border-radius:10px;
+                border:1.5px solid ${isSelected ? "var(--gold)" : (pkg.priority ? "rgba(245,197,24,0.38)" : "rgba(255,255,255,0.14)")};
+                background:${isSelected ? "rgba(245,197,24,0.16)" : (pkg.priority ? "rgba(245,197,24,0.06)" : "rgba(0,0,0,0.24)")};
+                color:#fff;
+                cursor:pointer;
+                display:flex;
+                flex-direction:column;
+                gap:3px;
+              ">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12.5px;">
+                <strong>${esc(t("pm.adDaysLabel", { d: pkg.days }))}</strong>
+                <span style="font-size:11px; color:${pkg.priority ? "#ffd84d" : "var(--mut)"}; font-weight:700;">${esc(tierLabel)}</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+                <span style="color:${affordable ? "var(--ok)" : "var(--bad)"}; font-weight:700;">${fmtNum(pkg.priceBronze)} 🥉</span>
+                ${isSelected ? `<span style="color:var(--gold); font-size:11px; font-weight:700;">✔</span>` : ""}
+              </div>
+            </button>`;
+        }).join("");
+
         const adsListHtml = activeAds.length
-          ? activeAds.map((a) => `
-            <div class="row" style="align-items:flex-start;">
-              <span style="font-size:18px;">🪧</span>
+          ? activeAds.map((a) => {
+            const rem = formatRemainingAdDuration(a.expiresAt, nowMs);
+            return `
+            <div class="row" style="align-items:flex-start; ${a.priority ? "border-color:rgba(245,197,24,0.5); background:rgba(245,197,24,0.07);" : ""}">
+              <span style="font-size:18px;">${a.priority ? "🌟" : "🪧"}</span>
               <div class="grow">
                 <b>${esc(a.text)}</b>
-                <small>${esc(a.sellerName || "?")}</small>
+                <small>
+                  ${esc(a.sellerName || "?")}
+                  ${a.priority ? ` · <strong style="color:#ffd84d;">⭐ 2×</strong>` : ""}
+                  · ⏱️ ${esc(t("pm.adTimeLeft", { time: rem }))}
+                </small>
               </div>
-            </div>`).join("")
+            </div>`;
+          }).join("")
           : `<p class="muted">${esc(t("pm.noAds"))}</p>`;
 
         content = `
-          <div style="display:grid; gap:8px;">
+          <div style="display:grid; gap:10px;">
             <b>${esc(t("pm.billboardTitle"))}</b>
-            <p class="muted" style="font-size:12px; line-height:1.4;">${esc(t("pm.billboardDesc"))}</p>
-            <textarea id="pm-ad-msg" rows="3" maxlength="120" placeholder="${esc(t("pm.billboardMsgPh"))}" style="width:100%; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.15); border-radius:6px; color:#fff; padding:8px; font-size:13px;"></textarea>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-              <span class="qty">💳 ${esc(t("gm.balance"))} ${money(bronzeBal, "bronze")} (50 🥉)</span>
-              <button class="btn gold" id="pm-publish-ad" type="button" ${canPay ? "" : "disabled"}>${esc(t("pm.billboardBtn"))}</button>
+            <p class="muted" style="font-size:12px; line-height:1.4; margin:0;">${esc(t("pm.billboardDesc"))}</p>
+            <label style="font-size:12px; margin:0;">${esc(t("pm.adChoosePlan"))}</label>
+            <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;">
+              ${pkgCardsHtml}
             </div>
-            <h3 style="margin-top:8px;">${esc(t("pm.activeAds"))}</h3>
+            <textarea id="pm-ad-msg" rows="3" maxlength="140" placeholder="${esc(t("pm.billboardMsgPh"))}" style="width:100%; background:rgba(0,0,0,0.24); border:1px solid rgba(255,255,255,0.18); border-radius:8px; color:#fff; padding:8px; font-size:13px;">${esc(billboardDraft)}</textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="qty">💳 ${esc(t("gm.balance"))} ${money(bronzeBal, "bronze")} · ${esc(t("pm.adSelectedCost", { n: fmtNum(selectedPkg.priceBronze) }))}</span>
+              <button class="btn gold" id="pm-publish-ad" type="button" ${canPay && !publishingAd ? "" : "disabled"}>${esc(t("pm.billboardBtn"))}</button>
+            </div>
+            <h3 style="margin-top:6px;">${esc(t("pm.activeAds"))} (${activeAds.length})</h3>
             ${adsListHtml}
           </div>`;
       } else {
@@ -176,6 +228,11 @@ export function openPlayerMarket(initialTab = "browse") {
       const filterEl = body.querySelector("#pm-filter");
       if (filterEl) filterEl.onchange = () => { filter = filterEl.value; api.repaint(); };
 
+      const adMsgEl = body.querySelector("#pm-ad-msg");
+      if (adMsgEl) {
+        adMsgEl.oninput = () => { billboardDraft = adMsgEl.value; };
+      }
+
       const priceEl = body.querySelector("#pm-price");
       const netHint = body.querySelector("#pm-net-hint");
       if (priceEl && netHint) {
@@ -190,7 +247,18 @@ export function openPlayerMarket(initialTab = "browse") {
 
       body.onclick = async (e) => {
         const tabBtn = e.target.closest("[data-tab]");
-        if (tabBtn) { tab = tabBtn.dataset.tab; api.repaint(); return; }
+        if (tabBtn) {
+          tab = tabBtn.dataset.tab;
+          if (tab === "billboard") syncBillboardAdsFromServer();
+          api.repaint();
+          return;
+        }
+        const pkgBtn = e.target.closest("[data-billboard-pkg]");
+        if (pkgBtn) {
+          selectedPackageId = pkgBtn.dataset.billboardPkg;
+          api.repaint();
+          return;
+        }
         const buy = e.target.closest("[data-buy]");
         if (buy && !buy.disabled) { await buyListing(buy.dataset.buy); api.repaint(); return; }
         const cancel = e.target.closest("[data-cancel]");
@@ -217,33 +285,26 @@ export function openPlayerMarket(initialTab = "browse") {
           });
           if (ok) { api.repaint(); }
         }
-        if (e.target.id === "pm-publish-ad") {
-          const msgEl = body.querySelector("#pm-ad-msg");
-          const msg = String(msgEl?.value || "").trim();
-          if (!msg || msg.length < 3) {
+        if (e.target.id === "pm-publish-ad" && !publishingAd) {
+          const msg = String(body.querySelector("#pm-ad-msg")?.value || billboardDraft).trim();
+          if (msg.length < 3) {
             toast(t("pm.badAdMsg"), "bad");
             return;
           }
-          if (bal("bronze") < 50) {
+          const pkg = getBillboardPackage(selectedPackageId) || BILLBOARD_PACKAGES[0];
+          if (bal("bronze") < pkg.priceBronze) {
             toast(t("msg.notEnough"), "bad");
             return;
           }
-          const adId = "ad_" + Date.now();
-          const adPayload = {
-            id: adId,
-            seller: S.uid,
-            sellerName: S.profile?.username || "Jogador",
-            text: msg,
-            createdAt: Date.now()
-          };
-          const ok = await commit({
-            [savePath(S.uid, "wallet/bronze")]: increment(-50),
-            [`world/govState/billboardAds/${adId}`]: adPayload
-          });
-          if (ok) {
-            playCoin();
-            toast(t("pm.billboardSuccess"), "good", 4500);
-            if (msgEl) msgEl.value = "";
+          publishingAd = true;
+          api.repaint();
+          try {
+            const res = await publishBillboardAd({ packageId: pkg.id, text: msg });
+            if (res.ok) {
+              billboardDraft = "";
+            }
+          } finally {
+            publishingAd = false;
             api.repaint();
           }
         }

@@ -1,13 +1,16 @@
 // Player-to-player Bazaar: sell listings, buy orders ("pedidos de compra"), and 5% transaction fees.
 // Limits: max MAX_PLAYER_LISTINGS (5) active listings per player and LISTING_TTL_MS (24h) duration.
 import { S, now, inv, bal } from "../state.js";
+import { emit } from "../bus.js";
 import { db, ref, push, serverTimestamp, increment } from "../firebase.js";
 import { COINS } from "../data/currencies.js";
 import { parseItem, itemName } from "../data/items.js";
 import { MAX_LISTING_PRICE, MAX_PLAYER_LISTINGS, LISTING_TTL_MS } from "../config.js";
+import { isBillboardAdActive } from "../data/billboard.js";
 import { t } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 import { commit, savePath } from "./db.js";
+import { playCoin } from "./audio.js";
 
 export const BAZAAR_TAX_RATE = 0.05;
 
@@ -157,5 +160,91 @@ export async function collectSale(key, sale) {
     toast(t("msg.saleReceived", { amount: sale.amount, cur: t(`cur.${sale.currency}`), name: sale.buyerName || "?" }), "good", 4000);
   } else if (ok && sale.giveItem && sale.item && sale.qty > 0) {
     toast(t("pm.itemDeliveredToast", { qty: sale.qty, item: itemName(sale.item), name: sale.fulfillerName || "?" }), "good", 4200);
+  }
+}
+
+export function mergeBillboardAds(adsMap, nowMs = now()) {
+  if (!S.billboardAds || typeof S.billboardAds !== "object") S.billboardAds = {};
+  let changed = false;
+
+  for (const [id, ad] of Object.entries(S.billboardAds)) {
+    if (!isBillboardAdActive(ad, nowMs)) {
+      delete S.billboardAds[id];
+      changed = true;
+    }
+  }
+
+  if (adsMap && typeof adsMap === "object") {
+    for (const [id, raw] of Object.entries(adsMap)) {
+      if (!id || !raw || typeof raw !== "object") continue;
+      const candidate = { id, ...raw };
+      if (!isBillboardAdActive(candidate, nowMs)) continue;
+      const cur = S.billboardAds[id];
+      if (!cur || cur.expiresAt !== candidate.expiresAt || cur.text !== candidate.text || cur.priority !== candidate.priority) {
+        S.billboardAds[id] = candidate;
+        changed = true;
+      }
+    }
+  }
+
+  if (changed) emit("billboardAds");
+  return changed;
+}
+
+export async function syncBillboardAdsFromServer() {
+  try {
+    const res = await fetch("/api/economy/billboard-ads");
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    if (data && data.ads && typeof data.ads === "object") {
+      mergeBillboardAds(data.ads, Number(data.serverNow) || now());
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+export async function publishBillboardAd({ packageId, text }) {
+  const cleanText = String(text || "").replace(/\s+/g, " ").trim();
+  if (cleanText.length < 3) {
+    toast(t("pm.badAdMsg"), "bad");
+    return { ok: false };
+  }
+  try {
+    const res = await fetch("/api/economy/billboard-ads/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: S.uid,
+        packageId,
+        text: cleanText,
+        sellerName: S.profile?.username || ""
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      if (data.errorCode === "INSUFFICIENT_BRONZE") {
+        toast(t("msg.notEnough"), "bad");
+      } else if (data.errorCode === "INVALID_AD_TEXT") {
+        toast(t("pm.badAdMsg"), "bad");
+      } else {
+        toast(data.error || t("msg.error"), "bad");
+      }
+      return { ok: false };
+    }
+    if (typeof data.remainingBronze === "number" && S.save?.wallet) {
+      S.save.wallet.bronze = data.remainingBronze;
+      emit("save");
+    }
+    const mergedMap = { ...(data.ads || {}) };
+    if (data.ad?.id) mergedMap[data.ad.id] = data.ad;
+    mergeBillboardAds(mergedMap, Number(data.serverNow) || now());
+    emit("billboardAds");
+    playCoin();
+    toast(t("pm.billboardSuccess"), "good", 4500);
+    return { ok: true, ad: data.ad };
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return { ok: false };
   }
 }

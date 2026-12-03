@@ -2,6 +2,8 @@
 // Sun direction: upper-left -> highlights on top/left, shaded right bevels, shadows cast down-right.
 import { TILE } from "../config.js";
 import { S } from "../state.js";
+import { t } from "../i18n.js";
+import { buildWeightedBillboardPlaylist, formatRemainingAdDuration } from "../data/billboard.js";
 
 const UI_FONT = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
 
@@ -830,41 +832,66 @@ export function drawBuilding(ctx, b, time = 0) {
     ctx.ellipse(x + frontW - 15, y + h - 11, 6, 3, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Bazaar Scrolling Player Billboard Marquee
+    // Bazaar Scrolling Player Billboard Marquee (with 2x priority weighting & chasing bulbs)
     if (b.id === "bazaar") {
-      const ads = Object.values(S.billboardAds || {})
-        .filter((a) => a && a.text)
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      const mw = frontW - 16;
-      const mx = x + 8;
-      const my = y + 8;
-      ctx.fillStyle = "#102117";
-      ctx.fillRect(mx, my, mw, 16);
-      ctx.strokeStyle = "#f5c518";
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(mx, my, mw, 16);
-      if (ads.length > 0) {
-        const activeAd = ads[Math.floor(time / 4.5) % ads.length];
-        ctx.save();
+      const nowMs = Date.now();
+      const playlist = buildWeightedBillboardPlaylist(S.billboardAds, nowMs);
+      const activeAd = playlist.length > 0 ? playlist[Math.floor(time / 4.5) % playlist.length] : null;
+      const isPriority = Boolean(activeAd?.priority);
+
+      const mw = frontW - 10;
+      const mh = 22;
+      const mx = x + 5;
+      const my = y + 5;
+
+      // Subtle LED glow + metallic bezel
+      ctx.fillStyle = isPriority ? "rgba(255, 213, 79, 0.2)" : "rgba(89, 209, 122, 0.14)";
+      ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
+
+      ctx.fillStyle = isPriority ? "#1f1606" : "#0b1e16";
+      ctx.fillRect(mx, my, mw, mh);
+      ctx.strokeStyle = isPriority ? "#ffd54f" : "#f5c518";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(mx, my, mw, mh);
+
+      // Chasing perimeter bulbs along top/bottom of Bazaar sign
+      const bulbs = 12;
+      for (let i = 0; i < bulbs; i++) {
+        const bx = mx + 5 + (i * (mw - 10)) / (bulbs - 1);
+        const lit = (i + Math.floor(time * (isPriority ? 9 : 6))) % 3 === 0;
+        ctx.fillStyle = lit ? "#fff3a6" : "#6c521b";
         ctx.beginPath();
-        ctx.rect(mx + 2, my + 1, mw - 4, 14);
-        ctx.clip();
-        ctx.fillStyle = "#f5c518";
-        ctx.font = `700 7.5px ${UI_FONT}`;
+        ctx.arc(bx, my + 2.2, 1.3, 0, Math.PI * 2);
+        ctx.arc(bx, my + mh - 2.2, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(mx + 3, my + 3, mw - 6, mh - 6);
+      ctx.clip();
+
+      if (activeAd) {
+        const rem = formatRemainingAdDuration(activeAd.expiresAt, nowMs);
+        ctx.fillStyle = isPriority ? "#fff2a8" : "#f5c518";
+        ctx.font = `800 8.5px ${UI_FONT}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const msg = `📣 ${activeAd.text}`;
+        const msg = `${isPriority ? "⭐ 2× " : "📣 "}${activeAd.text} · 👤 ${activeAd.sellerName || "?"} · ⏱️ ${rem}`;
         const tw = ctx.measureText(msg).width;
-        const tx = mx + mw - 4 - ((time * 26) % Math.max(20, tw + mw));
-        ctx.fillText(msg, tx, my + 8.5);
-        ctx.restore();
+        const tx = mx + mw - 4 - ((time * 32) % Math.max(30, tw + mw));
+        ctx.fillText(msg, tx, my + mh / 2 + 0.5);
       } else {
         ctx.fillStyle = "#59d17a";
-        ctx.font = `700 7.5px ${UI_FONT}`;
-        ctx.textAlign = "center";
+        ctx.font = `800 8px ${UI_FONT}`;
+        ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillText("🧺 BAZAR", x + frontW / 2, my + 8.5);
+        const idleMsg = t("ad.bazaarMarqueeIdle");
+        const tw = ctx.measureText(idleMsg).width;
+        const tx = mx + mw - 4 - ((time * 28) % Math.max(30, tw + mw));
+        ctx.fillText(idleMsg, tx, my + mh / 2 + 0.5);
       }
+      ctx.restore();
     }
   }
 

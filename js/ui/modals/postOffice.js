@@ -5,19 +5,25 @@
 //  - Send gifts with bronze coin tax fee to other online players
 // ─────────────────────────────────────────────────────────────
 import { openModal } from "../modal.js";
+import { bal } from "../../state.js";
 import { t, fmtNum, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
+import { money } from "../../data/currencies.js";
 import { getMailState, fetchInbox, claimMail, claimAllMail, markMailRead, sendGiftMail } from "../../systems/mail.js";
 import { toast } from "../toast.js";
+
+const GIFT_TAX_BRONZE = 10;
 
 export function openPostOffice() {
   fetchInbox(); // Refresh fresh mail data from server
   let filter = "all"; // "all" | "rewards" | "unread" | "gift"
   let expandedMailId = null;
+  const giftDraft = { recipient: "", bronze: "50", message: "" };
 
   openModal({
     title: () => t("place.postOffice"),
     events: ["mail", "save", "lang"],
+    shouldRepaint: (evt) => evt === "lang" || filter !== "gift",
     render(body, api) {
       const state = getMailState();
       const allMails = state.mails || [];
@@ -74,22 +80,32 @@ export function openPostOffice() {
       // Letters list or Gift form
       let listHtml = "";
       if (filter === "gift") {
+        const myBronze = bal("bronze");
+        const draftAmt = Math.max(0, Math.floor(Number(giftDraft.bronze) || 0));
+        const totalCost = draftAmt + GIFT_TAX_BRONZE;
         listHtml = `
           <div class="mail-gift-form-wrap" style="padding: 12px; background: rgba(25,32,40,0.4); border-radius: 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:12.5px;">
+              <span>💳 ${esc(t("gm.balance"))}:</span>
+              <strong>${money(myBronze, "bronze")}</strong>
+            </div>
             <div class="field-group">
               <label style="font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px;">${esc(t("mail.giftRecipient"))}</label>
-              <input id="gift-recipient-input" type="text" class="input-text" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" placeholder="username..." />
+              <input id="gift-recipient-input" type="text" class="input-text" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" placeholder="username..." value="${esc(giftDraft.recipient)}" />
             </div>
             <div class="field-group" style="margin-top: 12px;">
               <label style="font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px;">${esc(t("mail.giftBronze"))}</label>
-              <input id="gift-bronze-input" type="number" min="1" class="input-text" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" value="50" />
+              <input id="gift-bronze-input" type="number" min="1" step="1" class="input-text" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" value="${esc(giftDraft.bronze)}" />
             </div>
             <div class="field-group" style="margin-top: 12px;">
               <label style="font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px;">${esc(t("mail.giftMessage"))}</label>
-              <textarea id="gift-message-input" class="input-textarea" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" placeholder="Mensagem para o amigo..." rows="3"></textarea>
+              <textarea id="gift-message-input" class="input-textarea" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff;" placeholder="..." rows="3">${esc(giftDraft.message)}</textarea>
             </div>
             <p class="mail-gift-fee-notice" style="font-size: 12px; color: #f5c518; margin-top: 10px;">⚠️ ${esc(t("mail.giftFeeNote"))}</p>
-            <button id="mail-send-gift-btn" class="btn good" type="button" style="width: 100%; margin-top: 14px; font-weight: 700; padding: 10px;">
+            <p id="gift-total-preview" style="font-size: 12.5px; margin-top: 4px; color: ${myBronze >= totalCost && draftAmt >= 1 ? "var(--ok)" : "var(--bad)"}; font-weight: 700;">
+              ${esc(t("mail.giftTotalCost", { amount: fmtNum(draftAmt), fee: GIFT_TAX_BRONZE, total: fmtNum(totalCost) }))}
+            </p>
+            <button id="mail-send-gift-btn" class="btn good" type="button" style="width: 100%; margin-top: 12px; font-weight: 700; padding: 10px;">
               🎁 ${esc(t("mail.btnSendGift"))}
             </button>
           </div>
@@ -177,19 +193,44 @@ export function openPostOffice() {
         };
       }
 
+      const recipientInput = body.querySelector("#gift-recipient-input");
+      const bronzeInput = body.querySelector("#gift-bronze-input");
+      const msgInput = body.querySelector("#gift-message-input");
+      const totalPreview = body.querySelector("#gift-total-preview");
+      if (recipientInput) {
+        recipientInput.oninput = () => { giftDraft.recipient = recipientInput.value; };
+      }
+      if (bronzeInput) {
+        bronzeInput.oninput = () => {
+          giftDraft.bronze = bronzeInput.value;
+          const amt = Math.max(0, Math.floor(Number(bronzeInput.value) || 0));
+          const tot = amt + GIFT_TAX_BRONZE;
+          if (totalPreview) {
+            totalPreview.textContent = t("mail.giftTotalCost", { amount: fmtNum(amt), fee: GIFT_TAX_BRONZE, total: fmtNum(tot) });
+            totalPreview.style.color = bal("bronze") >= tot && amt >= 1 ? "var(--ok)" : "var(--bad)";
+          }
+        };
+      }
+      if (msgInput) {
+        msgInput.oninput = () => { giftDraft.message = msgInput.value; };
+      }
+
       const sendBtn = body.querySelector("#mail-send-gift-btn");
       if (sendBtn) {
         sendBtn.onclick = async () => {
-          const recipient = body.querySelector("#gift-recipient-input")?.value?.trim();
-          const bronze = Number(body.querySelector("#gift-bronze-input")?.value) || 0;
-          const msg = body.querySelector("#gift-message-input")?.value?.trim() || "";
-          if (!recipient || bronze <= 0) {
+          const recipient = recipientInput?.value?.trim();
+          const bronze = Math.floor(Number(bronzeInput?.value) || 0);
+          const msg = msgInput?.value?.trim() || "";
+          if (!recipient || bronze < 1) {
             toast(t("mail.giftError"), "bad");
             return;
           }
           sendBtn.disabled = true;
           const ok = await sendGiftMail(recipient, bronze, msg);
           if (ok) {
+            giftDraft.recipient = "";
+            giftDraft.bronze = "50";
+            giftDraft.message = "";
             filter = "all";
             api.repaint();
           } else {

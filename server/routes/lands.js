@@ -2,14 +2,14 @@ import { Router } from "express";
 import crypto from "crypto";
 import { dbState, saveDb, normalizeMarketConfig, normalizeAnimalMarketConfig } from "../db.js";
 import { ANIMALS, ANIMAL_FEED_DURATION_MS, ANIMAL_LIFESPAN_MS, getAnimalStatus } from "../../js/data/animals.js";
+import { LAND_MODE_COST_SILVER } from "../../js/data/lands.js";
 import { extractBearerToken, fetchMarketConfigFromRtdb } from "../services/firebaseGovSync.js";
 import {
   syncLandOpsFromFirebase,
   persistLandOpToFirebase,
   recordBuyerLandEventToFirebase
 } from "../services/firebaseLandSync.js";
-
-const router = Router();
+import { atomicAdjustUserCurrency } from "../services/firebaseWallet.js";
 
 const LAND_MODES = ["farm", "animals", "bulkShop", "luckShop"];
 const COINS = ["bronze", "silver", "gold"];
@@ -86,82 +86,138 @@ function getLandOp(landId, fallbackOwner = null, fallbackName = null) {
   return op;
 }
 
-router.get("/state", async (req, res) => {
-  await syncLandOpsFromFirebase(extractBearerToken(req));
-  res.json({
-    landOperations: dbState.landOperations,
-    serverNow: Date.now(),
-    modeCooldownMs: MODE_CHANGE_COOLDOWN_MS
+export function createLandsRouter({
+  adjustWallet = atomicAdjustUserCurrency,
+  syncFromFirebase = syncLandOpsFromFirebase,
+  persistToFirebase = persistLandOpToFirebase
+} = {}) {
+  const router = Router();
+  const usingDefaultWallet = adjustWallet === atomicAdjustUserCurrency;
+
+  router.get("/state", async (req, res) => {
+    await syncFromFirebase(extractBearerToken(req));
+    res.json({
+      landOperations: dbState.landOperations,
+      serverNow: Date.now(),
+      modeCooldownMs: MODE_CHANGE_COOLDOWN_MS,
+      modeCostSilver: LAND_MODE_COST_SILVER
+    });
   });
-});
 
-router.post("/sync-owner", async (req, res) => {
-  const { landId, owner, ownerName } = req.body || {};
-  if (!landId || !owner) return res.status(400).json({ error: "Missing landId or owner" });
-  const token = extractBearerToken(req);
-  await syncLandOpsFromFirebase(token, { force: true });
-  const existedBefore = Boolean(dbState.landOperations[String(landId)]);
-  const op = getLandOp(String(landId), String(owner), String(ownerName || "Player"));
-  if (!existedBefore && req.authUid && req.authUid === String(owner)) {
-    persistLandOpToFirebase(String(landId), String(owner), token).catch(() => {});
-  }
-  res.json({
-    success: true,
-    land: op,
-    serverNow: Date.now(),
-    modeCooldownMs: MODE_CHANGE_COOLDOWN_MS
-  });
-});
-
-router.post("/mode", async (req, res) => {
-  const { landId, uid, ownerName, mode } = req.body || {};
-  if (!landId || !uid || !LAND_MODES.includes(mode)) {
-    return res.status(400).json({ allowed: false, error: "Invalid land mode" });
-  }
-  const token = extractBearerToken(req);
-  await syncLandOpsFromFirebase(token);
-  const op = getLandOp(String(landId), String(uid), ownerName);
-  if (op.owner !== uid) return res.status(403).json({ allowed: false, error: "Not land owner" });
-
-  const nowMs = Date.now();
-  if (op.mode === mode) {
-    return res.json({
-      allowed: true,
-      unchanged: true,
+  router.post("/sync-owner", async (req, res) => {
+    const { landId, owner, ownerName } = req.body || {};
+    if (!landId || !owner) return res.status(400).json({ error: "Missing landId or owner" });
+    const token = extractBearerToken(req);
+    await syncFromFirebase(token, { force: true });
+    const existedBefore = Boolean(dbState.landOperations[String(landId)]);
+    const op = getLandOp(String(landId), String(owner), String(ownerName || "Player"));
+    if (!existedBefore && req.authUid && req.authUid === String(owner)) {
+      persistToFirebase(String(landId), String(owner), token).catch(() => {});
+    }
+    res.json({
+      success: true,
       land: op,
+      serverNow: Date.now(),
+      modeCooldownMs: MODE_CHANGE_COOLDOWN_MS,
+      modeCostSilver: LAND_MODE_COST_SILVER
+    });
+  });
+
+  router.post("/mode", async (req, res) => {
+    const { landId, uid, ownerName, mode } = req.body || {};
+    if (!landId || !uid || !LAND_MODES.includes(mode)) {
+      return res.status(400).json({ allowed: false, error: "Invalid land mode" });
+    }
+    const token = extractBearerToken(req);
+    await syncFromFirebase(token);
+    const op = getLandOp(String(landId), String(uid), ownerName);
+    if (op.owner !== uid) return res.status(403).json({ allowed: false, error: "Not land owner" });
+
+    const nowMs = Date.now();
+    if (op.mode === mode) {
+      return res.json({
+        allowed: true,
+        unchanged: true,
+        land: op,
+        costSilver: LAND_MODE_COST_SILVER,
+        serverNow: nowMs,
+        modeCooldownMs: MODE_CHANGE_COOLDOWN_MS
+      });
+    }
+
+    const lastChangedAt = Number(op.modeChangedAt) || 0;
+    if (lastChangedAt > 0 && nowMs - lastChangedAt < MODE_CHANGE_COOLDOWN_MS) {
+      const nextAllowedAt = lastChangedAt + MODE_CHANGE_COOLDOWN_MS;
+      const remainingMs = nextAllowedAt - nowMs;
+      return res.status(429).json({
+        allowed: false,
+        error: "Mode change cooldown",
+        remainingMs,
+        nextAllowedAt,
+        serverNow: nowMs,
+        modeCooldownMs: MODE_CHANGE_COOLDOWN_MS,
+        land: op
+      });
+    }
+
+    if (usingDefaultWallet && !token) {
+      return res.status(401).json({
+        allowed: false,
+        error: "Authentication required",
+        errorCode: "AUTH_REQUIRED"
+      });
+    }
+
+    // Always charge LAND_MODE_COST_SILVER (5 silver), never free on first choice.
+    const debit = await adjustWallet(String(uid), token || "", "silver", -LAND_MODE_COST_SILVER);
+    if (!debit.ok) {
+      if (debit.errorCode === "INSUFFICIENT_FUNDS") {
+        return res.status(400).json({
+          allowed: false,
+          error: `Insufficient silver coins (${LAND_MODE_COST_SILVER} silver required)`,
+          errorCode: "INSUFFICIENT_SILVER",
+          costSilver: LAND_MODE_COST_SILVER,
+          currentSilver: debit.current
+        });
+      }
+      return res.status(502).json({
+        allowed: false,
+        error: debit.error || "Failed to charge silver coins",
+        errorCode: debit.errorCode || "WALLET_ERROR"
+      });
+    }
+
+    const prevMode = op.mode;
+    const prevChangedAt = op.modeChangedAt;
+    const prevUpdatedAt = op.updatedAt;
+    try {
+      op.mode = mode;
+      op.modeChangedAt = nowMs;
+      touchLandOp(op, nowMs);
+      saveDb();
+      await persistToFirebase(String(landId), String(uid), token);
+    } catch (err) {
+      op.mode = prevMode;
+      op.modeChangedAt = prevChangedAt;
+      op.updatedAt = prevUpdatedAt;
+      saveDb();
+      await adjustWallet(String(uid), token || "", "silver", LAND_MODE_COST_SILVER).catch(() => {});
+      return res.status(500).json({
+        allowed: false,
+        error: err?.message || "Failed to persist land mode"
+      });
+    }
+
+    res.json({
+      allowed: true,
+      land: op,
+      costSilver: LAND_MODE_COST_SILVER,
+      remainingSilver: debit.current,
+      nextAllowedAt: nowMs + MODE_CHANGE_COOLDOWN_MS,
       serverNow: nowMs,
       modeCooldownMs: MODE_CHANGE_COOLDOWN_MS
     });
-  }
-
-  const lastChangedAt = Number(op.modeChangedAt) || 0;
-  if (lastChangedAt > 0 && nowMs - lastChangedAt < MODE_CHANGE_COOLDOWN_MS) {
-    const nextAllowedAt = lastChangedAt + MODE_CHANGE_COOLDOWN_MS;
-    const remainingMs = nextAllowedAt - nowMs;
-    return res.status(429).json({
-      allowed: false,
-      error: "Mode change cooldown",
-      remainingMs,
-      nextAllowedAt,
-      serverNow: nowMs,
-      modeCooldownMs: MODE_CHANGE_COOLDOWN_MS,
-      land: op
-    });
-  }
-
-  op.mode = mode;
-  op.modeChangedAt = nowMs;
-  touchLandOp(op, nowMs);
-  saveDb();
-  await persistLandOpToFirebase(String(landId), String(uid), token);
-  res.json({
-    allowed: true,
-    land: op,
-    nextAllowedAt: nowMs + MODE_CHANGE_COOLDOWN_MS,
-    serverNow: nowMs,
-    modeCooldownMs: MODE_CHANGE_COOLDOWN_MS
   });
-});
 
 router.post("/animal/validate-buy", async (req, res) => {
   const { landId, uid, ownerName, type, bronzeBalance } = req.body || {};
@@ -481,25 +537,28 @@ router.post("/shop/spin-luck", async (req, res) => {
   });
 });
 
-router.post("/shop/claim-earnings", async (req, res) => {
-  const { landId, uid } = req.body || {};
-  const token = extractBearerToken(req);
-  await syncLandOpsFromFirebase(token, { force: true });
-  const op = landId && dbState.landOperations[String(landId)];
-  if (!op || op.owner !== uid) return res.status(403).json({ allowed: false, error: "Not land owner" });
-  const earned = {
-    bronze: op.pendingEarnings?.bronze || 0,
-    silver: op.pendingEarnings?.silver || 0,
-    gold: op.pendingEarnings?.gold || 0
-  };
-  if (earned.bronze <= 0 && earned.silver <= 0 && earned.gold <= 0) {
-    return res.json({ allowed: false, earned });
-  }
-  op.pendingEarnings = { bronze: 0, silver: 0, gold: 0 };
-  touchLandOp(op);
-  saveDb();
-  await persistLandOpToFirebase(String(landId), String(uid), token);
-  res.json({ allowed: true, earned, land: op });
-});
+  router.post("/shop/claim-earnings", async (req, res) => {
+    const { landId, uid } = req.body || {};
+    const token = extractBearerToken(req);
+    await syncFromFirebase(token, { force: true });
+    const op = landId && dbState.landOperations[String(landId)];
+    if (!op || op.owner !== uid) return res.status(403).json({ allowed: false, error: "Not land owner" });
+    const earned = {
+      bronze: op.pendingEarnings?.bronze || 0,
+      silver: op.pendingEarnings?.silver || 0,
+      gold: op.pendingEarnings?.gold || 0
+    };
+    if (earned.bronze <= 0 && earned.silver <= 0 && earned.gold <= 0) {
+      return res.json({ allowed: false, earned });
+    }
+    op.pendingEarnings = { bronze: 0, silver: 0, gold: 0 };
+    touchLandOp(op);
+    saveDb();
+    await persistToFirebase(String(landId), String(uid), token);
+    res.json({ allowed: true, earned, land: op });
+  });
 
-export default router;
+  return router;
+}
+
+export default createLandsRouter();
