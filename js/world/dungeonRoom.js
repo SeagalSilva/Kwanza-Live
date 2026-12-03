@@ -25,12 +25,16 @@ import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
 
 function getDungeonGearBonus() {
-  const swordSpec = getToolSpec(equippedTool("sword"), "sword");
-  const armorSpec = getToolSpec(equippedTool("armor"), "armor");
+  const swordId = equippedTool("sword");
+  const armorId = equippedTool("armor");
+  const swordSpec = getToolSpec(swordId, "sword");
+  const armorSpec = getToolSpec(armorId, "armor");
   const skills = getPlayerSkillSummary();
   return {
     swordPower: swordSpec?.power || 0,
     armorPower: armorSpec?.power || 0,
+    swordId: swordId || "",
+    armorId: armorId || "",
     maxHpBonus: skills.maxHpBonus || 0,
     attackDmgBonus: skills.attackDmgBonus || 0,
     critChancePct: skills.critChancePct || 0,

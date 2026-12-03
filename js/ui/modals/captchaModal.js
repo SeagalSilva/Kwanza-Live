@@ -264,15 +264,16 @@ export function requestCaptchaVerification(options = {}) {
 
           <div id="captcha-banner-wrap" style="
             display: flex;
+            flex-direction: column;
             justify-content: center;
             align-items: center;
+            gap: 6px;
             width: 100%;
-            min-height: 58px;
             overflow: hidden;
             border-radius: 10px;
             background: rgba(0, 0, 0, 0.24);
             border: 1px solid rgba(255, 255, 255, 0.08);
-            padding: 4px;
+            padding: 6px;
           ">
             <iframe
               id="captcha-bauval-frame"
@@ -283,6 +284,7 @@ export function requestCaptchaVerification(options = {}) {
               referrerpolicy="origin-when-cross-origin"
               style="width: 320px; height: 50px; max-width: 100%; border: 0; display: block; background: transparent;"
             ></iframe>
+            <div id="ZerAds468-captcha" class="login-zerads-slot" style="display: none; width: 100%; max-width: 468px;"></div>
           </div>
 
           <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px;">
@@ -298,6 +300,24 @@ export function requestCaptchaVerification(options = {}) {
     `;
 
     document.body.appendChild(backdrop);
+
+    fetch("https://zerads.com/ad/ad.php?ref=12580&width=468")
+      .then((response) => response.text())
+      .then((data) => {
+        const element = backdrop.querySelector("#ZerAds468-captcha");
+        if (element) {
+          element.style.display = "inline-block";
+          if (data.includes("*BLANK*") === false) {
+            const clean = data.replace('<meta http-equiv="refresh" content="280">', "");
+            element.innerHTML = "<iframe style='border:none;' width='468' height='60'></iframe>";
+            const iframe = element.querySelector("iframe");
+            if (iframe) iframe.srcdoc = clean;
+          } else {
+            element.innerHTML = "<a href='https://zerads.com/index.php?view=site&id=12580' target='_blank' rel='noopener noreferrer'><div style='width: 468px; height: 60px; background-color: rgba(200, 200, 200, 0.1); position: relative;'><div style='position: absolute; color: #999; font-size: 30px; top: 17%; left: 28%; font-family: Arial; '><i>Advertise Here</i></div></div></a>";
+          }
+        }
+      })
+      .catch(() => {});
 
     const bannerFrame = backdrop.querySelector("#captcha-bauval-frame");
     if (bannerFrame) {

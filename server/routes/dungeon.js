@@ -13,6 +13,7 @@ import {
   hasBagLoot,
   randomInt
 } from "../dungeonData.js";
+import { getToolDurability, consumeToolDurability } from "../services/durability.js";
 
 const router = Router();
 const DROP_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
@@ -23,6 +24,8 @@ function parseGearBonus(raw) {
   return {
     swordPower: Math.round(clamp(b.swordPower, 0, 16)),
     armorPower: Math.round(clamp(b.armorPower, 0, 16)),
+    swordId: typeof b.swordId === "string" ? b.swordId : "",
+    armorId: typeof b.armorId === "string" ? b.armorId : "",
     maxHpBonus: Math.round(clamp(b.maxHpBonus, 0, 150)),
     attackDmgBonus: Math.round(clamp(b.attackDmgBonus, 0, 60)),
     critChancePct: Math.round(clamp(b.critChancePct, 0, 40)),
@@ -254,6 +257,13 @@ router.post("/attack", (req, res) => {
   const gear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
   run.gearBonus = gear;
 
+  if (gear.swordId) {
+    const dur = getToolDurability(uid, gear.swordId);
+    if (dur.broken) {
+      return res.status(400).json({ allowed: false, error: "Sua espada quebrou! Repare-a no ferreiro.", swordBroken: true });
+    }
+  }
+
   const critProb = Math.min(0.65, 0.24 + gear.critChancePct / 100);
   const isCrit = Math.random() < critProb;
   const minAtk = Math.max(run.atkMin || 16, 16 + gear.swordPower * 3 + gear.attackDmgBonus);
@@ -262,6 +272,9 @@ router.post("/attack", (req, res) => {
   const playerDmg = isCrit ? Math.round(baseDmg * 1.6) : baseDmg;
 
   enemy.hp = Math.max(0, enemy.hp - playerDmg);
+  if (gear.swordId) {
+    consumeToolDurability(uid, gear.swordId, 1);
+  }
 
   let enemyKilled = false;
   let enemyDmg = 0;
@@ -283,6 +296,9 @@ router.post("/attack", (req, res) => {
     enemyDmg = Math.max(1, Math.round(rawDmg * (1 - armorRed)));
     run.hp = Math.max(0, run.hp - enemyDmg);
     enemy.lastHitAt = now;
+    if (gear.armorId && enemyDmg > 0) {
+      consumeToolDurability(uid, gear.armorId, 1);
+    }
   }
 
   const allDead = run.enemies.every((e) => e.hp <= 0);

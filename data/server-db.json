@@ -3,7 +3,7 @@
   "nextMsgId": 8,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
@@ -265,7 +265,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -301,7 +301,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -337,7 +337,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -366,8 +366,8 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997952,
-      "depositedPP": 0,
+      "cycleId": 997953,
+      "depositedPP": 861,
       "readyToClaimBronze": 5787,
       "history": [
         {
@@ -454,10 +454,10 @@
         }
       ],
       "name": "Gojo",
-      "firstDepositedAt": 0
+      "firstDepositedAt": 1796316313064
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 921,
       "history": [
@@ -564,7 +564,7 @@
       "firstDepositedAt": 0
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -623,7 +623,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -639,7 +639,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -669,7 +669,7 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -708,7 +708,7 @@
       "firstDepositedAt": 0
     },
     "XDluxhq4YkemLmwpCkoNa6HlFiF3": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -724,7 +724,7 @@
       "firstDepositedAt": 0
     },
     "YRpRQWlGMJXQfsisevlpjjr1n5M2": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -740,7 +740,7 @@
       "firstDepositedAt": 0
     },
     "GS31Jm095hciw9uRYWW3y1j7AKs1": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 5,
       "history": [
@@ -766,7 +766,7 @@
       "firstDepositedAt": 0
     },
     "fb15B2VlyzWM3Yl3XikLtRKyFtW2": {
-      "cycleId": 997952,
+      "cycleId": 997953,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -1449,21 +1449,21 @@
           },
           "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
             "name": "Gojo",
-            "points": 3465,
-            "earnedPoints": 2462,
+            "points": 4326,
+            "earnedPoints": 2889,
             "unspentEarnedPoints": 0,
-            "depositedPoints": 3465,
+            "depositedPoints": 4326,
             "firstEarnedAt": 1796260064211,
-            "updatedAt": 1796315142198
+            "updatedAt": 1796317090714
           },
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
-            "points": 22109,
-            "earnedPoints": 288,
-            "unspentEarnedPoints": 0,
+            "points": 22923,
+            "earnedPoints": 1102,
+            "unspentEarnedPoints": 814,
             "depositedPoints": 22109,
             "firstEarnedAt": 1796263995139,
-            "updatedAt": 1796309992622
+            "updatedAt": 1796316255339
           },
           "GS31Jm095hciw9uRYWW3y1j7AKs1": {
             "name": "ABDOUSISIS",
@@ -1563,6 +1563,33 @@
             "depositedPoints": 0,
             "firstEarnedAt": 1796313883994,
             "updatedAt": 1796313884073
+          },
+          "u_gm_cap_1796316010287": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796316010448,
+            "updatedAt": 1796316010542
+          },
+          "u_gm_cap_1796316293078": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796316293229,
+            "updatedAt": 1796316293310
+          },
+          "u_gm_cap_1796317113886": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796317114028,
+            "updatedAt": 1796317114113
           }
         }
       }
@@ -1682,9 +1709,9 @@
           "x": 10,
           "y": 2,
           "cycle": 0,
-          "respawnAt": 1796314005037,
+          "respawnAt": 1796317235098,
           "spawnedAt": 0,
-          "updatedAt": 1796313885481
+          "updatedAt": 1796317115537
         },
         "rock_2": {
           "id": "rock_2",
@@ -2213,7 +2240,7 @@
           "cycle": 0,
           "respawnAt": 0,
           "spawnedAt": 0,
-          "updatedAt": 1796313885024
+          "updatedAt": 1796317115087
         },
         "tree_2": {
           "id": "tree_2",
@@ -2676,6 +2703,51 @@
       }
     ],
     "u_dest": [
+      {
+        "id": "gift_1796317113482_dgcb",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796317113482
+      },
+      {
+        "id": "gift_1796316292671_y5en",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796316292671
+      },
+      {
+        "id": "gift_1796316009837_o6hc",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796316009837
+      },
       {
         "id": "gift_1796313883394_tcbj",
         "type": "gift",
@@ -3361,7 +3433,10 @@
     "test_consume_1796312170230": 1796312170248,
     "test_consume_1796313147542": 1796313147560,
     "test_consume_1796313167666": 1796313167682,
-    "test_consume_1796313884100": 1796313884118
+    "test_consume_1796313884100": 1796313884118,
+    "test_consume_1796316010573": 1796316010597,
+    "test_consume_1796316293345": 1796316293364,
+    "test_consume_1796317114142": 1796317114161
   },
   "withdrawals": []
 }

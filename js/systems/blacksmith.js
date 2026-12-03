@@ -230,3 +230,36 @@ export async function unequipTool(category) {
   }
   return ok;
 }
+
+export async function fetchToolDurabilityMap() {
+  if (!S.uid) return {};
+  try {
+    const res = await fetch(`/api/durability/status?uid=${encodeURIComponent(S.uid)}`);
+    const data = await res.json();
+    return data.durability || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+export async function repairToolAction(toolId) {
+  if (!S.uid || !toolId) return false;
+  try {
+    const res = await fetch("/api/durability/repair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: S.uid, toolId })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.allowed) {
+      toast(data.error || t("msg.notEnough"), "bad");
+      return false;
+    }
+    toast("Ferramenta reparada com sucesso!", "good");
+    emit("save");
+    return true;
+  } catch (_) {
+    toast("Erro ao reparar ferramenta.", "bad");
+    return false;
+  }
+}

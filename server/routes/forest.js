@@ -13,6 +13,7 @@ import {
   hydrateGatherFromRtdbIfNeeded
 } from "../services/firebaseGatherSync.js";
 import { getEffectiveActionStats } from "../../js/data/tools.js";
+import { getToolDurability, consumeToolDurability } from "../services/durability.js";
 
 const router = Router();
 
@@ -273,8 +274,18 @@ router.post("/chop", async (req, res) => {
     return res.status(400).json({ allowed: false, error: "Insufficient energy", energyCost });
   }
 
+  if (toolId) {
+    const dur = getToolDurability(uid, toolId);
+    if (dur.broken) {
+      return res.status(400).json({ allowed: false, error: "Seu machado quebrou! Repare-o no ferreiro.", toolBroken: true });
+    }
+  }
+
   tree.hp = Math.max(0, tree.hp - toolStats.power);
   tree.updatedAt = now;
+  if (toolId) {
+    consumeToolDurability(uid, toolId, 1);
+  }
   let loot = null;
   let dailyPoints = null;
 

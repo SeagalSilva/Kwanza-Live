@@ -352,6 +352,8 @@ test("Confirmation screens prefetch and trigger ZerAds pop script once on confir
   const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
   const landSrc = fs.readFileSync(path.resolve("js/ui/modals/land.js"), "utf8");
   assert.match(modalSrc, /https:\/\/zerads\.com\/ad\/pop\.php\?ref=12580/);
+  assert.match(modalSrc, /id="ZerAds468-captcha"/);
+  assert.match(modalSrc, /https:\/\/zerads\.com\/ad\/ad\.php\?ref=12580&width=468/);
   assert.match(modalSrc, /zerAdsPopSession\.triggerOnConfirm\(\)/);
   assert.match(modalSrc, /Advertisment/);
   assert.match(landSrc, /createZerAdsConfirmationPopSession/);

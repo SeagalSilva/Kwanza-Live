@@ -7,7 +7,7 @@ import { listOwnedToolVariants, listOwnedPartVariants } from "../../data/tools.j
 import { RARITIES, TOOL_CLASSES } from "../../data/skills.js";
 import { seedId, cropItemId, itemIcon, itemName } from "../../data/items.js";
 import { svgUiIcon } from "../../data/icons.js";
-import { equipTool, unequipTool } from "../../systems/blacksmith.js";
+import { equipTool, unequipTool, fetchToolDurabilityMap, repairToolAction } from "../../systems/blacksmith.js";
 import { openModal } from "../modal.js";
 
 export function openInventory() {
@@ -15,8 +15,11 @@ export function openInventory() {
     icon: () => svgUiIcon("inv"),
     title: () => t("inv.title"),
     events: ["save", "lang", "selected"],
-    render(body) {
+    async render(body, api) {
       const invMap = S.save?.inv || {};
+      const durabilityMap = await fetchToolDurabilityMap().catch(() => ({}));
+      if (!body.isConnected) return;
+
       const row = (id, isSeed) => {
         const n = inv(id);
         if (n < 1) return "";
@@ -35,20 +38,35 @@ export function openInventory() {
         const isEq = equippedTool(spec.category) === itemId;
         const rar = RARITIES[spec.rarity] || RARITIES.common;
         const cls = TOOL_CLASSES[spec.itemClass] || TOOL_CLASSES.C;
-        return `<div class="row">
+        const dur = durabilityMap[itemId] || { current: 100, max: 100, broken: false };
+        const pct = Math.max(0, Math.min(100, Math.round((dur.current / (dur.max || 100)) * 100)));
+        const barColor = dur.broken ? "#ef4444" : pct < 30 ? "#f59e0b" : "#22c55e";
+
+        return `<div class="row" style="flex-wrap: wrap; gap: 6px;">
           <span class="ico-lg">${itemIcon(itemId)}</span>
-          <div class="grow">
+          <div class="grow" style="min-width: 160px;">
             <div>
               <b style="color:${rar.color};">${esc(t(spec.i18nKey))}</b>
               <span class="inv-tag" style="color:${rar.color}; border-color:${rar.border};">${esc(t(rar.i18nKey))}</span>
               <span class="inv-tag" style="color:${cls.color}; border-color:${cls.color};">${esc(t("smith.classShort", { cls: spec.itemClass }))}</span>
             </div>
             <small>${esc(t("smith.statsLine", { power: spec.power, save: spec.energySave, bonus: spec.lootBonusPct }))}</small>
+            <div style="margin-top: 4px; display: flex; align-items: center; gap: 6px;">
+              <div style="flex: 1; height: 6px; background: rgba(255,255,255,0.15); border-radius: 999px; overflow: hidden;">
+                <div style="width: ${pct}%; height: 100%; background: ${barColor};"></div>
+              </div>
+              <span style="font-size: 11px; color: ${dur.broken ? "#ef4444" : "var(--mut)"}; font-weight: 700;">
+                ${dur.broken ? "QUEBRADA ❌" : `${dur.current}/${dur.max}`}
+              </span>
+            </div>
           </div>
           <span class="qty">×${fmtNum(qty)}</span>
-          ${isEq
-            ? `<button class="btn small gold" data-uneq="${spec.category}" type="button">★ ${esc(t("inv.equipped"))}</button>`
-            : `<button class="btn small" data-eq="${esc(itemId)}" type="button">${esc(t("inv.equip"))}</button>`}
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <button class="btn small alt" data-repair="${esc(itemId)}" type="button" title="Reparar ferramenta">🛠️</button>
+            ${isEq
+              ? `<button class="btn small gold" data-uneq="${spec.category}" type="button">★ ${esc(t("inv.equipped"))}</button>`
+              : `<button class="btn small" data-eq="${esc(itemId)}" type="button">${esc(t("inv.equip"))}</button>`}
+          </div>
         </div>`;
       }).join("");
 
@@ -85,6 +103,12 @@ export function openInventory() {
       body.onclick = async (e) => {
         const b = e.target.closest("[data-sel]");
         if (b) { selectSeed(b.dataset.sel); return; }
+        const repair = e.target.closest("[data-repair]");
+        if (repair) {
+          await repairToolAction(repair.dataset.repair);
+          api.repaint();
+          return;
+        }
         const eq = e.target.closest("[data-eq]");
         if (eq) { await equipTool(eq.dataset.eq); return; }
         const uneq = e.target.closest("[data-uneq]");
