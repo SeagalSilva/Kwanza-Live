@@ -17,6 +17,8 @@ export async function loadProfile(uid) {
 export const defaultSave = () => ({
   wallet: { pp: START.pp, bronze: START.bronze || 0, silver: 0, gold: 0 },
   inv: { ...START.inv },
+  tools: { pickaxe: null, axe: null, rod: null, sword: null, armor: null },
+  skills: { xp: 0, level: 1, points: 1, unlocked: {} },
   energy: { current: 100, max: 100, lastRegen: Date.now() },
   adExemptUntil: 0
 });

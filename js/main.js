@@ -70,18 +70,33 @@ async function enterGame() {
     } catch (_) {}
   }
 
-  verifyAdExemptionOnLogin(S.uid).catch(() => {});
-  startChatSync();
-  startMapSync();
-  startMailSync();
-  startAdScheduler();
+  try {
+    verifyAdExemptionOnLogin(S.uid).catch(() => {});
+    startChatSync();
+    startMapSync();
+    startMailSync();
+    startAdScheduler();
+  } catch (e) {
+    console.warn("[main] Non-fatal sync startup error:", e);
+  }
   showScreen("game");
   if (!hudReady) { initHud(); hudReady = true; }
   startGame();
-  restorePendingPtcOnEnter(openPtcTasksModal);
+  try {
+    restorePendingPtcOnEnter(openPtcTasksModal);
+  } catch (_) {}
 }
 
+let authResolved = false;
+setTimeout(() => {
+  if (!authResolved && document.body?.dataset?.screen === "loading") {
+    console.warn("[main] Auth startup timeout — showing login screen");
+    showScreen("login");
+  }
+}, 8000);
+
 watchAuth(async (user) => {
+  authResolved = true;
   if (!user) { teardown(); showScreen("login"); return; }
 
   S.uid = user.uid;
@@ -107,6 +122,11 @@ watchAuth(async (user) => {
   } catch (e) {
     console.warn("[main] Fallback profile load due to:", e);
     S.profile = { username: user.displayName || "Jogador", look: { skin: 0, hairColor: 0, hairStyle: 0, shirt: 0 } };
-    await enterGame();
+    try {
+      await enterGame();
+    } catch (innerErr) {
+      console.error("[main] Critical enterGame failure:", innerErr);
+      showScreen("login");
+    }
   }
 });

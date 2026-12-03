@@ -8,7 +8,7 @@ import { openModal } from "../modal.js";
 import { t, fmtNum, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { getMailState, fetchInbox, claimMail, claimAllMail, markMailRead, sendGiftMail } from "../../systems/mail.js";
-import { toast } from "../ui/toast.js";
+import { toast } from "../toast.js";
 
 export function openPostOffice() {
   fetchInbox(); // Refresh fresh mail data from server

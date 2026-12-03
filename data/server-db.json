@@ -1,27 +1,5 @@
 {
-  "chatMessages": [
-    {
-      "id": 4,
-      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-      "name": "SeagalSilva",
-      "text": "Olá",
-      "time": 1796237558919
-    },
-    {
-      "id": 5,
-      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-      "name": "SeagalSilva",
-      "text": "Alguem ONLINE?",
-      "time": 1796237570288
-    },
-    {
-      "id": 6,
-      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-      "name": "SeagalSilva",
-      "text": "OK",
-      "time": 1796237610447
-    }
-  ],
+  "chatMessages": [],
   "nextMsgId": 7,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
@@ -371,8 +349,16 @@
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
       "cycleId": 997923,
       "depositedPP": 0,
-      "readyToClaimBronze": 5614,
+      "readyToClaimBronze": 5634,
       "history": [
+        {
+          "cycleId": 997922,
+          "depositedPP": 400,
+          "bronzeEarned": 20,
+          "completedAt": 1796261400000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997907,
           "depositedPP": 17993,
@@ -446,8 +432,16 @@
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
       "cycleId": 997923,
       "depositedPP": 0,
-      "readyToClaimBronze": 851,
+      "readyToClaimBronze": 882,
       "history": [
+        {
+          "cycleId": 997922,
+          "depositedPP": 625,
+          "bronzeEarned": 31,
+          "completedAt": 1796261400000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997909,
           "depositedPP": 3465,
@@ -677,12 +671,42 @@
       ],
       "name": "Imad",
       "firstDepositedAt": 0
+    },
+    "XDluxhq4YkemLmwpCkoNa6HlFiF3": {
+      "cycleId": 997923,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "YRpRQWlGMJXQfsisevlpjjr1n5M2": {
+      "cycleId": 997923,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
     }
   },
   "govState": {
     "president": {
-      "uid": "nVgbe3bGEQRgDSkyk5zt2p4XJNG3",
-      "name": "EmersonLopes"
+      "name": "EmersonLopes",
+      "uid": "nVgbe3bGEQRgDSkyk5zt2p4XJNG3"
     },
     "candidates": [
       {
@@ -691,8 +715,8 @@
         "votes": 1
       },
       {
-        "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
         "name": "SeagalSilva",
+        "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
         "votes": 1
       }
     ],
@@ -878,11 +902,11 @@
     "signBannerBroadcast": {
       "byUid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
       "countdownMs": 10000,
-      "id": "1796233793299_h0lry",
+      "id": "1796237686677_cuitt",
       "labelKey": "ad.signTitle",
-      "triggeredAt": 1796233793299
+      "triggeredAt": 1796237686677
     },
-    "updatedAt": 1796237516166,
+    "updatedAt": 1796237686677,
     "mapUpdatedAt": 1796235097513
   },
   "landOperations": {
@@ -967,34 +991,34 @@
       "sell": 6
     },
     "beans": {
-      "packPrice": 10,
+      "packPrice": 6,
       "packSize": 5,
       "yield": 4,
       "sell": 11
     },
     "peanut": {
-      "packPrice": 20,
+      "packPrice": 7,
       "packSize": 5,
       "yield": 5,
-      "sell": 18
+      "sell": 7
     },
     "cassava": {
-      "packPrice": 30,
+      "packPrice": 8,
       "packSize": 5,
       "yield": 5,
-      "sell": 27
+      "sell": 8
     },
     "banana": {
-      "packPrice": 70,
+      "packPrice": 9,
       "packSize": 5,
       "yield": 5,
-      "sell": 65
+      "sell": 9
     },
     "pineapple": {
-      "packPrice": 160,
+      "packPrice": 10,
       "packSize": 5,
       "yield": 5,
-      "sell": 160
+      "sell": 10
     }
   },
   "animalMarketConfig": {
@@ -1014,7 +1038,102 @@
       "feedCostBronze": 75
     }
   },
-  "marketUpdatedAt": 1796229714292,
+  "blacksmithConfig": {
+    "parts": {
+      "part_wood_handle": {
+        "craftFeeBronze": 5
+      },
+      "part_hardwood_handle": {
+        "craftFeeBronze": 12
+      },
+      "part_elder_shaft": {
+        "craftFeeBronze": 25
+      },
+      "part_copper_head": {
+        "craftFeeBronze": 8
+      },
+      "part_iron_ingot": {
+        "craftFeeBronze": 15
+      },
+      "part_gold_ingot": {
+        "craftFeeBronze": 30
+      },
+      "part_diamond_core": {
+        "craftFeeBronze": 60
+      }
+    },
+    "tools": {
+      "tool_pickaxe_wood": {
+        "buyBronze": 60,
+        "craftFeeBronze": 10
+      },
+      "tool_pickaxe_iron": {
+        "buyBronze": 220,
+        "craftFeeBronze": 25
+      },
+      "tool_pickaxe_gold": {
+        "buyBronze": 650,
+        "craftFeeBronze": 55
+      },
+      "tool_pickaxe_diamond": {
+        "buyBronze": 1500,
+        "craftFeeBronze": 110
+      },
+      "tool_axe_wood": {
+        "buyBronze": 55,
+        "craftFeeBronze": 10
+      },
+      "tool_axe_iron": {
+        "buyBronze": 210,
+        "craftFeeBronze": 20
+      },
+      "tool_axe_gold": {
+        "buyBronze": 620,
+        "craftFeeBronze": 50
+      },
+      "tool_axe_diamond": {
+        "buyBronze": 1450,
+        "craftFeeBronze": 100
+      },
+      "tool_rod_wood": {
+        "buyBronze": 50,
+        "craftFeeBronze": 8
+      },
+      "tool_rod_iron": {
+        "buyBronze": 190,
+        "craftFeeBronze": 20
+      },
+      "tool_rod_gold": {
+        "buyBronze": 580,
+        "craftFeeBronze": 45
+      },
+      "tool_rod_diamond": {
+        "buyBronze": 1350,
+        "craftFeeBronze": 95
+      },
+      "tool_sword_iron": {
+        "buyBronze": 250,
+        "craftFeeBronze": 30
+      },
+      "tool_sword_gold": {
+        "buyBronze": 700,
+        "craftFeeBronze": 60
+      },
+      "tool_sword_diamond": {
+        "buyBronze": 1600,
+        "craftFeeBronze": 120
+      },
+      "tool_armor_iron": {
+        "buyBronze": 300,
+        "craftFeeBronze": 35
+      },
+      "tool_armor_diamond": {
+        "buyBronze": 1800,
+        "craftFeeBronze": 140
+      }
+    }
+  },
+  "marketUpdatedAt": 1796241779203,
   "dailyPool": {
     "days": {
       "2026-11-22": {
@@ -1224,6 +1343,29 @@
           "poolBronze": 17677,
           "topCount": 6,
           "ruleTier": "under11"
+        }
+      },
+      "2026-12-03": {
+        "settled": false,
+        "players": {
+          "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
+            "name": "KennyCosta",
+            "points": 634,
+            "earnedPoints": 10,
+            "unspentEarnedPoints": 9,
+            "depositedPoints": 625,
+            "firstEarnedAt": 1796260259460,
+            "updatedAt": 1796262426336
+          },
+          "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
+            "name": "Gojo",
+            "points": 485,
+            "earnedPoints": 85,
+            "unspentEarnedPoints": 85,
+            "depositedPoints": 400,
+            "firstEarnedAt": 1796260064211,
+            "updatedAt": 1796262426336
+          }
         }
       }
     },
@@ -1709,6 +1851,38 @@
         "read": true,
         "createdAt": 1795465567067,
         "claimedAt": 1795465665789
+      }
+    ],
+    "XDluxhq4YkemLmwpCkoNa6HlFiF3": [
+      {
+        "id": "welcome_XDluxhq4YkemLmwpCkoNa6HlFiF3",
+        "type": "system",
+        "sender": "Central Post Office",
+        "senderIcon": "📮",
+        "subject": "Welcome to Kwanza Post Office!",
+        "body": "Here you receive your official mail, important notices, and accumulated rewards from Job Center shifts (30 min) or the Daily Pool. Unclaimed rewards stay safely stored here for up to 7 days!",
+        "reward": {
+          "bronze": 5
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796262426388
+      }
+    ],
+    "YRpRQWlGMJXQfsisevlpjjr1n5M2": [
+      {
+        "id": "welcome_YRpRQWlGMJXQfsisevlpjjr1n5M2",
+        "type": "system",
+        "sender": "Central Post Office",
+        "senderIcon": "📮",
+        "subject": "Welcome to Kwanza Post Office!",
+        "body": "Here you receive your official mail, important notices, and accumulated rewards from Job Center shifts (30 min) or the Daily Pool. Unclaimed rewards stay safely stored here for up to 7 days!",
+        "reward": {
+          "bronze": 5
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796262471795
       }
     ]
   },
