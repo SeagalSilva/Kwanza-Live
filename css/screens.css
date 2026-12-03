@@ -22,17 +22,24 @@
 
 /* Login */
 #screen-login {
-  padding: calc(56px + var(--safe-t)) 14px calc(20px + var(--safe-b));
-  gap: 12px;
+  padding: calc(24px + var(--safe-t)) 12px calc(24px + var(--safe-b));
+  gap: 14px;
+  justify-content: flex-start;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 #screen-login .panel.hero {
-  margin-top: auto;
-  width: min(540px, 100%);
-  padding: 24px 22px;
+  margin-top: 0;
+  width: min(520px, 100%);
+  padding: 24px 20px;
   flex-shrink: 0;
+  border: 1.5px solid rgba(245, 197, 24, 0.4);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
 }
 .login-banner-wrap {
-  margin-bottom: auto;
+  margin-top: 4px;
+  margin-bottom: 24px;
   width: min(480px, 100%);
   max-width: 100%;
   overflow: hidden;
@@ -40,9 +47,13 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
-  border-radius: 12px;
+  background: rgba(14, 23, 18, 0.88);
+  border: 1.5px solid rgba(45, 75, 58, 0.9);
+  padding: 10px;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 }
 .login-bauval-slot,
 .login-zerads-slot {
@@ -54,6 +65,8 @@
   display: flex;
   justify-content: center;
   align-items: center;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 #login-bauval-banner iframe,
 #login-bauval-banner img,

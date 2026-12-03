@@ -1,13 +1,5 @@
 {
-  "chatMessages": [
-    {
-      "id": 7,
-      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-      "name": "SeagalSilva",
-      "text": "Eu só jogo",
-      "time": 1796313492779
-    }
-  ],
+  "chatMessages": [],
   "nextMsgId": 8,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
@@ -1462,7 +1454,7 @@
             "unspentEarnedPoints": 0,
             "depositedPoints": 3465,
             "firstEarnedAt": 1796260064211,
-            "updatedAt": 1796313788370
+            "updatedAt": 1796315142198
           },
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
