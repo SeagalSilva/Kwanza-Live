@@ -15,7 +15,11 @@ import { openInventory } from "./modals/inventory.js";
 import { openWallet } from "./modals/wallet.js";
 import { openPostOffice } from "./modals/postOffice.js";
 import { openSkillTreeModal } from "./modals/skills.js";
+import { openProfileModal } from "./modals/profile.js";
 import { getMailState } from "../systems/mail.js";
+import { registerSpeechBubble } from "../systems/chat.js";
+import { me } from "../world/player.js";
+import { triggerPlayerAction } from "../world/actionFx.js";
 import { initChatUI } from "./chat.js";
 
 let lastLabel = null;
@@ -153,6 +157,39 @@ export function initHud() {
   const mailBtn = $("#btn-mail");
   if (mailBtn) mailBtn.onclick = openPostOffice;
   $("#btn-interact").onclick = () => emit("interact");
+
+  const profileBtn = $("#hud-me-btn");
+  if (profileBtn) {
+    profileBtn.onclick = openProfileModal;
+    profileBtn.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openProfileModal();
+      }
+    };
+  }
+
+  const emotesBar = $("#hud-emotes");
+  if (emotesBar) {
+    const EMOTES = [
+      { kind: "wave", emoji: "👋", titleKey: "emote.wave" },
+      { kind: "emote", emoji: "😄", titleKey: "emote.happy" },
+      { kind: "emote", emoji: "❤️", titleKey: "emote.love" },
+      { kind: "emote", emoji: "⚔️", titleKey: "emote.battle" },
+      { kind: "emote", emoji: "🎣", titleKey: "emote.fish" }
+    ];
+    emotesBar.innerHTML = EMOTES.map((em) =>
+      `<button class="hud-emote-btn" data-emote-kind="${em.kind}" data-emote-emoji="${em.emoji}" title="${esc(t(em.titleKey))}" type="button">${em.emoji}</button>`
+    ).join("");
+    emotesBar.onclick = (e) => {
+      const btn = e.target.closest("[data-emote-kind]");
+      if (!btn) return;
+      const kind = btn.dataset.emoteKind;
+      const emoji = btn.dataset.emoteEmoji;
+      triggerPlayerAction(me, kind, { emoji });
+      if (S.uid) registerSpeechBubble(S.uid, emoji, Date.now());
+    };
+  }
 
   const soundBtn = $("#btn-sound");
   if (soundBtn) {

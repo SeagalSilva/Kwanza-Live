@@ -1,8 +1,10 @@
 // Walkable Forest Dungeon room ("A entrada da Dungeon" - Phase 1, 10 floors + extensible themes).
 // Features real-time enemy pursuit & attacks, player HP bar, death loot dropping, and safe extraction.
 import { TILE } from "../config.js";
-import { S, energy } from "../state.js";
+import { S, energy, equippedTool } from "../state.js";
 import { t, getLang } from "../i18n.js";
+import { getToolSpec } from "../data/tools.js";
+import { getPlayerSkillSummary } from "../systems/skills.js";
 import {
   playEnterBuilding,
   playSwordHit,
@@ -17,9 +19,24 @@ import { toast } from "../ui/toast.js";
 import { isModalOpen } from "../ui/modal.js";
 import { drawCharacter } from "./character.js";
 import { drawSpeechBubble } from "./renderer.js";
+import { triggerPlayerAction, getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 import { drawDungeonEnemy, drawPlayerDungeonHpBar, drawDungeonDropBag } from "./dungeonSprites.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
+
+function getDungeonGearBonus() {
+  const swordSpec = getToolSpec(equippedTool("sword"), "sword");
+  const armorSpec = getToolSpec(equippedTool("armor"), "armor");
+  const skills = getPlayerSkillSummary();
+  return {
+    swordPower: swordSpec?.power || 0,
+    armorPower: armorSpec?.power || 0,
+    maxHpBonus: skills.maxHpBonus || 0,
+    attackDmgBonus: skills.attackDmgBonus || 0,
+    critChancePct: skills.critChancePct || 0,
+    cookingHealBonus: skills.cookingHealBonus || 0
+  };
+}
 
 export const DUNGEON_W = 22;
 export const DUNGEON_H = 14;
@@ -228,7 +245,8 @@ async function triggerEnemyStrike(enemy, me, handleLeaveDungeon) {
         name: S.profile?.username || "Jogador",
         enemyId: enemy.id,
         playerX: me.x,
-        playerY: me.y
+        playerY: me.y,
+        gearBonus: getDungeonGearBonus()
       })
     });
     const data = await res.json();
@@ -591,7 +609,7 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
       const res = await fetch("/api/dungeon/heal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid: S.uid })
+        body: JSON.stringify({ uid: S.uid, gearBonus: getDungeonGearBonus() })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -617,9 +635,20 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
 
     const curEnergy = energy().current;
     if (curEnergy < 1) {
+      triggerPlayerAction(me, "exhausted");
       toast(t("mines.notEnoughEnergy"), "bad");
       return;
     }
+
+    const dx = enemy.x + 0.5 - me.x;
+    const dy = enemy.y + 0.5 - me.y;
+    if (Math.abs(dx) > Math.abs(dy)) me.dir = dx > 0 ? "right" : "left";
+    else if (Math.abs(dy) > 0.15) me.dir = dy > 0 ? "down" : "up";
+    triggerPlayerAction(me, "attack", {
+      toolId: equippedTool("sword"),
+      tx: Math.floor(enemy.x),
+      ty: Math.floor(enemy.y)
+    });
 
     actionBusy = true;
     try {
@@ -632,7 +661,8 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
           enemyId: enemy.id,
           energyCurrent: curEnergy,
           playerX: me.x,
-          playerY: me.y
+          playerY: me.y,
+          gearBonus: getDungeonGearBonus()
         })
       });
       const data = await res.json();
@@ -1332,7 +1362,9 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     if ((o.p.room || "world") !== "dungeon") continue;
     entities.push({
       y: o.p.dy * TILE,
-      draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, { dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m })
+      draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, nowMs)
+      })
     });
   }
   entities.push({
@@ -1346,11 +1378,14 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
         ctx.fill();
         ctx.restore();
       }
-      drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, { dir: g.me.dir, phase: g.me.phase, moving: g.me.moving });
+      drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
+        dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, nowMs)
+      });
     }
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawActionEffects(ctx, "dungeon", nowMs);
 
   // Forest Fireflies
   for (let i = 0; i < 14; i++) {

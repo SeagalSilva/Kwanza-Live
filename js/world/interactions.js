@@ -1,8 +1,8 @@
 // What happens when the player presses E / taps the action button / taps the world.
-import { S } from "../state.js";
+import { S, equippedTool } from "../state.js";
 import { t } from "../i18n.js";
 import { me, DIRV } from "./player.js";
-import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, adSignAtWorld, getForestExit } from "./map.js";
+import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, adSignAtWorld, getForestExit, isBlockedStatic } from "./map.js";
 import { exitMapEditMode } from "./editor.js";
 import {
   enterCasinoRoom,
@@ -77,6 +77,9 @@ import {
   tickPostOfficePending
 } from "./postOfficeRoom.js";
 import { interactTile, tileData, cropState, canUseScope, landModeOf } from "../systems/farming.js";
+import { fishAtPond } from "../systems/fishing.js";
+import { getEffectiveActionStats } from "../data/tools.js";
+import { getPlayerSkillSummary } from "../systems/skills.js";
 import { CROPS } from "../data/crops.js";
 import { releaseSlotMachine, forfeitRouletteFreeSpins } from "../systems/casino.js";
 import { openGameMarket } from "../ui/modals/gameMarket.js";
@@ -178,6 +181,20 @@ export function computeFocus() {
       return { kind: "forestExit" };
     }
   }
+  {
+    const waterProbes = [
+      [Math.floor(me.x + v[0] * 0.95), Math.floor(me.y + v[1] * 0.95)],
+      [Math.floor(me.x) + 1, Math.floor(me.y)],
+      [Math.floor(me.x) - 1, Math.floor(me.y)],
+      [Math.floor(me.x), Math.floor(me.y) + 1],
+      [Math.floor(me.x), Math.floor(me.y) - 1]
+    ];
+    for (const [wx, wy] of waterProbes) {
+      if (GRID[wy]?.[wx] === T.WATER) {
+        return { kind: "water", tx: wx, ty: wy };
+      }
+    }
+  }
   return null;
 }
 
@@ -195,6 +212,10 @@ export function focusLabel(f) {
   if (f.kind === "land") return t("act.viewLand", { id: f.id });
   if (f.kind === "adSign") return `🪧 ${t("ad.signInspect")}`;
   if (f.kind === "forestExit") return `🌲 ${t("forest.enterFromTown")}`;
+  if (f.kind === "water") {
+    const rodStats = getEffectiveActionStats("rod", 2, equippedTool("rod"), getPlayerSkillSummary());
+    return `🎣 ${t("fish.cast")} [⚡${rodStats.energyCost}]`;
+  }
   const tile = tileData(f.scope, f.key);
   const st = cropState(tile);
   if (st.stage === "empty") {
@@ -260,6 +281,10 @@ export function perform(f) {
     showAdCountdownAndTrigger(t(labelKey), { manual: true, labelKey });
     return;
   }
+  if (f.kind === "water") {
+    fishAtPond(f.tx, f.ty, me);
+    return;
+  }
   // face the tile
   const dx = f.tx + 0.5 - me.x, dy = f.ty + 0.5 - me.y;
   if (Math.abs(dx) > Math.abs(dy)) me.dir = dx > 0 ? "right" : "left"; else if (Math.abs(dy) > 0.2) me.dir = dy > 0 ? "down" : "up";
@@ -310,6 +335,29 @@ export function handleTap(wx, wy) {
     }
   }
 
+  if (GRID[ty]?.[tx] === T.WATER) {
+    let bestBank = null;
+    let bestDist = Infinity;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = tx + dx, ny = ty + dy;
+        if (isBlockedStatic(nx, ny)) continue;
+        const cx = nx + 0.5, cy = ny + 0.5;
+        const d = Math.hypot(me.x - cx, me.y - cy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestBank = { x: cx, y: cy };
+        }
+      }
+    }
+    if (bestBank) {
+      me.target = bestBank;
+      me.pending = { kind: "water", tx, ty, standX: bestBank.x, standY: bestBank.y };
+      return;
+    }
+  }
+
   me.target = { x: wx, y: wy };
   me.pending = null;
 }
@@ -339,6 +387,7 @@ export function tickPending() {
     return;
   }
   else if (p.kind === "forestExit") { const fe = getForestExit(); px = fe.portalX; py = fe.portalY; range = 1.1; }
+  else if (p.kind === "water") { px = p.standX ?? (p.tx + 0.5); py = p.standY ?? (p.ty + 0.5); range = 0.95; }
   else {
     const l = LAND_META.find((x) => x.id === p.id);
     if (!l) { me.pending = null; return; }

@@ -27,8 +27,28 @@ import { svgUiIcon } from "../../data/icons.js";
 import { money } from "../../data/currencies.js";
 import { refinePart, craftTool, buyTool, equipTool } from "../../systems/blacksmith.js";
 import { getPlayerSkillSummary } from "../../systems/skills.js";
+import { isAdmin } from "../../systems/government.js";
+import { syncMarketConfigFromServer, updateBlacksmithConfigAdmin } from "../../systems/economy.js";
 import { playAnvilForge } from "../../systems/audio.js";
+import { toast } from "../toast.js";
 import { openModal } from "../modal.js";
+
+function buildBlacksmithAdminDraft() {
+  const parts = {};
+  for (const id of PART_IDS) {
+    parts[id] = {
+      craftFeeBronze: String(Math.max(0, Math.round(Number(PARTS[id]?.craftFeeBronze) || 0)))
+    };
+  }
+  const tools = {};
+  for (const id of TOOL_IDS) {
+    tools[id] = {
+      buyBronze: String(Math.max(1, Math.round(Number(TOOLS[id]?.buyBronze) || 1))),
+      craftFeeBronze: String(Math.max(0, Math.round(Number(TOOLS[id]?.craftFeeBronze) || 0)))
+    };
+  }
+  return { parts, tools };
+}
 
 function renderReqPills(recipe, feeBronze, invMap, bronzeBal, countVariants = false) {
   const ing = Object.entries(recipe || {}).map(([resId, req]) => {
@@ -61,10 +81,12 @@ export function openBlacksmithPartsModal() {
   let activePartId = null;
   let lastResult = null;
 
+  syncMarketConfigFromServer();
+
   openModal({
     icon: () => svgUiIcon("forge"),
     title: () => t("smith.stationParts"),
-    events: ["save", "lang"],
+    events: ["save", "lang", "marketConfig"],
     shouldRepaint: (evt) => evt === "lang" || mode === "list",
     render(body, api) {
       const bronzeBal = bal("bronze");
@@ -269,11 +291,15 @@ export function openBlacksmithPartsModal() {
 
 // ── 2. Right Station: Bancada de Montagem (Assembly + Anvil Minigame + Instant Equip) ──
 export function openBlacksmithAssembleModal() {
-  let mode = "list"; // "list" | "prepare" | "minigame" | "result"
+  let mode = "list"; // "list" | "prepare" | "minigame" | "result" | "admin"
   let activeToolId = null;
   let slotChoices = []; // array of { basePartId, chosenVariantId }
   let lastResult = null;
   let equippedImmediate = false;
+  let savingAdmin = false;
+  let adminDraft = buildBlacksmithAdminDraft();
+
+  syncMarketConfigFromServer();
 
   const initSlotChoices = (toolId, invMap) => {
     const spec = TOOLS[toolId];
@@ -301,12 +327,140 @@ export function openBlacksmithAssembleModal() {
   openModal({
     icon: () => svgUiIcon("anvil"),
     title: () => t("smith.stationAssemble"),
-    events: ["save", "lang"],
+    events: ["save", "lang", "marketConfig"],
     shouldRepaint: (evt) => evt === "lang" || mode === "list",
     render(body, api) {
+      const admin = isAdmin();
+      if (!admin && mode === "admin") mode = "list";
       const bronzeBal = bal("bronze");
       const invMap = S.save?.inv || {};
       const skills = getPlayerSkillSummary();
+
+      if (mode === "admin" && admin) {
+        body.innerHTML = `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+            <strong style="font-size:14px; color:var(--gold);">⚙️ ${esc(t("smith.adminPricesTitle"))}</strong>
+            <button class="btn small alt" id="smith-admin-back" type="button">${esc(t("smith.backToList"))}</button>
+          </div>
+          <p class="muted" style="padding:0 2px 10px; font-size:12.5px; line-height:1.45;">
+            ${esc(t("smith.adminPricesDesc"))}
+          </p>
+          <div class="gm-admin-grid">
+            ${TOOL_IDS.map((id) => {
+              const spec = TOOLS[id];
+              const d = adminDraft.tools[id] || {
+                buyBronze: String(spec.buyBronze),
+                craftFeeBronze: String(spec.craftFeeBronze)
+              };
+              return `
+                <div class="gm-admin-card" data-smith-tool-card="${id}">
+                  <div class="gm-admin-head">
+                    <span class="ico-lg">${itemIcon(id)}</span>
+                    <strong>${esc(t(spec.i18nKey))}</strong>
+                  </div>
+                  <div class="gm-admin-fields">
+                    <label class="gm-admin-field">
+                      <span>${esc(t("smith.adminBuyPrice"))}</span>
+                      <input type="number" min="1" step="1" data-smith-tool-buy="${id}" value="${esc(d.buyBronze)}" />
+                    </label>
+                    <label class="gm-admin-field">
+                      <span>${esc(t("smith.adminCraftFee"))}</span>
+                      <input type="number" min="0" step="1" data-smith-tool-fee="${id}" value="${esc(d.craftFeeBronze)}" />
+                    </label>
+                  </div>
+                </div>`;
+            }).join("")}
+          </div>
+          <h3 style="margin:14px 0 6px;">${esc(t("inv.parts"))}</h3>
+          <div class="gm-admin-grid">
+            ${PART_IDS.map((id) => {
+              const spec = PARTS[id];
+              const d = adminDraft.parts[id] || { craftFeeBronze: String(spec.craftFeeBronze) };
+              return `
+                <div class="gm-admin-card" data-smith-part-card="${id}">
+                  <div class="gm-admin-head">
+                    <span class="ico-lg">${itemIcon(id)}</span>
+                    <strong>${esc(t(spec.i18nKey))}</strong>
+                  </div>
+                  <div class="gm-admin-fields">
+                    <label class="gm-admin-field">
+                      <span>${esc(t("smith.adminCraftFee"))}</span>
+                      <input type="number" min="0" step="1" data-smith-part-fee="${id}" value="${esc(d.craftFeeBronze)}" />
+                    </label>
+                  </div>
+                </div>`;
+            }).join("")}
+          </div>
+          <div class="gm-admin-actions" style="margin-top:12px;">
+            <button id="smith-admin-save" class="btn gold" type="button" ${savingAdmin ? "disabled" : ""}>💾 ${esc(t("smith.adminSave"))}</button>
+          </div>`;
+
+        body.querySelectorAll("[data-smith-tool-buy]").forEach((inp) => {
+          inp.addEventListener("input", () => {
+            const id = inp.dataset.smithToolBuy;
+            if (adminDraft.tools[id]) adminDraft.tools[id].buyBronze = inp.value;
+          });
+        });
+        body.querySelectorAll("[data-smith-tool-fee]").forEach((inp) => {
+          inp.addEventListener("input", () => {
+            const id = inp.dataset.smithToolFee;
+            if (adminDraft.tools[id]) adminDraft.tools[id].craftFeeBronze = inp.value;
+          });
+        });
+        body.querySelectorAll("[data-smith-part-fee]").forEach((inp) => {
+          inp.addEventListener("input", () => {
+            const id = inp.dataset.smithPartFee;
+            if (adminDraft.parts[id]) adminDraft.parts[id].craftFeeBronze = inp.value;
+          });
+        });
+
+        body.onclick = async (e) => {
+          if (e.target.closest("#smith-admin-back")) {
+            mode = "list";
+            api.repaint();
+            return;
+          }
+          const saveBtn = e.target.closest("#smith-admin-save");
+          if (saveBtn && !savingAdmin) {
+            const toolsPayload = {};
+            for (const id of TOOL_IDS) {
+              const d = adminDraft.tools[id] || {};
+              const buyBronze = Math.floor(Number(d.buyBronze));
+              const craftFeeBronze = Math.floor(Number(d.craftFeeBronze));
+              if (!Number.isFinite(buyBronze) || buyBronze < 1 || !Number.isFinite(craftFeeBronze) || craftFeeBronze < 0) {
+                toast(t("msg.badPrice"), "bad");
+                return;
+              }
+              toolsPayload[id] = { buyBronze, craftFeeBronze };
+            }
+            const partsPayload = {};
+            for (const id of PART_IDS) {
+              const d = adminDraft.parts[id] || {};
+              const craftFeeBronze = Math.floor(Number(d.craftFeeBronze));
+              if (!Number.isFinite(craftFeeBronze) || craftFeeBronze < 0) {
+                toast(t("msg.badPrice"), "bad");
+                return;
+              }
+              partsPayload[id] = { craftFeeBronze };
+            }
+
+            savingAdmin = true;
+            saveBtn.disabled = true;
+            try {
+              const ok = await updateBlacksmithConfigAdmin({ tools: toolsPayload, parts: partsPayload });
+              if (ok) {
+                adminDraft = buildBlacksmithAdminDraft();
+                mode = "list";
+                api.repaint();
+              }
+            } finally {
+              savingAdmin = false;
+              if (saveBtn.isConnected) saveBtn.disabled = false;
+            }
+          }
+        };
+        return;
+      }
 
       if (mode === "prepare" && activeToolId && TOOLS[activeToolId]) {
         const spec = TOOLS[activeToolId];
@@ -569,7 +723,10 @@ export function openBlacksmithAssembleModal() {
             <span>${esc(t("gm.balance"))}</span>
             ${money(bronzeBal, "bronze")}
           </div>
-          <span class="qty">🍀 ${esc(t("skills.luckShort"))}: ${skills.luckPct}%</span>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span class="qty">🍀 ${esc(t("skills.luckShort"))}: ${skills.luckPct}%</span>
+            ${admin ? `<button class="btn small alt" id="smith-admin-btn" type="button">⚙️ ${esc(t("smith.adminPricesBtn"))}</button>` : ""}
+          </div>
         </div>
         <p class="muted" style="font-size:12px; padding:0 2px 6px;">${esc(t("smith.assembleIntro"))}</p>
         ${TOOL_IDS.map((id) => {
@@ -613,6 +770,12 @@ export function openBlacksmithAssembleModal() {
         }).join("")}`;
 
       body.onclick = async (e) => {
+        if (e.target.closest("#smith-admin-btn") && admin) {
+          adminDraft = buildBlacksmithAdminDraft();
+          mode = "admin";
+          api.repaint();
+          return;
+        }
         const prepBtn = e.target.closest("[data-prep]");
         if (prepBtn && !prepBtn.disabled) {
           activeToolId = prepBtn.dataset.prep;

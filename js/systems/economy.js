@@ -6,6 +6,7 @@ import { db, ref, get, set, update, increment } from "../firebase.js";
 import { FREE_SEED_STAY_MS } from "../config.js";
 import { CROPS, MIN_SEED_PACK, applyMarketConfig } from "../data/crops.js";
 import { applyAnimalMarketConfig } from "../data/animals.js";
+import { applyBlacksmithConfig } from "../data/tools.js";
 import { EXCHANGES } from "../data/currencies.js";
 import { RESOURCES } from "../data/resources.js";
 import { seedId, cropItemId, itemName } from "../data/items.js";
@@ -22,10 +23,11 @@ let lastMarketUpdatedAt = 0;
 
 export const getFreeSeedStatus = () => lastFreeSeedStatus;
 
-export function applyServerMarketIfChanged(crops, updatedAt = 0, animals = null) {
+export function applyServerMarketIfChanged(crops, updatedAt = 0, animals = null, blacksmith = null) {
   const hasCrops = crops && typeof crops === "object";
   const hasAnimals = animals && typeof animals === "object";
-  if (!hasCrops && !hasAnimals) return false;
+  const hasBlacksmith = blacksmith && typeof blacksmith === "object";
+  if (!hasCrops && !hasAnimals && !hasBlacksmith) return false;
   const incomingTs = Number(updatedAt) || 0;
   if (incomingTs > 0 && lastMarketUpdatedAt > 0 && incomingTs < lastMarketUpdatedAt) {
     return false;
@@ -35,7 +37,8 @@ export function applyServerMarketIfChanged(crops, updatedAt = 0, animals = null)
   }
   const cropsChanged = hasCrops ? applyMarketConfig(crops) : false;
   const animalsChanged = hasAnimals ? applyAnimalMarketConfig(animals) : false;
-  if (cropsChanged || animalsChanged) {
+  const blacksmithChanged = hasBlacksmith ? applyBlacksmithConfig(blacksmith) : false;
+  if (cropsChanged || animalsChanged || blacksmithChanged) {
     emit("marketConfig");
     return true;
   }
@@ -45,15 +48,17 @@ export function applyServerMarketIfChanged(crops, updatedAt = 0, animals = null)
 async function readBestRtdbMarketConfig() {
   if (!S.uid) return null;
   try {
-    const [cropsSnap, animalsSnap, tsSnap] = await Promise.all([
+    const [cropsSnap, animalsSnap, smithSnap, tsSnap] = await Promise.all([
       get(ref(db, "world/govState/marketConfig")),
       get(ref(db, "world/govState/animalMarketConfig")),
+      get(ref(db, "world/govState/blacksmithConfig")),
       get(ref(db, "world/govState/marketUpdatedAt"))
     ]);
-    if (cropsSnap.exists() || animalsSnap.exists()) {
+    if (cropsSnap.exists() || animalsSnap.exists() || smithSnap.exists()) {
       return {
         crops: cropsSnap.exists() ? cropsSnap.val() : null,
         animals: animalsSnap.exists() ? animalsSnap.val() : null,
+        blacksmith: smithSnap.exists() ? smithSnap.val() : null,
         updatedAt: tsSnap.exists() ? Number(tsSnap.val()) || 0 : 0
       };
     }
@@ -61,16 +66,25 @@ async function readBestRtdbMarketConfig() {
   return null;
 }
 
-async function mirrorMarketConfigToRtdb(crops, updatedAt, animals = null) {
-  if (!S.uid || ((!crops || typeof crops !== "object") && (!animals || typeof animals !== "object"))) return false;
+async function mirrorMarketConfigToRtdb(crops, updatedAt, animals = null, blacksmith = null) {
+  if (
+    !S.uid ||
+    (
+      (!crops || typeof crops !== "object") &&
+      (!animals || typeof animals !== "object") &&
+      (!blacksmith || typeof blacksmith !== "object")
+    )
+  ) return false;
   const cleanCrops = crops ? JSON.parse(JSON.stringify(crops)) : null;
   const cleanAnimals = animals ? JSON.parse(JSON.stringify(animals)) : null;
+  const cleanSmith = blacksmith ? JSON.parse(JSON.stringify(blacksmith)) : null;
   const ts = Number(updatedAt) || Date.now();
   let ok = false;
   try {
     const worldPatch = { marketUpdatedAt: ts };
     if (cleanCrops) worldPatch.marketConfig = cleanCrops;
     if (cleanAnimals) worldPatch.animalMarketConfig = cleanAnimals;
+    if (cleanSmith) worldPatch.blacksmithConfig = cleanSmith;
     await update(ref(db, "world/govState"), worldPatch);
     ok = true;
   } catch (_) {}
@@ -78,7 +92,8 @@ async function mirrorMarketConfigToRtdb(crops, updatedAt, animals = null) {
     const adminPayload = { updatedAt: ts };
     if (cleanCrops) adminPayload.crops = cleanCrops;
     if (cleanAnimals) adminPayload.animals = cleanAnimals;
-    await set(ref(db, `users/${S.uid}/save/adminMarketConfig`), adminPayload);
+    if (cleanSmith) adminPayload.blacksmith = cleanSmith;
+    await update(ref(db, `users/${S.uid}/save/adminMarketConfig`), adminPayload);
     ok = true;
   } catch (_) {}
   return ok;
@@ -92,19 +107,19 @@ export async function syncMarketConfigFromServer() {
     const serverTs = Number(data?.updatedAt) || 0;
 
     const rtdb = await readBestRtdbMarketConfig();
-    if ((rtdb?.crops || rtdb?.animals) && rtdb.updatedAt > serverTs) {
-      applyServerMarketIfChanged(rtdb.crops, rtdb.updatedAt, rtdb.animals);
+    if ((rtdb?.crops || rtdb?.animals || rtdb?.blacksmith) && rtdb.updatedAt > serverTs) {
+      applyServerMarketIfChanged(rtdb.crops, rtdb.updatedAt, rtdb.animals, rtdb.blacksmith);
       return true;
     }
-    if (data?.crops || data?.animals) {
-      applyServerMarketIfChanged(data.crops, serverTs, data.animals);
+    if (data?.crops || data?.animals || data?.blacksmith) {
+      applyServerMarketIfChanged(data.crops, serverTs, data.animals, data.blacksmith);
       return true;
     }
     return !!data?.success;
   } catch (_) {
     const rtdb = await readBestRtdbMarketConfig();
-    if (rtdb?.crops || rtdb?.animals) {
-      applyServerMarketIfChanged(rtdb.crops, rtdb.updatedAt, rtdb.animals);
+    if (rtdb?.crops || rtdb?.animals || rtdb?.blacksmith) {
+      applyServerMarketIfChanged(rtdb.crops, rtdb.updatedAt, rtdb.animals, rtdb.blacksmith);
       return true;
     }
     return false;
@@ -131,13 +146,46 @@ export async function updateMarketConfigAdmin(cropsPayload, animalsPayload = nul
       return false;
     }
     const ts = Number(data.updatedAt) || Date.now();
-    if (data.crops || data.animals) {
-      applyServerMarketIfChanged(data.crops, ts, data.animals);
-      await mirrorMarketConfigToRtdb(data.crops, ts, data.animals);
+    if (data.crops || data.animals || data.blacksmith) {
+      applyServerMarketIfChanged(data.crops, ts, data.animals, data.blacksmith);
+      await mirrorMarketConfigToRtdb(data.crops, ts, data.animals, data.blacksmith);
     }
     emit("marketConfig");
     emit("save");
     toast(t("gm.adminSaved"), "good");
+    return true;
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
+  }
+}
+
+export async function updateBlacksmithConfigAdmin(blacksmithPayload) {
+  if (!S.user?.email || !blacksmithPayload || typeof blacksmithPayload !== "object") return false;
+  try {
+    const headers = await getAuthHeaders(true);
+    const res = await fetch("/api/economy/admin/update-market", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        adminEmail: S.user.email,
+        uid: S.uid,
+        blacksmith: blacksmithPayload
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      toast(data.error || t("msg.error"), "bad");
+      return false;
+    }
+    const ts = Number(data.updatedAt) || Date.now();
+    if (data.blacksmith) {
+      applyServerMarketIfChanged(null, ts, null, data.blacksmith);
+      await mirrorMarketConfigToRtdb(null, ts, null, data.blacksmith);
+    }
+    emit("marketConfig");
+    emit("save");
+    toast(t("smith.adminSaved"), "good");
     return true;
   } catch (_) {
     toast(t("msg.error"), "bad");

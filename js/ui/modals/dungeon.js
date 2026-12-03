@@ -1,7 +1,9 @@
 // Dungeon Entrance Hall modal: multi-phase overview, 10-floor selector for Phase 1, and run entry/resume.
-import { S } from "../../state.js";
+import { S, equippedTool } from "../../state.js";
 import { t, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
+import { getToolSpec } from "../../data/tools.js";
+import { getPlayerSkillSummary } from "../../systems/skills.js";
 import { openModal, closeModal } from "../modal.js";
 import { toast } from "../toast.js";
 import { fetchDungeonState, enterDungeonRoomWithRun } from "../../world/dungeonRoom.js";
@@ -151,10 +153,21 @@ function renderDungeonModal(body, { me, exitEditFn }) {
 
 async function launchRun(phaseId, startFloor, { me, exitEditFn }) {
   try {
+    const swordSpec = getToolSpec(equippedTool("sword"), "sword");
+    const armorSpec = getToolSpec(equippedTool("armor"), "armor");
+    const skills = getPlayerSkillSummary();
     const payload = {
       uid: S.uid,
       name: S.profile?.username || "Jogador",
-      phaseId
+      phaseId,
+      gearBonus: {
+        swordPower: swordSpec?.power || 0,
+        armorPower: armorSpec?.power || 0,
+        maxHpBonus: skills.maxHpBonus || 0,
+        attackDmgBonus: skills.attackDmgBonus || 0,
+        critChancePct: skills.critChancePct || 0,
+        cookingHealBonus: skills.cookingHealBonus || 0
+      }
     };
     if (startFloor !== undefined) payload.startFloor = startFloor;
 

@@ -1581,3 +1581,114 @@
   border-radius: 6px;
   border: 1px solid rgba(245, 197, 24, 0.45);
 }
+
+/* Player Profile & Equipment Modal */
+.prof-hero {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.prof-avatar-wrap {
+  width: 84px;
+  height: 96px;
+  border-radius: 12px;
+  border: 2px solid var(--gold);
+  background: radial-gradient(circle at 50% 80%, #4d8a42, #224420);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.prof-avatar-wrap canvas { width: 80px; height: 92px; }
+.prof-hero-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.prof-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.prof-name-row strong {
+  font-size: 16px;
+  color: var(--txt);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prof-lvl-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 197, 24, 0.16);
+  border: 1px solid rgba(245, 197, 24, 0.45);
+  color: var(--gold);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.prof-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.prof-stat-pill {
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  color: var(--mut);
+}
+.prof-stat-pill b { color: var(--txt); }
+.prof-slots-grid {
+  display: grid;
+  gap: 8px;
+}
+.prof-slot-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 7px;
+}
+.prof-slot-head {
+  font-size: 12px;
+  color: var(--gold);
+  letter-spacing: 0.02em;
+}
+.prof-slot-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--mut);
+  font-size: 12.5px;
+}
+.prof-slot-eq {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prof-slot-eq small { color: var(--ok); display: block; font-size: 11.5px; }
+.prof-slot-swap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.prof-slot-swap select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+

@@ -4,7 +4,7 @@ import { emit } from "./bus.js";
 const blankSave = () => ({
   wallet: { pp: 0, bronze: 0, silver: 0, gold: 0 },
   inv: {},
-  tools: { pickaxe: null, axe: null },
+  tools: { pickaxe: null, axe: null, rod: null, sword: null, armor: null },
   skills: { xp: 0, level: 1, points: 1, unlocked: {} },
   energy: { current: 100, max: 100, lastRegen: Date.now() },
   adExemptUntil: 0,
@@ -23,6 +23,8 @@ export const S = {
   landOps: {},           // server-persisted land operations { L1: { mode, animals, stock, pendingEarnings } }
   landTiles: {},         // { L1: { "x_y": tile } }
   listings: {},          // player-market listings
+  buyOrders: {},         // player-market buy orders
+  billboardAds: {},      // player-paid town billboard announcements
   offset: 0,             // server time offset (ms)
   mapEditMode: false,    // admin drag-and-drop map editing active
   currentCity: "kwanza_central",
@@ -54,6 +56,7 @@ export function resetState() {
   S.uid = null; S.user = null; S.profile = null;
   S.save = blankSave();
   S.players = {}; S.farm = {}; S.lands = {}; S.landOps = {}; S.landTiles = {}; S.listings = {};
+  S.buyOrders = {}; S.billboardAds = {};
   S.mapEditMode = false;
   S.currentCity = "kwanza_central";
   S.room = "world";

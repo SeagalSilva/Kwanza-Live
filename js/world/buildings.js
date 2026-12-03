@@ -1,6 +1,7 @@
 // 2.5D Oblique Top-Down Building & Landmark Renderers for the Town World.
 // Sun direction: upper-left -> highlights on top/left, shaded right bevels, shadows cast down-right.
 import { TILE } from "../config.js";
+import { S } from "../state.js";
 
 const UI_FONT = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
 
@@ -828,6 +829,43 @@ export function drawBuilding(ctx, b, time = 0) {
     ctx.beginPath();
     ctx.ellipse(x + frontW - 15, y + h - 11, 6, 3, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Bazaar Scrolling Player Billboard Marquee
+    if (b.id === "bazaar") {
+      const ads = Object.values(S.billboardAds || {})
+        .filter((a) => a && a.text)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const mw = frontW - 16;
+      const mx = x + 8;
+      const my = y + 8;
+      ctx.fillStyle = "#102117";
+      ctx.fillRect(mx, my, mw, 16);
+      ctx.strokeStyle = "#f5c518";
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(mx, my, mw, 16);
+      if (ads.length > 0) {
+        const activeAd = ads[Math.floor(time / 4.5) % ads.length];
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(mx + 2, my + 1, mw - 4, 14);
+        ctx.clip();
+        ctx.fillStyle = "#f5c518";
+        ctx.font = `700 7.5px ${UI_FONT}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const msg = `📣 ${activeAd.text}`;
+        const tw = ctx.measureText(msg).width;
+        const tx = mx + mw - 4 - ((time * 26) % Math.max(20, tw + mw));
+        ctx.fillText(msg, tx, my + 8.5);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "#59d17a";
+        ctx.font = `700 7.5px ${UI_FONT}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🧺 BAZAR", x + frontW / 2, my + 8.5);
+      }
+    }
   }
 
   ctx.restore();

@@ -6,6 +6,7 @@ import { resize, render, screenToWorld } from "./world/renderer.js";
 import { me, resetMe, updateMe } from "./world/player.js";
 import { input, initInput, setInputActive } from "./world/input.js";
 import { computeFocus, focusLabel, perform, handleTap, tickPending, handleLeaveDungeon } from "./world/interactions.js";
+import { triggerPlayerAction } from "./world/actionFx.js";
 import { updateDungeon } from "./world/dungeonRoom.js";
 import { tickForestAutoExit, stopForestSync } from "./world/forestRoom.js";
 import { mapSize } from "./world/map.js";
@@ -53,6 +54,7 @@ export function startGame() {
   if (!listening) {
     listening = true;
     on("interact", () => perform(focus));
+    on("localChat", () => triggerPlayerAction(me, "talk"));
     on("modal", (open) => { if (open) { input.up = input.down = input.left = input.right = false; me.target = null; } });
     on("lang", () => resetInteractLabel());
     on("selected", () => resetInteractLabel());

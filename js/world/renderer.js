@@ -242,28 +242,59 @@ function drawTree(ctx, tx, ty) {
 function drawAdBillboard(ctx, sign, time, focused) {
   const cx = (sign.x + 0.5) * TILE;
   const baseY = (sign.y + 1) * TILE;
+  const isCenter = sign.id === "sign_center";
+
   // Shadow
   ctx.fillStyle = "rgba(0,0,0,.22)";
   ctx.beginPath();
-  ctx.ellipse(cx, baseY - 2, 15, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, baseY - 2, isCenter ? 28 : 15, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   // Two wooden support posts
   ctx.fillStyle = "#5c3a21";
-  ctx.fillRect(cx - 11, baseY - 14, 4, 13);
-  ctx.fillRect(cx + 7, baseY - 14, 4, 13);
+  const postOff = isCenter ? 24 : 11;
+  ctx.fillRect(cx - postOff, baseY - 14, 4, 13);
+  ctx.fillRect(cx + postOff - 4, baseY - 14, 4, 13);
   // Board body
-  const bx = cx - 17, by = baseY - 34, bw = 34, bh = 22;
+  const bw = isCenter ? 78 : 34;
+  const bh = isCenter ? 30 : 22;
+  const bx = cx - bw / 2, by = baseY - (isCenter ? 42 : 34);
   ctx.fillStyle = "#3c2614";
   ctx.fillRect(bx, by, bw, bh);
   // Animated gold/dark display panel
   const pulse = 0.72 + Math.sin(time * 3 + sign.x) * 0.18;
   ctx.fillStyle = "#102117";
   ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
-  ctx.fillStyle = `rgba(245, 197, 24, ${pulse})`;
-  ctx.fillRect(bx + 5, by + 5, bw - 10, 4);
-  ctx.fillStyle = "#59d17a";
-  ctx.fillRect(bx + 5, by + 11, bw - 14, 3);
-  ctx.fillRect(bx + 5, by + 15, bw - 18, 2);
+
+  const ads = Object.values(S.billboardAds || {})
+    .filter((a) => a && a.text)
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  if (isCenter && ads.length > 0) {
+    const activeAd = ads[Math.floor(time / 4.5) % ads.length];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx + 4, by + 4, bw - 8, bh - 8);
+    ctx.clip();
+    ctx.fillStyle = "#f5c518";
+    ctx.font = '800 6.5px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const msg = `📣 ${activeAd.text} (${activeAd.sellerName || "?"})`;
+    const tw = ctx.measureText(msg).width;
+    const span = tw + (bw - 12);
+    const sx = bx + bw - 6 - ((time * 24) % Math.max(20, span));
+    ctx.fillText(msg, sx, by + 11);
+    ctx.fillStyle = "#59d17a";
+    ctx.font = '600 5.5px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+    ctx.fillText(`📢 ${ads.length} anúncios ativos`, bx + 6, by + 21);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = `rgba(245, 197, 24, ${pulse})`;
+    ctx.fillRect(bx + 5, by + 5, bw - 10, 4);
+    ctx.fillStyle = "#59d17a";
+    ctx.fillRect(bx + 5, by + 11, bw - 14, 3);
+    ctx.fillRect(bx + 5, by + 15, bw - 18, 2);
+  }
   // Gold border (brighter when focused)
   ctx.strokeStyle = focused ? "#ffffff" : "#f5c518";
   ctx.lineWidth = focused ? 2 : 1.5;

@@ -261,6 +261,7 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
     const curEnergy = energy().current;
 
     if (curEnergy < stats.energyCost) {
+      if (actor) triggerPlayerAction(actor, "exhausted");
       toast(t("mines.notEnoughEnergy"), "bad");
       return;
     }

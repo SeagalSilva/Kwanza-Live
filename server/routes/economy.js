@@ -1,6 +1,6 @@
 import { Router } from "express";
 import crypto from "crypto";
-import { dbState, saveDb, MIN_SEED_PACK, normalizeMarketConfig, normalizeAnimalMarketConfig } from "../db.js";
+import { dbState, saveDb, MIN_SEED_PACK, normalizeMarketConfig, normalizeAnimalMarketConfig, normalizeBlacksmithConfig } from "../db.js";
 import { ANIMAL_BY_PRODUCT } from "../../js/data/animals.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { verifyAdsLabToken } from "./captcha.js";
@@ -41,6 +41,11 @@ function ensureAnimalMarketConfig() {
   return dbState.animalMarketConfig;
 }
 
+function ensureBlacksmithConfig() {
+  dbState.blacksmithConfig = normalizeBlacksmithConfig(dbState.blacksmithConfig);
+  return dbState.blacksmithConfig;
+}
+
 async function maybeHydrateMarketFromRtdb(req) {
   const now = Date.now();
   const curTs = Number(dbState.marketUpdatedAt) || 0;
@@ -50,16 +55,18 @@ async function maybeHydrateMarketFromRtdb(req) {
   const idToken = extractBearerToken(req);
   const adminUid = req?.query?.uid || req?.body?.uid || "";
   const rtdbRes = await fetchMarketConfigFromRtdb({ idToken, adminUid });
-  if (rtdbRes && (rtdbRes.crops || rtdbRes.animals)) {
+  if (rtdbRes && (rtdbRes.crops || rtdbRes.animals || rtdbRes.blacksmith)) {
     const rtdbTs = Number(rtdbRes.updatedAt) || 0;
     if (rtdbTs > curTs || (curTs === 0 && rtdbTs > 0)) {
       if (rtdbRes.crops) dbState.marketConfig = normalizeMarketConfig(rtdbRes.crops);
       if (rtdbRes.animals) dbState.animalMarketConfig = normalizeAnimalMarketConfig(rtdbRes.animals);
+      if (rtdbRes.blacksmith) dbState.blacksmithConfig = normalizeBlacksmithConfig(rtdbRes.blacksmith);
       dbState.marketUpdatedAt = rtdbTs;
       saveDb();
     }
   }
   ensureAnimalMarketConfig();
+  ensureBlacksmithConfig();
   return ensureMarketConfig();
 }
 
@@ -75,12 +82,14 @@ const FREE_SEED_STAY_MS = 5000;
 router.get("/market-config", async (req, res) => {
   const crops = await maybeHydrateMarketFromRtdb(req);
   const animals = ensureAnimalMarketConfig();
+  const blacksmith = ensureBlacksmithConfig();
   res.json({
     success: true,
     minPackSize: MIN_SEED_PACK,
     updatedAt: Number(dbState.marketUpdatedAt) || 0,
     crops,
-    animals
+    animals,
+    blacksmith
   });
 });
 
@@ -89,8 +98,12 @@ router.post("/admin/update-market", async (req, res) => {
   if (!auth.ok) {
     return res.status(403).json({ success: false, error: auth.error || "Unauthorized admin" });
   }
-  const { crops, animals } = req.body || {};
-  if ((!crops || typeof crops !== "object") && (!animals || typeof animals !== "object")) {
+  const { crops, animals, blacksmith } = req.body || {};
+  if (
+    (!crops || typeof crops !== "object") &&
+    (!animals || typeof animals !== "object") &&
+    (!blacksmith || typeof blacksmith !== "object")
+  ) {
     return res.status(400).json({ success: false, error: "Invalid market payload" });
   }
 
@@ -161,23 +174,63 @@ router.post("/admin/update-market", async (req, res) => {
     }
   }
 
+  const currentBlacksmith = ensureBlacksmithConfig();
+  if (blacksmith && typeof blacksmith === "object") {
+    if (blacksmith.parts && typeof blacksmith.parts === "object") {
+      for (const [id, cur] of Object.entries(currentBlacksmith.parts)) {
+        const incoming = blacksmith.parts[id];
+        if (!incoming || typeof incoming !== "object") continue;
+        if (incoming.craftFeeBronze !== undefined) {
+          const cf = Math.floor(Number(incoming.craftFeeBronze));
+          if (!Number.isFinite(cf) || cf < 0 || cf > 10_000_000) {
+            return res.status(400).json({ success: false, error: `Invalid craftFeeBronze for ${id}` });
+          }
+          cur.craftFeeBronze = cf;
+        }
+      }
+    }
+    if (blacksmith.tools && typeof blacksmith.tools === "object") {
+      for (const [id, cur] of Object.entries(currentBlacksmith.tools)) {
+        const incoming = blacksmith.tools[id];
+        if (!incoming || typeof incoming !== "object") continue;
+        if (incoming.buyBronze !== undefined) {
+          const bb = Math.floor(Number(incoming.buyBronze));
+          if (!Number.isFinite(bb) || bb < 1 || bb > 10_000_000) {
+            return res.status(400).json({ success: false, error: `Invalid buyBronze for ${id}` });
+          }
+          cur.buyBronze = bb;
+        }
+        if (incoming.craftFeeBronze !== undefined) {
+          const cf = Math.floor(Number(incoming.craftFeeBronze));
+          if (!Number.isFinite(cf) || cf < 0 || cf > 10_000_000) {
+            return res.status(400).json({ success: false, error: `Invalid craftFeeBronze for ${id}` });
+          }
+          cur.craftFeeBronze = cf;
+        }
+      }
+    }
+  }
+
   const ts = Math.max(Date.now(), (Number(dbState.marketUpdatedAt) || 0) + 1);
   dbState.marketConfig = normalizeMarketConfig(current);
   dbState.animalMarketConfig = normalizeAnimalMarketConfig(currentAnimals);
+  dbState.blacksmithConfig = normalizeBlacksmithConfig(currentBlacksmith);
   dbState.marketUpdatedAt = ts;
   lastMarketRtdbSyncMs = Date.now();
   saveDb();
   await pushMarketConfigToRtdb(dbState.marketConfig, ts, {
     idToken: auth.idToken,
     adminUid: auth.uid || req.body?.uid,
-    animals: dbState.animalMarketConfig
+    animals: dbState.animalMarketConfig,
+    blacksmith: dbState.blacksmithConfig
   });
   res.json({
     success: true,
     minPackSize: MIN_SEED_PACK,
     updatedAt: ts,
     crops: dbState.marketConfig,
-    animals: dbState.animalMarketConfig
+    animals: dbState.animalMarketConfig,
+    blacksmith: dbState.blacksmithConfig
   });
 });
 
@@ -244,7 +297,11 @@ const RESOURCE_SELL_PP = {
   wood_elder: 30,
   animal_egg: 6,
   animal_goat_milk: 12,
-  animal_cow_milk: 22
+  animal_cow_milk: 22,
+  fish_sardine: 4,
+  fish_salmon: 10,
+  fish_tuna: 20,
+  fish_golden: 60
 };
 
 // Validate whether selling crops or gathered resources (ores/wood/animal products) for Pool Points is permitted and issue a confirmation token

@@ -48,6 +48,7 @@ export async function sendChat(text) {
   S.chat.messages.push(localMsg);
   if (S.chat.messages.length > 80) S.chat.messages.shift();
   emit("chat", localMsg);
+  emit("localChat", localMsg);
 
   // 1. Post to authoritative server
   try {

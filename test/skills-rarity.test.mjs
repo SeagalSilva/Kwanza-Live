@@ -170,7 +170,7 @@ test("player skill tree levels up cleanly, enforces prerequisites, and grants Lu
   assert.equal(nextSkills.level, 3);
   assert.equal(nextSkills.points, 3);
 
-  // Unlock tier 1 & tier 2 luck + forge + craft
+  // Unlock tier 1 & tier 2/3 across forge, farm, gather, combat, and luck
   const custom = normalizeSkillsState({
     level: 5,
     xp: 0,
@@ -178,12 +178,17 @@ test("player skill tree levels up cleanly, enforces prerequisites, and grants Lu
     unlocked: {
       forge_bellows: 2,
       forge_temper: 1,
-      craft_precision: 2,
-      craft_ergonomics: 2,
-      craft_masterwork: 2,
+      farm_greenthumb: 3,
+      farm_bounty: 2,
+      gather_prospector: 1,
+      gather_lumber: 2,
+      gather_fishing: 2,
+      combat_vigor: 2,
+      combat_striking: 2,
+      combat_cooking: 1,
       luck_clover: 3,
-      luck_prospector: 2,
-      luck_fortune: 1
+      luck_fortune: 2,
+      luck_master: 1
     }
   });
   assert.equal(SKILL_NODE_IDS.length, Object.keys(SKILL_NODES).length);
@@ -192,8 +197,12 @@ test("player skill tree levels up cleanly, enforces prerequisites, and grants Lu
   assert.ok(bonuses.forgeSkillRank > 3);
   assert.ok(bonuses.craftSkillRank >= 5);
   assert.equal(bonuses.extraToolPower, 1);
-  assert.equal(bonuses.extraToolLootPct, 16);
-  assert.ok(bonuses.gatherXpMult > 1.2);
+  assert.equal(bonuses.extraToolLootPct, 14);
+  assert.ok(bonuses.gatherXpMult >= 1.2);
+  assert.equal(bonuses.maxHpBonus, 50);
+  assert.equal(bonuses.attackDmgBonus, 8);
+  assert.equal(bonuses.fishingBonusPct, 12);
+  assert.equal(bonuses.critChancePct, 6);
 });
 
 test("Blacksmith areas are strictly separated and modal header fixes literal <svg> rendering bug", () => {

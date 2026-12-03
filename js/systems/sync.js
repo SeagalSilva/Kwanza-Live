@@ -52,7 +52,9 @@ export function startSync(uid) {
           tools: {
             pickaxe: v.tools?.pickaxe || null,
             axe: v.tools?.axe || null,
-            rod: v.tools?.rod || null
+            rod: v.tools?.rod || null,
+            sword: v.tools?.sword || null,
+            armor: v.tools?.armor || null
           },
           skills: normalizeSkillsState(v.skills),
           energy: { current: 100, max: 100, lastRegen: Date.now(), ...(v.energy || {}) },
@@ -89,8 +91,19 @@ export function startSync(uid) {
     offs.push(onValue(ref(db, "world/govState"), (s) => {
       const v = s.val();
       if (v && typeof v === "object") {
-        if ((v.marketConfig && typeof v.marketConfig === "object") || (v.animalMarketConfig && typeof v.animalMarketConfig === "object")) {
-          applyServerMarketIfChanged(v.marketConfig, v.marketUpdatedAt, v.animalMarketConfig);
+        if (
+          (v.marketConfig && typeof v.marketConfig === "object") ||
+          (v.animalMarketConfig && typeof v.animalMarketConfig === "object") ||
+          (v.blacksmithConfig && typeof v.blacksmithConfig === "object")
+        ) {
+          applyServerMarketIfChanged(v.marketConfig, v.marketUpdatedAt, v.animalMarketConfig, v.blacksmithConfig);
+        }
+        if (v.billboardAds && typeof v.billboardAds === "object") {
+          S.billboardAds = v.billboardAds;
+          emit("billboardAds");
+        } else {
+          S.billboardAds = {};
+          emit("billboardAds");
         }
         if (v.signBannerBroadcast && typeof v.signBannerBroadcast === "object") {
           handleServerBannerBroadcast(v.signBannerBroadcast);
@@ -103,6 +116,10 @@ export function startSync(uid) {
     listen(query(ref(db, "market/listings"), orderByChild("createdAt"), limitToLast(200)), (s) => {
       S.listings = s.val() || {};
       emit("listings");
+    });
+    listen(query(ref(db, "market/buyOrders"), orderByChild("createdAt"), limitToLast(200)), (s) => {
+      S.buyOrders = s.val() || {};
+      emit("buyOrders");
     });
 
     // Money from items sold to other players arrives in the inbox.

@@ -10,6 +10,7 @@
   <meta property="og:title" content="Kwanza Live">
   <meta property="og:description" content="Multiplayer 2D farming world with planting, harvesting, trading, and private lands.">
   <meta name="website-verification" content="6b07e1bd0671159daf9f9d83">
+  <meta name="bitmedia-site-verification" content="d8df48fefc9ad62e1378d7b71cc730f1" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🌽%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/screens.css">
@@ -104,7 +105,7 @@
         <button id="btn-exit-edit" class="btn gold small" type="button"></button>
       </div>
 
-      <div class="hud-me">
+      <div class="hud-me" id="hud-me-btn" role="button" tabindex="0">
         <canvas id="hud-portrait" width="112" height="112"></canvas>
         <div class="hud-me-info">
           <strong id="hud-name"></strong>
@@ -112,6 +113,7 @@
         </div>
       </div>
       <div id="hud-utc" class="hud-utc" title="UTC"></div>
+      <div id="hud-emotes" class="hud-emotes"></div>
 
       <div id="game-ad-timer" class="game-ad-timer" aria-hidden="true" role="timer" aria-live="off">
         <div class="game-ad-timer-dial" aria-hidden="true">

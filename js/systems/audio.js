@@ -254,3 +254,15 @@ export function playAnvilForge() {
   tone(2093.0, 1760, 0.18, { type: "sine", gain: 0.12, delay: 0.01 });
   tone(1318.5, 1174.7, 0.16, { type: "triangle", gain: 0.15, delay: 0.14 });
 }
+
+/** Gentle water splash when casting the fishing line. */
+export function playWaterSplash() {
+  tone(320, 160, 0.11, { type: "sine", gain: 0.12, delay: 0 });
+  tone(480, 260, 0.09, { type: "triangle", gain: 0.09, delay: 0.04 });
+}
+
+/** Cheerful arpeggio when reeling in a caught fish. */
+export function playFishCatch() {
+  tone(523.25, 659.25, 0.09, { type: "triangle", gain: 0.13, delay: 0 });
+  tone(783.99, 1046.5, 0.14, { type: "sine", gain: 0.14, delay: 0.06 });
+}

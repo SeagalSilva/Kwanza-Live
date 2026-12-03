@@ -77,13 +77,14 @@ export async function authorizeAdminRequest(req) {
   return { ok: false, error: "Unauthorized admin", idToken: "" };
 }
 
-import { dbState, normalizeMarketConfig, normalizeAnimalMarketConfig } from "../db.js";
+import { dbState, normalizeMarketConfig, normalizeAnimalMarketConfig, normalizeBlacksmithConfig } from "../db.js";
 
 export function buildRtdbGovSnapshot(govState, extra = {}) {
   if (!govState || typeof govState !== "object") return null;
   const dbHasMarket = (Number(dbState.marketUpdatedAt) || 0) > 0;
   const rawMarket = extra.marketConfig || govState.marketConfig || (dbHasMarket ? dbState.marketConfig : null);
   const rawAnimals = extra.animalMarketConfig || govState.animalMarketConfig || (dbHasMarket ? dbState.animalMarketConfig : null);
+  const rawBlacksmith = extra.blacksmithConfig || govState.blacksmithConfig || (dbHasMarket ? dbState.blacksmithConfig : null);
   const rawMarketUpdatedAt = Number(extra.marketUpdatedAt ?? govState.marketUpdatedAt ?? (dbHasMarket ? dbState.marketUpdatedAt : 0)) || 0;
   const snap = {
     president: govState.president || null,
@@ -107,6 +108,10 @@ export function buildRtdbGovSnapshot(govState, extra = {}) {
   }
   if (rawAnimals && typeof rawAnimals === "object") {
     snap.animalMarketConfig = normalizeAnimalMarketConfig(rawAnimals);
+    snap.marketUpdatedAt = rawMarketUpdatedAt;
+  }
+  if (rawBlacksmith && typeof rawBlacksmith === "object") {
+    snap.blacksmithConfig = normalizeBlacksmithConfig(rawBlacksmith);
     snap.marketUpdatedAt = rawMarketUpdatedAt;
   }
   return snap;
@@ -193,11 +198,12 @@ export async function fetchGovStateFromRtdb({ idToken = "", adminUid = "" } = {}
   return null;
 }
 
-export async function pushMarketConfigToRtdb(crops, updatedAt, { idToken = "", adminUid = "", animals = null } = {}) {
+export async function pushMarketConfigToRtdb(crops, updatedAt, { idToken = "", adminUid = "", animals = null, blacksmith = null } = {}) {
   const auth = idToken || FIREBASE_DB_SECRET;
-  if (!auth || !crops || typeof crops !== "object") return false;
-  const normalized = normalizeMarketConfig(crops);
+  if (!auth) return false;
+  const normalized = normalizeMarketConfig(crops || dbState.marketConfig);
   const normalizedAnimals = normalizeAnimalMarketConfig(animals || dbState.animalMarketConfig);
+  const normalizedBlacksmith = normalizeBlacksmithConfig(blacksmith || dbState.blacksmithConfig);
   const ts = Number(updatedAt) || Date.now();
   let persisted = false;
 
@@ -205,6 +211,7 @@ export async function pushMarketConfigToRtdb(crops, updatedAt, { idToken = "", a
     if (await rtdbPatch("world/govState", {
       marketConfig: normalized,
       animalMarketConfig: normalizedAnimals,
+      blacksmithConfig: normalizedBlacksmith,
       marketUpdatedAt: ts
     }, auth)) {
       persisted = true;
@@ -215,7 +222,7 @@ export async function pushMarketConfigToRtdb(crops, updatedAt, { idToken = "", a
     try {
       if (await rtdbPut(
         `users/${encodeURIComponent(adminUid)}/save/adminMarketConfig`,
-        { crops: normalized, animals: normalizedAnimals, updatedAt: ts },
+        { crops: normalized, animals: normalizedAnimals, blacksmith: normalizedBlacksmith, updatedAt: ts },
         idToken
       )) {
         persisted = true;
@@ -232,16 +239,19 @@ export async function fetchMarketConfigFromRtdb({ idToken = "", adminUid = "" } 
 
   let worldCrops = null;
   let worldAnimals = null;
+  let worldBlacksmith = null;
   let worldTs = 0;
   try {
-    const [c, a, t] = await Promise.all([
+    const [c, a, b, t] = await Promise.all([
       rtdbGet("world/govState/marketConfig", auth),
       rtdbGet("world/govState/animalMarketConfig", auth),
+      rtdbGet("world/govState/blacksmithConfig", auth),
       rtdbGet("world/govState/marketUpdatedAt", auth)
     ]);
-    if ((c && typeof c === "object") || (a && typeof a === "object")) {
+    if ((c && typeof c === "object") || (a && typeof a === "object") || (b && typeof b === "object")) {
       worldCrops = c && typeof c === "object" ? c : null;
       worldAnimals = a && typeof a === "object" ? a : null;
+      worldBlacksmith = b && typeof b === "object" ? b : null;
       worldTs = Number(t) || 0;
     }
   } catch (_) {}
@@ -254,24 +264,27 @@ export async function fetchMarketConfigFromRtdb({ idToken = "", adminUid = "" } 
   }
 
   const adminTs = Number(adminNode?.updatedAt) || 0;
-  if ((adminNode?.crops || adminNode?.animals) && adminTs > worldTs) {
+  if ((adminNode?.crops || adminNode?.animals || adminNode?.blacksmith) && adminTs > worldTs) {
     return {
       crops: normalizeMarketConfig(adminNode.crops),
       animals: normalizeAnimalMarketConfig(adminNode.animals),
+      blacksmith: normalizeBlacksmithConfig(adminNode.blacksmith),
       updatedAt: adminTs
     };
   }
-  if (worldCrops || worldAnimals) {
+  if (worldCrops || worldAnimals || worldBlacksmith) {
     return {
       crops: normalizeMarketConfig(worldCrops),
       animals: normalizeAnimalMarketConfig(worldAnimals),
+      blacksmith: normalizeBlacksmithConfig(worldBlacksmith),
       updatedAt: worldTs
     };
   }
-  if (adminNode?.crops || adminNode?.animals) {
+  if (adminNode?.crops || adminNode?.animals || adminNode?.blacksmith) {
     return {
       crops: normalizeMarketConfig(adminNode.crops),
       animals: normalizeAnimalMarketConfig(adminNode.animals),
+      blacksmith: normalizeBlacksmithConfig(adminNode.blacksmith),
       updatedAt: adminTs
     };
   }

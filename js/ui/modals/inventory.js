@@ -30,11 +30,9 @@ export function openInventory() {
         </div>`;
       };
 
-      const curPick = equippedTool("pickaxe");
-      const curAxe = equippedTool("axe");
       const ownedTools = listOwnedToolVariants(invMap);
       const toolsHtml = ownedTools.map(({ itemId, qty, spec }) => {
-        const isEq = curPick === itemId || curAxe === itemId;
+        const isEq = equippedTool(spec.category) === itemId;
         const rar = RARITIES[spec.rarity] || RARITIES.common;
         const cls = TOOL_CLASSES[spec.itemClass] || TOOL_CLASSES.C;
         return `<div class="row">

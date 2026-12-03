@@ -25,7 +25,7 @@
   "nextMsgId": 7,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
@@ -168,8 +168,20 @@
       ],
       "pendingTx": {},
       "pendingClaim": null,
-      "dailyReadyToClaimBronze": 0,
+      "dailyReadyToClaimBronze": 8945,
       "dailyHistory": [
+        {
+          "date": "2026-12-02",
+          "rank": 1,
+          "participantsCount": 6,
+          "points": 223629,
+          "bronzeEarned": 8945,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796256000000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "date": "2026-12-01",
           "rank": 1,
@@ -256,7 +268,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -292,7 +304,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -328,7 +340,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -357,7 +369,7 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 5614,
       "history": [
@@ -398,11 +410,23 @@
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 9,
+      "dailyReadyToClaimBronze": 7178,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
       "dailyHistory": [
+        {
+          "date": "2026-12-02",
+          "rank": 2,
+          "participantsCount": 6,
+          "points": 179215,
+          "bronzeEarned": 7169,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796256000000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "date": "2026-12-01",
           "rank": 3,
@@ -420,10 +444,18 @@
       "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997909,
-      "depositedPP": 3465,
-      "readyToClaimBronze": 678,
+      "cycleId": 997923,
+      "depositedPP": 0,
+      "readyToClaimBronze": 851,
       "history": [
+        {
+          "cycleId": 997909,
+          "depositedPP": 3465,
+          "bronzeEarned": 173,
+          "completedAt": 1796238000000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997908,
           "depositedPP": 5418,
@@ -469,11 +501,23 @@
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 26,
+      "dailyReadyToClaimBronze": 710,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
       "dailyHistory": [
+        {
+          "date": "2026-12-02",
+          "rank": 3,
+          "participantsCount": 6,
+          "points": 17098,
+          "bronzeEarned": 684,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796256000000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "date": "2026-12-01",
           "rank": 2,
@@ -488,10 +532,10 @@
         }
       ],
       "name": "KennyCosta",
-      "firstDepositedAt": 1796236433000
+      "firstDepositedAt": 0
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -516,11 +560,23 @@
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 63,
+      "dailyReadyToClaimBronze": 682,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
       "dailyHistory": [
+        {
+          "date": "2026-12-02",
+          "rank": 4,
+          "participantsCount": 6,
+          "points": 15469,
+          "bronzeEarned": 619,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796256000000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "date": "2026-12-01",
           "rank": 2,
@@ -538,7 +594,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -554,7 +610,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -562,16 +618,29 @@
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 0,
+      "dailyReadyToClaimBronze": 9,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
-      "dailyHistory": [],
+      "dailyHistory": [
+        {
+          "date": "2026-12-02",
+          "rank": 6,
+          "participantsCount": 6,
+          "points": 236,
+          "bronzeEarned": 9,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796256000000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
       "name": "FersonSantos23",
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997909,
+      "cycleId": 997923,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -588,11 +657,24 @@
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 0,
+      "dailyReadyToClaimBronze": 251,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
-      "dailyHistory": [],
+      "dailyHistory": [
+        {
+          "date": "2026-12-02",
+          "rank": 5,
+          "participantsCount": 6,
+          "points": 6279,
+          "bronzeEarned": 251,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796256000000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
       "name": "Imad",
       "firstDepositedAt": 0
     }
@@ -1078,7 +1160,7 @@
         }
       },
       "2026-12-02": {
-        "settled": false,
+        "settled": true,
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
@@ -1134,6 +1216,14 @@
             "firstEarnedAt": 1796229724669,
             "updatedAt": 1796230828792
           }
+        },
+        "settledAt": 1796256000000,
+        "summary": {
+          "participantsCount": 6,
+          "totalPoints": 441926,
+          "poolBronze": 17677,
+          "topCount": 6,
+          "ruleTier": "under11"
         }
       }
     },

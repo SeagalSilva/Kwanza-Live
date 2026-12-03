@@ -193,6 +193,30 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       backArmRot = sgn * 0.55 * rec;
       armRaiseY = 1.2 * rec;
     }
+  } else if (actKind === "attack") {
+    const sgn = dir === "left" ? -1 : 1;
+    const sw = Math.sin(actT * Math.PI);
+    frontArmRot = sgn * (-1.3 + sw * 2.5);
+    backArmRot = -sgn * sw * 0.6;
+    armRaiseY = -sw * 2.4;
+  } else if (actKind === "fish") {
+    const sgn = dir === "left" ? -1 : 1;
+    const cast = actT < 0.35 ? actT / 0.35 : 1 - (actT - 0.35) * 0.18;
+    frontArmRot = sgn * (-0.9 + cast * 1.35);
+    armRaiseY = -cast * 2.0;
+  } else if (actKind === "wave") {
+    const waveOsc = Math.sin(actT * Math.PI * 5);
+    frontArmRot = -2.45 + waveOsc * 0.45;
+    armRaiseY = -4.2;
+  } else if (actKind === "exhausted") {
+    frontArmRot = 0.25;
+    backArmRot = -0.25;
+    armRaiseY = 3.0;
+  } else if (actKind === "talk" || actKind === "emote") {
+    const g = Math.sin(actT * Math.PI * 4);
+    frontArmRot = g * 0.35;
+    backArmRot = -g * 0.28;
+    armRaiseY = -1.2;
   }
 
   const drawArm = (ax, yShift, rot = 0) => {
@@ -454,6 +478,100 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     ctx.beginPath(); ctx.ellipse(bx - 2, by, 4.2, 2.4, -0.4, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#ffe066";
     ctx.beginPath(); ctx.ellipse(bx + 2, by - 1, 3.6, 2.2, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  } else if (actKind === "attack") {
+    const sgn = dir === "left" ? -1 : 1;
+    const toolSpec = action?.toolId ? TOOLS[action.toolId.split("--")[0]] : null;
+    const bladeCol = toolSpec?.bladeColor || "#dce6ed";
+    const bladeHi = toolSpec?.bladeHi || "#ffffff";
+    const pivotX = dir === "left" ? -6.8 : dir === "right" ? 6.8 : 6.4;
+    const pivotY = dir === "up" ? -20 : -16;
+    const swAngle = sgn * (-1.35 + actT * 2.75);
+
+    if (actT >= 0.2 && actT <= 0.8) {
+      ctx.save();
+      ctx.globalAlpha = Math.sin(((actT - 0.2) / 0.6) * Math.PI) * 0.78;
+      ctx.strokeStyle = bladeHi;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      if (dir === "left") ctx.arc(pivotX, pivotY, 19, Math.PI * 0.75, Math.PI * 1.45);
+      else ctx.arc(pivotX, pivotY, 19, -Math.PI * 0.45, Math.PI * 0.25);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(pivotX, pivotY);
+    ctx.rotate(swAngle);
+    rrect(-1.1, -3.5, 2.2, 5.5, 0.8, "#5c3a21", outline, 0.6);
+    rrect(-3.6, -4.4, 7.2, 2.0, 0.7, "#f5c518", outline, 0.6);
+    ctx.fillStyle = bladeCol;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(-1.8, -4.4);
+    ctx.lineTo(-1.4, -18.5);
+    ctx.lineTo(0, -22.2);
+    ctx.lineTo(1.4, -18.5);
+    ctx.lineTo(1.8, -4.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = bladeHi;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(0, -5.5); ctx.lineTo(0, -19.5); ctx.stroke();
+    ctx.restore();
+  } else if (actKind === "fish") {
+    const sgn = dir === "left" ? -1 : 1;
+    const rodBaseId = action?.toolId ? action.toolId.split("--")[0] : "";
+    const toolSpec = rodBaseId ? TOOLS[rodBaseId] : null;
+    const rodCol = toolSpec?.bladeColor || "#8d582c";
+    const pivotX = dir === "left" ? -6.5 : dir === "right" ? 6.5 : 5.8;
+    const pivotY = dir === "up" ? -19 : -15.5;
+    const castAng = actT < 0.35 ? sgn * (-0.9 + (actT / 0.35) * 1.55) : sgn * (0.65 + Math.sin(actT * Math.PI * 3) * 0.08);
+    const tipDist = 23;
+    const tipX = pivotX + Math.sin(castAng) * tipDist;
+    const tipY = pivotY - Math.cos(castAng) * tipDist;
+
+    ctx.save();
+    ctx.translate(pivotX, pivotY);
+    ctx.rotate(castAng);
+    rrect(-1.2, -tipDist, 2.4, tipDist + 1, 1, rodCol, outline, 0.65);
+    ctx.restore();
+
+    const lineDx = dir === "left" ? -14 : dir === "right" ? 14 : (dir === "up" ? 0 : 8);
+    const lineDy = dir === "up" ? -10 : 12;
+    const bobX = tipX + lineDx;
+    const bobY = pivotY + lineDy;
+    ctx.save();
+    ctx.strokeStyle = "rgba(225, 245, 254, 0.85)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.quadraticCurveTo((tipX + bobX) / 2, tipY + 6, bobX, bobY);
+    ctx.stroke();
+    circle(bobX, bobY, 2.0, "#ff5252", "#ffffff", 0.7);
+    ctx.restore();
+  } else if (actKind === "exhausted") {
+    const dropY = -33 + (actT * 10) % 8;
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = "#4fc3f7";
+    ctx.beginPath();
+    ctx.moveTo(sx + 7.5, dropY - 3);
+    ctx.quadraticCurveTo(sx + 10, dropY + 1, sx + 7.5, dropY + 2.5);
+    ctx.quadraticCurveTo(sx + 5, dropY + 1, sx + 7.5, dropY - 3);
+    ctx.fill();
+    ctx.restore();
+  } else if (actKind === "wave" || actKind === "emote" || actKind === "talk") {
+    const badgeEmoji = action?.emoji || (actKind === "wave" ? "👋" : actKind === "talk" ? "💬" : "✨");
+    const floatY = -43 - Math.sin(actT * Math.PI) * 5;
+    ctx.save();
+    ctx.globalAlpha = actT > 0.8 ? (1 - actT) / 0.2 : 1;
+    ctx.font = '12px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(badgeEmoji, sx, floatY);
     ctx.restore();
   }
 

@@ -117,7 +117,12 @@ const UI_SVGS = {
     <circle cx="8" cy="12.8" r="2.8" fill="#ff7a29" stroke="#5e2100" stroke-width="1.3"/>
     <circle cx="24" cy="9.5" r="2.8" fill="#3fa9f5" stroke="#0c4169" stroke-width="1.3"/>
     <circle cx="16" cy="25.5" r="2.6" fill="#59d17a" stroke="#164725" stroke-width="1.3"/>
-  `, "gi-ui-skills")
+  `, "gi-ui-skills"),
+  profile: wrapSvg("0 0 32 32", `
+    <path d="M16 4l9.5 3.5v8c0 6.2-4 10.6-9.5 12.5-5.5-1.9-9.5-6.3-9.5-12.5v-8L16 4Z" fill="#2c5c3f" stroke="#f5c518" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="16" cy="12.5" r="3.4" fill="#ffe680"/>
+    <path d="M10.5 21.5c1.1-2.8 3.1-4 5.5-4s4.4 1.2 5.5 4" stroke="#ffe680" stroke-width="2" stroke-linecap="round"/>
+  `, "gi-ui-profile")
 };
 
 export function svgUiIcon(kind) {
@@ -216,6 +221,35 @@ const RESOURCE_SVGS = {
     <path d="M12.5 7.5h7l3 6.5v11.5a2.5 2.5 0 0 1-2.5 2.5H12a2.5 2.5 0 0 1-2.5-2.5V14l3-6.5Z" fill="#edf6fc" stroke="#466982" stroke-width="1.6" stroke-linejoin="round"/>
     <path d="M10.5 14.5h11v10.5a1.5 1.5 0 0 1-1.5 1.5h-8a1.5 1.5 0 0 1-1.5-1.5V14.5Z" fill="#ffffff"/>
     <path d="M13 18h6M13 21h4" stroke="#6aa5d1" stroke-width="1.5" stroke-linecap="round"/>
+  `),
+
+  // Fish resources
+  fish_sardine: wrapSvg("0 0 32 32", `
+    <path d="M5 17c4-4.5 10.5-5.5 16.5-2.5L27 11v12l-5.5-3.5C15.5 22.5 9 21.5 5 17Z" fill="#6ab7e6" stroke="#1d4d6e" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M8 16.5c4-2.5 8.5-2.5 12-.5" stroke="#d9f2ff" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="10.5" cy="16" r="1.4" fill="#102536"/>
+    <circle cx="10.1" cy="15.6" r="0.5" fill="#ffffff"/>
+  `),
+  fish_salmon: wrapSvg("0 0 32 32", `
+    <path d="M4.5 17c4.5-5 11.5-6 17.5-2.8L27.5 10v14L22 19.8C16 23 9 22 4.5 17Z" fill="#eb7357" stroke="#6e2314" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M8.5 14.5c3.8-2 8.2-2 11.5-.3" stroke="#ffbeab" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M14 14v6M17.5 14.5v5" stroke="#ffd8cc" stroke-width="1.2" stroke-linecap="round"/>
+    <circle cx="9.8" cy="16.2" r="1.4" fill="#1f0b07"/>
+    <circle cx="9.4" cy="15.8" r="0.5" fill="#ffffff"/>
+  `),
+  fish_tuna: wrapSvg("0 0 32 32", `
+    <path d="M4 16.5c4.5-5.5 12-6.5 18.5-2.5L28 9.5v14l-5.5-4.5C16 23 8.5 22 4 16.5Z" fill="#2c6eb5" stroke="#112b4a" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M8 17c4 2.8 9 2.8 13 .5" fill="#a8d8f5"/>
+    <path d="M13 10.5l3-3.5 2 3.8" fill="#468bd6" stroke="#112b4a" stroke-width="1.2" stroke-linejoin="round"/>
+    <circle cx="9.2" cy="15.5" r="1.5" fill="#0d1c2e"/>
+    <circle cx="8.8" cy="15" r="0.55" fill="#ffffff"/>
+  `),
+  fish_golden: wrapSvg("0 0 32 32", `
+    <path d="M4.5 17c4.5-5.2 11.5-6.2 17.5-2.5L27.5 10v14L22 19.5C16 23.2 9 22.2 4.5 17Z" fill="#f5c518" stroke="#755200" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M8.5 15c3.8-2.2 8.5-2.2 12-.4" stroke="#fff6b8" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M15 6v3M13.5 7.5h3M24 5.5v3M22.5 7h3" stroke="#fff4a3" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="9.8" cy="16.2" r="1.4" fill="#3b2600"/>
+    <circle cx="9.4" cy="15.8" r="0.5" fill="#ffffff"/>
   `)
 };
 
@@ -277,6 +311,33 @@ export function svgToolIcon(category, tier) {
       <path d="M14.5 9.5C18 6 24 6.5 27 11.5c-2.2 3.5-5.8 5.2-10.2 5l-2.3-7Z" fill="${p.main}" stroke="${p.dark}" stroke-width="1.7" stroke-linejoin="round"/>
       <path d="M23.5 8.5c2 1.6 3 3.2 2.4 5.2" stroke="${p.hi}" stroke-width="1.8" stroke-linecap="round"/>
       <circle cx="17" cy="12" r="1.4" fill="${p.hi}"/>
+    `);
+  }
+  if (category === "rod") {
+    return wrapSvg("0 0 32 32", `
+      <path d="M6 27C10 19 15 11 23.5 6" stroke="${p.handle}" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M15.5 14C18 10.5 21 7.8 24.5 6.2" stroke="${p.main}" stroke-width="2" stroke-linecap="round"/>
+      <path d="M24 6.5V18" stroke="#dbeeff" stroke-width="1.2" stroke-dasharray="1.8 1.5"/>
+      <circle cx="24" cy="20" r="2.6" fill="#e74c3c" stroke="#5c140c" stroke-width="1.1"/>
+      <path d="M21.8 20h4.4" stroke="#ffffff" stroke-width="1.1"/>
+      <circle cx="11.5" cy="20" r="2.2" fill="${p.main}" stroke="${p.dark}" stroke-width="1.2"/>
+    `);
+  }
+  if (category === "sword") {
+    return wrapSvg("0 0 32 32", `
+      <path d="M25.5 5.5l-11 11 2.8 2.8 11-11.2-2.8-2.6Z" fill="${p.main}" stroke="${p.dark}" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M25.5 6.5l-9.5 9.5" stroke="${p.hi}" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M11.5 16.5l5 5-1.6 1.6-5-5 1.6-1.6Z" fill="#f5c518" stroke="#593b00" stroke-width="1.2"/>
+      <path d="M7 25.5l4-4 1.8 1.8-4 4L7 25.5Z" fill="${p.handle}" stroke="#2b1709" stroke-width="1.3"/>
+      <circle cx="6.8" cy="25.8" r="1.7" fill="#f5c518" stroke="#593b00" stroke-width="1"/>
+    `);
+  }
+  if (category === "armor") {
+    return wrapSvg("0 0 32 32", `
+      <path d="M10 6h4l2 2.5L18 6h4l4 4.5-2.5 4.5v11h-15V15L6 10.5 10 6Z" fill="${p.main}" stroke="${p.dark}" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M16 9v16" stroke="${p.dark}" stroke-width="1.2" stroke-opacity="0.5"/>
+      <path d="M11 11.5l3.5 2M21 11.5l-3.5 2" stroke="${p.hi}" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="16" cy="14" r="2.1" fill="${p.hi}" stroke="${p.dark}" stroke-width="1"/>
     `);
   }
   return wrapSvg("0 0 32 32", `

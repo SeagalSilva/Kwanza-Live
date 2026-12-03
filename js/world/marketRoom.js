@@ -1,4 +1,4 @@
-// Walkable interior room for the Players' Bazaar / Market ("Mercado do Jogador").
+// Walkable interior room for the Players' Bazaar ("Mercado do Jogador") with separate Buy, Sell, Manage/Orders, and Billboard counters.
 import { TILE } from "../config.js";
 import { S } from "../state.js";
 import { t } from "../i18n.js";
@@ -6,6 +6,7 @@ import { playEnterBuilding } from "../systems/audio.js";
 import { openPlayerMarket } from "../ui/modals/playerMarket.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
+import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 
 export const MARKET_ROOM_W = 20;
 export const MARKET_ROOM_H = 14;
@@ -26,8 +27,10 @@ export const MARKET_NPCS = [
 ];
 
 const STALLS = [
-  { x: 4, y: 6, w: 3, h: 2 },
-  { x: 13, y: 6, w: 3, h: 2 }
+  { id: "buy",       tab: "browse",    x: 3,  y: 6, w: 3, h: 2, labelKey: "market.stallBuy",       color: "#2ecc71", approach: { x: 6.7, y: 7.0 } },
+  { id: "sell",      tab: "sell",      x: 14, y: 6, w: 3, h: 2, labelKey: "market.stallSell",      color: "#e67e22", approach: { x: 13.3, y: 7.0 } },
+  { id: "manage",    tab: "orders",    x: 3,  y: 3, w: 3, h: 1.5, labelKey: "market.stallManage",  color: "#3498db", approach: { x: 4.5, y: 5.1 } },
+  { id: "billboard", tab: "billboard", x: 14, y: 3, w: 3, h: 1.5, labelKey: "market.stallBillboard", color: "#f5c518", approach: { x: 15.5, y: 5.1 } }
 ];
 
 const NPC_CYCLE_MS = 22000;
@@ -43,13 +46,34 @@ function getNpcBubble(npc, nowMs) {
   return { text: t(npc.lines[cycleIdx % npc.lines.length]), alpha };
 }
 
+function drawBadge(ctx, text, x, y, bg, fg, border = "#f5c518") {
+  ctx.save();
+  ctx.font = '700 10px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+  const w = ctx.measureText(text).width + 12;
+  const h = 18;
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x - w / 2, y - h / 2, w, h, 5);
+  else ctx.rect(x - w / 2, y - h / 2, w, h);
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = fg;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
 export function isMarketRoomBlocked(tx, ty) {
   if (tx < 1 || ty < 1 || tx >= MARKET_ROOM_W - 1 || ty >= MARKET_ROOM_H - 1) {
     if (ty === MARKET_ROOM_H - 1 && (tx === 9 || tx === 10)) return false;
     return true;
   }
+  if (ty <= 1) return true;
   for (const s of STALLS) {
-    if (tx >= s.x && tx < s.x + s.w && ty >= s.y && ty < s.y + s.h) return true;
+    if (tx >= s.x && tx < s.x + s.w && ty >= Math.floor(s.y) && ty < Math.ceil(s.y + s.h)) return true;
   }
   if (Math.abs(tx - 10) <= 1 && Math.abs(ty - 4) <= 1) return true;
   return false;
@@ -79,6 +103,11 @@ export function exitMarketRoom(me, exitBuilding) {
 }
 
 export function computeMarketFocus(me) {
+  for (const st of STALLS) {
+    if (Math.hypot(me.x - st.approach.x, me.y - st.approach.y) < 1.65) {
+      return { kind: "stall", stall: st };
+    }
+  }
   for (const npc of MARKET_NPCS) {
     if (Math.hypot(me.x - npc.x, me.y - npc.y) < 2.1) {
       return { kind: "npc", npc };
@@ -93,6 +122,7 @@ export function computeMarketFocus(me) {
 export function focusLabelMarket(f) {
   if (!f) return null;
   if (f.kind === "exit") return t("forest.exitToTown");
+  if (f.kind === "stall") return t(f.stall.labelKey);
   if (f.kind === "npc") return `🏪 ${t("act.open", { place: t("place.bazaar") })}`;
   return null;
 }
@@ -103,9 +133,14 @@ export function performMarketAction(f, handleLeave) {
     handleLeave();
     return;
   }
+  if (f.kind === "stall") {
+    playEnterBuilding();
+    openPlayerMarket(f.stall.tab);
+    return;
+  }
   if (f.kind === "npc") {
     playEnterBuilding();
-    openPlayerMarket();
+    openPlayerMarket("browse");
   }
 }
 
@@ -115,9 +150,16 @@ export function handleMarketTap(wx, wy, me) {
     me.pending = { kind: "exit" };
     return;
   }
+  for (const st of STALLS) {
+    if (wx >= st.x - 0.3 && wx <= st.x + st.w + 0.3 && wy >= st.y - 0.3 && wy <= st.y + st.h + 0.3) {
+      me.target = { ...st.approach };
+      me.pending = { kind: "stall", stall: st };
+      return;
+    }
+  }
   for (const npc of MARKET_NPCS) {
     if (Math.hypot(wx - npc.x, wy - npc.y) < 1.6) {
-      me.target = { x: npc.x, y: npc.y + 0.6 };
+      me.target = { x: npc.x, y: npc.y + 1.2 };
       me.pending = { kind: "npc", npc };
       return;
     }
@@ -133,10 +175,17 @@ export function tickMarketPending(me, handleLeave) {
     me.pending = null; me.target = null; handleLeave();
     return;
   }
-  if (p.kind === "npc" && Math.hypot(me.x - p.npc.x, me.y - (p.npc.y + 0.6)) <= 1.2) {
+  if (p.kind === "stall" && Math.hypot(me.x - p.stall.approach.x, me.y - p.stall.approach.y) <= 1.1) {
+    const tab = p.stall.tab;
+    me.pending = null; me.target = null;
+    playEnterBuilding();
+    openPlayerMarket(tab);
+    return;
+  }
+  if (p.kind === "npc" && Math.hypot(me.x - p.npc.x, me.y - (p.npc.y + 1.2)) <= 1.2) {
     me.pending = null; me.target = null; me.dir = "up";
     playEnterBuilding();
-    openPlayerMarket();
+    openPlayerMarket("browse");
   }
 }
 
@@ -155,26 +204,48 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
   const s = dpr * zoom;
   ctx.setTransform(s, 0, 0, s, -cx * s, -cy * s);
 
-  for (let ty = 1; ty < MARKET_ROOM_H - 1; ty++) {
-    for (let tx = 1; tx < MARKET_ROOM_W - 1; tx++) {
+  for (let ty = 0; ty < MARKET_ROOM_H; ty++) {
+    for (let tx = 0; tx < MARKET_ROOM_W; tx++) {
       const x = tx * TILE, y = ty * TILE;
-      ctx.fillStyle = (tx + ty) % 2 ? "#c4a47c" : "#b8976f";
-      ctx.fillRect(x, y, TILE, TILE);
+      const isDoor = ty === MARKET_ROOM_H - 1 && (tx === 9 || tx === 10);
+      const isWall = tx === 0 || tx === MARKET_ROOM_W - 1 || ty <= 1 || (ty === MARKET_ROOM_H - 1 && !isDoor);
+      if (isWall) {
+        ctx.fillStyle = ty <= 1 ? "#3c2718" : "#2b1c11";
+        ctx.fillRect(x, y, TILE, TILE);
+      } else if (isDoor) {
+        ctx.fillStyle = "#7a5332";
+        ctx.fillRect(x, y, TILE, TILE);
+      } else {
+        ctx.fillStyle = (tx + ty) % 2 ? "#c4a47c" : "#b8976f";
+        ctx.fillRect(x, y, TILE, TILE);
+      }
     }
   }
 
-  ctx.fillStyle = "#38200f";
-  ctx.fillRect(0, 0, worldW, TILE * 1.5);
+  // Central Bazaar Carpet Runner
+  ctx.fillStyle = "rgba(155, 34, 38, 0.38)";
+  ctx.fillRect(8.5 * TILE, 5.2 * TILE, 3 * TILE, 7.6 * TILE);
+  ctx.strokeStyle = "rgba(245, 197, 24, 0.55)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(8.5 * TILE, 5.2 * TILE, 3 * TILE, 7.6 * TILE);
+
+  // Exit badge
+  drawBadge(ctx, `🚪 ${t("cas.exitRoom")}`, 10 * TILE, (MARKET_ROOM_H - 0.55) * TILE, "rgba(14,23,18,0.88)", "#f5c518", "#f5c518");
 
   const entities = [];
   for (const st of STALLS) {
     entities.push({
       y: (st.y + st.h) * TILE,
       draw: () => {
+        const sx = st.x * TILE, sy = st.y * TILE, sw = st.w * TILE, sh = st.h * TILE;
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(sx + 4, sy + 6, sw, sh);
         ctx.fillStyle = "#5c3a21";
-        ctx.fillRect(st.x * TILE, st.y * TILE, st.w * TILE, st.h * TILE);
+        ctx.fillRect(sx, sy, sw, sh);
         ctx.fillStyle = "#8a5732";
-        ctx.fillRect(st.x * TILE + 2, st.y * TILE + 2, st.w * TILE - 4, 6);
+        ctx.fillRect(sx + 2, sy + 2, sw - 4, 8);
+        ctx.fillStyle = st.color;
+        ctx.fillRect(sx + 4, sy + sh - 7, sw - 8, 5);
       }
     });
   }
@@ -187,23 +258,34 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
   }
 
   const look = sanitizeLook(S.profile?.look);
+  const actNowMs = Date.now();
   for (const o of g.others) {
     if ((o.p.room || "world") !== "marketRoom") continue;
     entities.push({
       y: o.p.dy * TILE,
-      draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, { dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m })
+      draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, actNowMs)
+      })
     });
   }
   entities.push({
     y: g.me.y * TILE,
-    draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, { dir: g.me.dir, phase: g.me.phase, moving: g.me.moving })
+    draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
+      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, actNowMs)
+    })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawActionEffects(ctx, "marketRoom", actNowMs);
+
+  for (const st of STALLS) {
+    drawBadge(ctx, t(st.labelKey), (st.x + st.w / 2) * TILE, (st.y - 0.35) * TILE, "rgba(18,14,12,0.88)", "#ffffff", st.color);
+  }
 
   const nowMs = Date.now();
   for (const npc of MARKET_NPCS) {
+    drawBadge(ctx, npc.name, npc.x * TILE, npc.y * TILE - 52, "rgba(18,14,12,0.88)", "#ffffff", "#f5c518");
     const bubble = getNpcBubble(npc, nowMs);
-    if (bubble && drawSpeechBubble) drawSpeechBubble(ctx, bubble.text, npc.x * TILE, npc.y * TILE - 52, bubble.alpha);
+    if (bubble && drawSpeechBubble) drawSpeechBubble(ctx, bubble.text, npc.x * TILE, npc.y * TILE - 64, bubble.alpha);
   }
 }

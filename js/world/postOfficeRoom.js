@@ -6,6 +6,7 @@ import { t } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
+import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 
 export const POSTOFFICE_W = 18;
 export const POSTOFFICE_H = 14;
@@ -257,23 +258,25 @@ export function renderPostOfficeRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
 
   // Other players & me
   const look = sanitizeLook(S.profile?.look);
+  const actNowMs = Date.now();
   for (const o of g.others) {
     if ((o.p.room || "world") !== "postOffice") continue;
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
-        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, actNowMs)
       })
     });
   }
   entities.push({
     y: g.me.y * TILE,
     draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
-      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving
+      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, actNowMs)
     })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawActionEffects(ctx, "postOffice", actNowMs);
 
   // NPC badge & speech bubble
   const nowMs = Date.now();

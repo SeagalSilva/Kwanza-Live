@@ -73,7 +73,8 @@ export function publishPosition(me) {
       d: me.action.dir || me.dir,
       tx: me.action.tx ?? null,
       ty: me.action.ty ?? null,
-      tool: me.action.toolId || null
+      tool: me.action.toolId || null,
+      emote: me.action.emoji || null
     };
   } else if (lastSent.actSeq === 0) {
     payload.act = null;

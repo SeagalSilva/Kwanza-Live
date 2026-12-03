@@ -9,6 +9,7 @@ export const ACTION_DURATIONS = {
   mine: 380,
   chop: 400,
   attack: 350,
+  fish: 550,
   exhausted: 1200,
   talk: 800,
   wave: 700,
@@ -75,13 +76,14 @@ export function triggerPlayerAction(actor, kind, opts = {}, nowMs = Date.now()) 
     cropId: opts.cropId || null,
     tier: opts.tier || null,
     toolId: opts.toolId || null,
+    emoji: opts.emoji || null,
     seq: seqCounter
   };
   actor.action = action;
   return action;
 }
 
-/** Resolve active normalized action state `{ kind, t, dir, tx, ty, toolId }` or null if finished. */
+/** Resolve active normalized action state `{ kind, t, dir, tx, ty, toolId, emoji }` or null if finished. */
 export function getActivePlayerAction(actor, nowMs = Date.now()) {
   if (!actor) return null;
   const raw = actor.action;
@@ -97,7 +99,8 @@ export function getActivePlayerAction(actor, nowMs = Date.now()) {
         ty: raw.ty ?? null,
         cropId: raw.cropId || null,
         tier: raw.tier || null,
-        toolId: raw.toolId || null
+        toolId: raw.toolId || null,
+        emoji: raw.emoji || null
       };
     }
     actor.action = null;
@@ -117,7 +120,8 @@ export function getActivePlayerAction(actor, nowMs = Date.now()) {
         ty: typeof remote.ty === "number" ? remote.ty : null,
         cropId: null,
         tier: null,
-        toolId: remote.tool || null
+        toolId: remote.tool || null,
+        emoji: remote.emote || null
       };
     }
   }
@@ -549,6 +553,79 @@ export function spawnTreeChopFx({
         color: tier === "elder" ? "#a6ffe8" : "#c7ff9e"
       });
     }
+  }
+}
+
+/** Spawn water ripples, droplets, and arcing caught fish toward the angler. */
+export function spawnFishFx({
+  room = "world",
+  tx,
+  ty,
+  fishId = "fish_sardine",
+  qty = 1,
+  fromX,
+  fromY,
+  caught = true,
+  nowMs = Date.now()
+}) {
+  const cx = (tx + 0.5) * TILE;
+  const cy = (ty + 0.5) * TILE;
+  const px = (typeof fromX === "number" ? fromX : tx + 0.5) * TILE;
+  const py = (typeof fromY === "number" ? fromY : ty + 0.5) * TILE - 18;
+  const spec = RESOURCES[fishId] || { emoji: "🐟" };
+
+  pushEffect(room, {
+    kind: "ring",
+    x: cx,
+    y: cy,
+    rx0: 3,
+    ry0: 2,
+    rx1: 16,
+    ry1: 10,
+    color: "rgba(179, 229, 252, 0.85)",
+    lineWidth: 2,
+    startedAt: nowMs,
+    durationMs: 480
+  });
+  for (let i = 0; i < 6; i++) {
+    const ang = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.4;
+    const spd = 20 + Math.random() * 24;
+    pushEffect(room, {
+      kind: "crumb",
+      x: cx,
+      y: cy,
+      vx: Math.cos(ang) * spd,
+      vy: -24 - Math.random() * 18,
+      gravity: 95,
+      size: 2.1,
+      color: i % 2 ? "#e1f5fe" : "#4fc3f7",
+      startedAt: nowMs + 40,
+      durationMs: 420
+    });
+  }
+  if (caught) {
+    pushEffect(room, {
+      kind: "arcEmoji",
+      sx: cx,
+      sy: cy,
+      ex: px,
+      ey: py,
+      arcH: 28,
+      emoji: spec.emoji || "🐟",
+      size: 16,
+      startedAt: nowMs + 80,
+      durationMs: 460
+    });
+    pushEffect(room, {
+      kind: "floatText",
+      x: px,
+      y: py - 14,
+      vy: -22,
+      text: `+${qty} ${spec.emoji || "🐟"}`,
+      color: fishId === "fish_golden" ? "#ffe066" : "#80d8ff",
+      startedAt: nowMs + 140,
+      durationMs: 880
+    });
   }
 }
 

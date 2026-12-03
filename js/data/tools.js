@@ -611,3 +611,41 @@ export function resolvePartConsumption(recipe, invMap = {}, chosenVariants = nul
   return { deductions, usedRarities };
 }
 
+export function applyBlacksmithConfig(cfg) {
+  if (!cfg || typeof cfg !== "object") return false;
+  let changed = false;
+  if (cfg.tools && typeof cfg.tools === "object") {
+    for (const [id, row] of Object.entries(cfg.tools)) {
+      const target = TOOLS[id];
+      if (!target || !row || typeof row !== "object") continue;
+      if (row.buyBronze !== undefined) {
+        const val = Math.max(1, Math.round(Number(row.buyBronze)));
+        if (Number.isFinite(val) && target.buyBronze !== val) {
+          target.buyBronze = val;
+          changed = true;
+        }
+      }
+      if (row.craftFeeBronze !== undefined) {
+        const val = Math.max(0, Math.round(Number(row.craftFeeBronze)));
+        if (Number.isFinite(val) && target.craftFeeBronze !== val) {
+          target.craftFeeBronze = val;
+          changed = true;
+        }
+      }
+    }
+  }
+  if (cfg.parts && typeof cfg.parts === "object") {
+    for (const [id, row] of Object.entries(cfg.parts)) {
+      const target = PARTS[id];
+      if (!target || !row || typeof row !== "object") continue;
+      if (row.craftFeeBronze !== undefined) {
+        const val = Math.max(0, Math.round(Number(row.craftFeeBronze)));
+        if (Number.isFinite(val) && target.craftFeeBronze !== val) {
+          target.craftFeeBronze = val;
+          changed = true;
+        }
+      }
+    }
+  }
+  return changed;
+}

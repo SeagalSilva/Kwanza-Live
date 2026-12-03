@@ -193,9 +193,12 @@ export async function buyTool(toolId) {
   return ok;
 }
 
+const VALID_TOOL_CATEGORIES = new Set(["pickaxe", "axe", "rod", "sword", "armor"]);
+const emptyToolsState = () => ({ pickaxe: null, axe: null, rod: null, sword: null, armor: null });
+
 export async function equipTool(toolId) {
   const spec = getToolSpec(toolId);
-  if (!spec || !S.uid) return false;
+  if (!spec || !S.uid || !VALID_TOOL_CATEGORIES.has(spec.category)) return false;
   if (inv(spec.id) < 1) {
     toast(t("msg.notEnough"), "bad");
     return false;
@@ -205,7 +208,7 @@ export async function equipTool(toolId) {
     [savePath(S.uid, `tools/${spec.category}`)]: spec.id
   });
   if (ok) {
-    if (!S.save.tools) S.save.tools = { pickaxe: null, axe: null };
+    if (!S.save.tools) S.save.tools = emptyToolsState();
     S.save.tools[spec.category] = spec.id;
     emit("save");
     playEnterBuilding();
@@ -215,12 +218,12 @@ export async function equipTool(toolId) {
 }
 
 export async function unequipTool(category) {
-  if (!S.uid || (category !== "pickaxe" && category !== "axe")) return false;
+  if (!S.uid || !VALID_TOOL_CATEGORIES.has(category)) return false;
   const ok = await commit({
     [savePath(S.uid, `tools/${category}`)]: null
   });
   if (ok) {
-    if (!S.save.tools) S.save.tools = { pickaxe: null, axe: null };
+    if (!S.save.tools) S.save.tools = emptyToolsState();
     S.save.tools[category] = null;
     emit("save");
     toast(t("smith.unequippedSuccess"));

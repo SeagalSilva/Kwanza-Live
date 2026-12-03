@@ -9,6 +9,9 @@ import {
   TOOL_IDS,
   PICKAXE_IDS,
   AXE_IDS,
+  ROD_IDS,
+  SWORD_IDS,
+  ARMOR_IDS,
   getToolSpec,
   getBestOwnedTool,
   getEffectiveActionStats,
@@ -57,14 +60,17 @@ test("forged parts catalog transforms raw ores and woods with valid recipes and 
   assert.equal(canCraftPart("part_iron_ingot", { ore_iron: 2, ore_coal: 2 }, 15), true);
 });
 
-test("tool catalog defines 4 pickaxes and 4 axes assembled from forged parts", () => {
+test("tool catalog defines pickaxes, axes, fishing rods, swords, and armors assembled from forged parts", () => {
   assert.equal(PICKAXE_IDS.length, 4);
   assert.equal(AXE_IDS.length, 4);
-  assert.equal(TOOL_IDS.length, 8);
+  assert.equal(ROD_IDS.length, 4);
+  assert.equal(SWORD_IDS.length, 3);
+  assert.equal(ARMOR_IDS.length, 2);
+  assert.equal(TOOL_IDS.length, 17);
 
   for (const id of TOOL_IDS) {
     const spec = TOOLS[id];
-    assert.ok(spec.power >= 2 && spec.power <= 5);
+    assert.ok(spec.power >= 2 && spec.power <= 6);
     assert.ok(spec.buyBronze > spec.craftFeeBronze);
     assert.ok(Object.keys(spec.recipe).length >= 1);
     for (const [partId, qty] of Object.entries(spec.recipe)) {

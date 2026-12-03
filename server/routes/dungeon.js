@@ -17,6 +17,19 @@ import {
 const router = Router();
 const DROP_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
+function parseGearBonus(raw) {
+  const b = raw && typeof raw === "object" ? raw : {};
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, Number(v) || 0));
+  return {
+    swordPower: Math.round(clamp(b.swordPower, 0, 16)),
+    armorPower: Math.round(clamp(b.armorPower, 0, 16)),
+    maxHpBonus: Math.round(clamp(b.maxHpBonus, 0, 150)),
+    attackDmgBonus: Math.round(clamp(b.attackDmgBonus, 0, 60)),
+    critChancePct: Math.round(clamp(b.critChancePct, 0, 40)),
+    cookingHealBonus: Math.round(clamp(b.cookingHealBonus, 0, 80))
+  };
+}
+
 function pruneDrops(now = Date.now()) {
   if (!Array.isArray(dbState.dungeonDrops)) dbState.dungeonDrops = [];
   const before = dbState.dungeonDrops.length;
@@ -156,7 +169,7 @@ router.get("/drops", (req, res) => {
 });
 
 router.post("/start", (req, res) => {
-  const { uid, name, phaseId = "forest_entrance", startFloor } = req.body || {};
+  const { uid, name, phaseId = "forest_entrance", startFloor, gearBonus } = req.body || {};
   if (!uid) return res.status(400).json({ error: "Missing uid" });
 
   const phase = getPhaseConfig(phaseId);
@@ -167,6 +180,7 @@ router.post("/start", (req, res) => {
 
   const now = Date.now();
   const user = getOrCreateUser(uid, name);
+  const gear = parseGearBonus(gearBonus);
   const maxUnlocked = Math.max(1, Math.min(phase.totalFloors, Number(user.highestFloorByPhase[phase.id]) || 1));
 
   // Resume active run if already live
@@ -178,6 +192,7 @@ router.post("/start", (req, res) => {
     !user.activeRun.phaseCompleted
   ) {
     if (!user.activeRun.bag) user.activeRun.bag = createEmptyBag();
+    user.activeRun.gearBonus = gear;
     return res.json({
       ok: true,
       resumed: true,
@@ -192,6 +207,12 @@ router.post("/start", (req, res) => {
     : 1;
 
   const run = buildFloorRunState(phase.id, targetFloor);
+  const hpBonus = gear.maxHpBonus + gear.armorPower * 8;
+  run.maxHp += hpBonus;
+  run.hp = run.maxHp;
+  run.atkMin = (run.atkMin || 16) + gear.swordPower * 3 + gear.attackDmgBonus;
+  run.atkMax = (run.atkMax || 24) + gear.swordPower * 4 + gear.attackDmgBonus;
+  run.gearBonus = gear;
   run.startedAt = now;
   run.lastActionAt = now;
 
@@ -209,7 +230,7 @@ router.post("/start", (req, res) => {
 });
 
 router.post("/attack", (req, res) => {
-  const { uid, name, enemyId, energyCurrent, playerX, playerY } = req.body || {};
+  const { uid, name, enemyId, energyCurrent, playerX, playerY, gearBonus } = req.body || {};
   if (!uid || !enemyId) return res.status(400).json({ error: "Missing uid or enemyId" });
 
   const now = Date.now();
@@ -230,8 +251,14 @@ router.post("/attack", (req, res) => {
     return res.status(400).json({ allowed: false, error: "Insufficient energy", energyCost });
   }
 
-  const isCrit = Math.random() < 0.24;
-  const baseDmg = randomInt(run.atkMin || 16, run.atkMax || 24);
+  const gear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
+  run.gearBonus = gear;
+
+  const critProb = Math.min(0.65, 0.24 + gear.critChancePct / 100);
+  const isCrit = Math.random() < critProb;
+  const minAtk = Math.max(run.atkMin || 16, 16 + gear.swordPower * 3 + gear.attackDmgBonus);
+  const maxAtk = Math.max(run.atkMax || 24, 24 + gear.swordPower * 4 + gear.attackDmgBonus);
+  const baseDmg = randomInt(minAtk, maxAtk);
   const playerDmg = isCrit ? Math.round(baseDmg * 1.6) : baseDmg;
 
   enemy.hp = Math.max(0, enemy.hp - playerDmg);
@@ -247,10 +274,13 @@ router.post("/attack", (req, res) => {
     drop = rollEnemyDrop(run.floor, enemy);
     addLootToBag(run.bag, drop);
 
-    healOnKill = enemy.isMiniBoss ? 22 : enemy.isBoss ? 30 : 10;
+    const cookExtra = Math.round(gear.cookingHealBonus * 0.2);
+    healOnKill = (enemy.isMiniBoss ? 22 : enemy.isBoss ? 30 : 10) + cookExtra;
     run.hp = Math.min(run.maxHp, run.hp + healOnKill);
   } else {
-    enemyDmg = Math.max(1, enemy.atk + randomInt(-2, 2));
+    const armorRed = Math.min(0.55, gear.armorPower * 0.045);
+    const rawDmg = Math.max(1, enemy.atk + randomInt(-2, 2));
+    enemyDmg = Math.max(1, Math.round(rawDmg * (1 - armorRed)));
     run.hp = Math.max(0, run.hp - enemyDmg);
     enemy.lastHitAt = now;
   }
@@ -309,7 +339,7 @@ router.post("/attack", (req, res) => {
 
 // Active enemy strike against player in real-time combat
 router.post("/enemy-hit", (req, res) => {
-  const { uid, name, enemyId, playerX, playerY } = req.body || {};
+  const { uid, name, enemyId, playerX, playerY, gearBonus } = req.body || {};
   if (!uid || !enemyId) return res.status(400).json({ error: "Missing uid or enemyId" });
 
   const now = Date.now();
@@ -329,8 +359,11 @@ router.post("/enemy-hit", (req, res) => {
     return res.json({ hit: false, reason: "cooldown", activeRun: run });
   }
 
+  const gear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
+  const armorRed = Math.min(0.55, gear.armorPower * 0.045);
   enemy.lastHitAt = now;
-  const enemyDmg = Math.max(1, enemy.atk + randomInt(-2, 2));
+  const rawDmg = Math.max(1, enemy.atk + randomInt(-2, 2));
+  const enemyDmg = Math.max(1, Math.round(rawDmg * (1 - armorRed)));
   run.hp = Math.max(0, run.hp - enemyDmg);
 
   let defeated = false;
@@ -361,7 +394,7 @@ router.post("/enemy-hit", (req, res) => {
 });
 
 router.post("/heal", (req, res) => {
-  const { uid } = req.body || {};
+  const { uid, gearBonus } = req.body || {};
   if (!uid) return res.status(400).json({ error: "Missing uid" });
 
   const user = getOrCreateUser(uid);
@@ -373,7 +406,8 @@ router.post("/heal", (req, res) => {
     return res.status(400).json({ error: "Spring already used on this floor" });
   }
 
-  const healAmt = 45;
+  const gear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
+  const healAmt = 45 + Math.round(gear.cookingHealBonus * 0.5);
   const before = run.hp;
   run.hp = Math.min(run.maxHp, run.hp + healAmt);
   run.springUsed = true;
@@ -509,7 +543,12 @@ router.post("/next-floor", async (req, res) => {
   const nextFloor = run.floor + 1;
   const carryHp = Math.min(run.maxHp, run.hp + 35);
   const nextRun = buildFloorRunState(run.phaseId, nextFloor, run.bag);
-  nextRun.hp = carryHp;
+  const gear = parseGearBonus(run.gearBonus);
+  nextRun.maxHp += gear.maxHpBonus + gear.armorPower * 8;
+  nextRun.hp = Math.min(nextRun.maxHp, carryHp);
+  nextRun.atkMin = (nextRun.atkMin || 16) + gear.swordPower * 3 + gear.attackDmgBonus;
+  nextRun.atkMax = (nextRun.atkMax || 24) + gear.swordPower * 4 + gear.attackDmgBonus;
+  nextRun.gearBonus = gear;
   nextRun.startedAt = run.startedAt || now;
   nextRun.lastActionAt = now;
 

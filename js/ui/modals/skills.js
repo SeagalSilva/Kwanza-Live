@@ -79,6 +79,10 @@ export function openSkillTreeModal() {
             <div class="sk-stat"><span>🔥 ${esc(t("skills.forgeShort"))}</span><b>+${Math.round(sum.forgeSkillRank * 10) / 10}</b></div>
             <div class="sk-stat"><span>⚒️ ${esc(t("skills.craftShort"))}</span><b>+${Math.round(sum.craftSkillRank * 10) / 10}</b></div>
             <div class="sk-stat"><span>💎 ${esc(t("skills.lootExtraShort"))}</span><b>+${sum.extraToolLootPct}%</b></div>
+            <div class="sk-stat"><span>❤️ ${esc(t("skills.hpBonusShort"))}</span><b>+${sum.maxHpBonus}</b></div>
+            <div class="sk-stat"><span>⚔️ ${esc(t("skills.atkBonusShort"))}</span><b>+${sum.attackDmgBonus}</b></div>
+            <div class="sk-stat"><span>🎣 ${esc(t("skills.fishBonusShort"))}</span><b>+${sum.fishingBonusPct}%</b></div>
+            <div class="sk-stat"><span>💥 ${esc(t("skills.critShort"))}</span><b>+${sum.critChancePct}%</b></div>
           </div>
         </div>
         <p class="muted" style="font-size:12px; padding:4px 2px 6px;">${esc(t("skills.xpHint"))}</p>

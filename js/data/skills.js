@@ -372,11 +372,11 @@ export function getSkillBonuses(skillsState) {
 
   const gatherPros = u.gather_prospector || 0;
   const gatherLum = u.gather_lumber || 0;
-  const gatherVein = u.gather_vein || 0;
+  const gatherFish = u.gather_fishing || 0;
 
   const combatVig = u.combat_vigor || 0;
   const combatStr = u.combat_striking || 0;
-  const combatCrit = u.combat_crit || 0;
+  const combatCook = u.combat_cooking || 0;
 
   const luckClov = u.luck_clover || 0;
   const luckFort = u.luck_fortune || 0;
@@ -400,12 +400,16 @@ export function getSkillBonuses(skillsState) {
     cropYieldBonus: farmGreen * 1,
     animalYieldBonus: farmHus * 1,
     feedDiscountPct: farmBou * 10,
+    extraToolPower: gatherPros * 1,
+    extraToolLootPct: gatherPros * 4 + gatherFish * 5,
     miningPowerBonus: gatherPros * 1,
     woodYieldBonus: gatherLum * 1,
-    rareGatherChancePct: gatherVein * 5,
+    fishingBonusPct: gatherFish * 6,
+    rareGatherChancePct: gatherFish * 5,
     maxHpBonus: combatVig * 25,
     attackDmgBonus: combatStr * 4,
-    critChancePct: combatCrit * 6,
+    cookingHealBonus: combatCook * 5,
+    critChancePct: combatCook * 6,
     gatherXpMult: 1 + (gatherPros + farmGreen) * 0.05
   };
 }
