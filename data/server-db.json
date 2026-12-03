@@ -3,10 +3,18 @@
   "nextMsgId": 7,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 997948,
-      "depositedPP": 288,
-      "readyToClaimBronze": 0,
+      "cycleId": 997949,
+      "depositedPP": 0,
+      "readyToClaimBronze": 14,
       "history": [
+        {
+          "cycleId": 997948,
+          "depositedPP": 288,
+          "bronzeEarned": 14,
+          "completedAt": 1796308200000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "cycleId": 997924,
           "depositedPP": 21821,
@@ -218,7 +226,7 @@
         }
       ],
       "name": "SeagalSilva",
-      "firstDepositedAt": 1796306778988,
+      "firstDepositedAt": 0,
       "claimedShiftCycles": {
         "997608": 1795707146177,
         "997613": 1795707146177,
@@ -256,7 +264,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -292,7 +300,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -328,7 +336,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -357,7 +365,7 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 5787,
       "history": [
@@ -448,7 +456,7 @@
       "firstDepositedAt": 0
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 882,
       "history": [
@@ -547,7 +555,7 @@
       "firstDepositedAt": 0
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 510,
       "history": [
@@ -606,7 +614,7 @@
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -622,7 +630,7 @@
       "firstDepositedAt": 0
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -652,7 +660,7 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -691,7 +699,7 @@
       "firstDepositedAt": 0
     },
     "XDluxhq4YkemLmwpCkoNa6HlFiF3": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -707,7 +715,7 @@
       "firstDepositedAt": 0
     },
     "YRpRQWlGMJXQfsisevlpjjr1n5M2": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -723,7 +731,7 @@
       "firstDepositedAt": 0
     },
     "GS31Jm095hciw9uRYWW3y1j7AKs1": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 5,
       "history": [
@@ -749,7 +757,7 @@
       "firstDepositedAt": 0
     },
     "fb15B2VlyzWM3Yl3XikLtRKyFtW2": {
-      "cycleId": 997948,
+      "cycleId": 997949,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -1437,7 +1445,7 @@
             "unspentEarnedPoints": 0,
             "depositedPoints": 3465,
             "firstEarnedAt": 1796260064211,
-            "updatedAt": 1796307191859
+            "updatedAt": 1796309384378
           },
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
@@ -1483,6 +1491,15 @@
             "depositedPoints": 0,
             "firstEarnedAt": 1796307493622,
             "updatedAt": 1796307493697
+          },
+          "u_gm_cap_1796309504220": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796309504380,
+            "updatedAt": 1796309504462
           }
         }
       }
@@ -2005,6 +2022,21 @@
       }
     ],
     "u_dest": [
+      {
+        "id": "gift_1796309503801_jwex",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796309503801
+      },
       {
         "id": "gift_1796307493066_kfsm",
         "type": "gift",
@@ -2645,7 +2677,8 @@
     "playerStock": {}
   },
   "usedCaptchaTokens": {
-    "test_consume_1796307493733": 1796307493737
+    "test_consume_1796307493733": 1796307493737,
+    "test_consume_1796309504492": 1796309504502
   },
   "withdrawals": []
 }

@@ -369,3 +369,42 @@ test("global admin banner broadcast triggers all online users once and ignores s
     globalThis.window = prevWin;
   }
 });
+
+test("login ad area stays compact and responsive across mobile, landscape, and desktop", async () => {
+  const { computeResponsiveBannerFit, getLoginBannerMaxHeight } = await import("../js/utils.js");
+  const screensCss = fs.readFileSync(path.join(ROOT_DIR, "css/screens.css"), "utf8");
+  const loginJs = fs.readFileSync(path.join(ROOT_DIR, "js/ui/login.js"), "utf8");
+
+  // CSS enforces width alignment, height caps, and responsive breakpoints
+  assert.match(screensCss, /\.login-banner-wrap\s*\{[\s\S]*width:\s*min\(440px,\s*100%\)/);
+  assert.match(screensCss, /\.login-banner-wrap\s*\{[\s\S]*max-height:\s*clamp\(/);
+  assert.match(screensCss, /#adslab-banner-unit-o92dih8jw\s*\{[\s\S]*max-height:\s*clamp\(/);
+  assert.match(screensCss, /@media\s*\(max-height:\s*740px\),\s*\(max-width:\s*480px\)/);
+  assert.match(screensCss, /@media\s*\(max-height:\s*540px\)/);
+
+  // Login controller wires MutationObserver, ResizeObserver, and proportional scaling
+  assert.match(loginJs, /initResponsiveLoginBanner/);
+  assert.match(loginJs, /MutationObserver/);
+  assert.match(loginJs, /ResizeObserver/);
+  assert.match(loginJs, /computeResponsiveBannerFit/);
+
+  // Tall/square ad (300x250) scales down proportionally so it never dominates mobile or desktop
+  assert.equal(getLoginBannerMaxHeight(375, 667), 62);
+  assert.equal(getLoginBannerMaxHeight(667, 375), 50);
+  assert.equal(getLoginBannerMaxHeight(1280, 800), 90);
+
+  const mobileFit = computeResponsiveBannerFit(300, 250, 340, 375, 667);
+  assert.ok(mobileFit.height <= 62);
+  assert.ok(mobileFit.width <= 340);
+  assert.ok(mobileFit.scale < 0.3);
+
+  const wideBannerOnMobile = computeResponsiveBannerFit(728, 90, 340, 375, 667);
+  assert.ok(wideBannerOnMobile.width <= 340);
+  assert.ok(wideBannerOnMobile.height <= 62);
+  assert.ok(wideBannerOnMobile.scale < 0.5);
+
+  const desktopFit = computeResponsiveBannerFit(728, 90, 548, 1280, 800);
+  assert.ok(desktopFit.width <= 548);
+  assert.ok(desktopFit.height <= 90);
+});
+

@@ -21,7 +21,14 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Login */
-#screen-login .panel.hero { margin-top: auto; }
+#screen-login {
+  padding: calc(56px + var(--safe-t)) 14px calc(16px + var(--safe-b));
+  gap: 12px;
+}
+#screen-login .panel.hero {
+  margin-top: auto;
+  flex-shrink: 0;
+}
 .hero { text-align: center; }
 .logo { font-size: 44px; font-weight: 900; letter-spacing: -1px; }
 .logo span { color: var(--gold); }
@@ -29,25 +36,83 @@
 .how { list-style: none; margin-top: 20px; text-align: left; display: grid; gap: 8px; font-size: 14px; color: var(--mut); }
 .login-banner-wrap {
   margin-bottom: auto;
-  width: 100%;
+  width: min(440px, 100%);
   max-width: 100%;
+  max-height: clamp(54px, 13vh, 92px);
+  overflow: hidden;
   display: flex;
   justify-content: center;
   align-items: center;
   flex-shrink: 0;
+  border-radius: 14px;
+}
+.login-banner-wrap.has-ad {
+  padding: 4px 6px;
+  background: rgba(16, 28, 21, 0.72);
+  border: 1px solid rgba(45, 75, 58, 0.75);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 #adslab-banner-unit-o92dih8jw {
+  width: 100%;
   max-width: 100%;
+  max-height: clamp(46px, 11.5vh, 84px);
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 10px;
   display: flex;
   justify-content: center;
   align-items: center;
+  position: relative;
 }
-#adslab-banner-unit-o92dih8jw img,
+#adslab-banner-unit-o92dih8jw img {
+  max-width: 100%;
+  max-height: clamp(46px, 11.5vh, 84px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
 #adslab-banner-unit-o92dih8jw iframe {
   max-width: 100%;
+  border: 0;
   display: block;
+}
+
+@media (min-width: 900px) and (min-height: 700px) {
+  .login-banner-wrap {
+    width: min(560px, 92vw);
+    max-height: 100px;
+  }
+  #adslab-banner-unit-o92dih8jw,
+  #adslab-banner-unit-o92dih8jw img {
+    max-height: 90px;
+  }
+}
+
+@media (max-height: 740px), (max-width: 480px) {
+  #screen-login {
+    gap: 10px;
+    padding: calc(50px + var(--safe-t)) 12px calc(12px + var(--safe-b));
+  }
+  #screen-login .panel.hero {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  #screen-login .logo { font-size: 34px; }
+  #screen-login .tag { margin: 6px 0 14px; font-size: 14px; }
+  #screen-login .how { margin-top: 12px; gap: 5px; font-size: 13px; }
+  .login-banner-wrap { max-height: 70px; }
+  #adslab-banner-unit-o92dih8jw,
+  #adslab-banner-unit-o92dih8jw img {
+    max-height: 62px;
+  }
+}
+
+@media (max-height: 540px) {
+  .login-banner-wrap { max-height: 56px; }
+  #adslab-banner-unit-o92dih8jw,
+  #adslab-banner-unit-o92dih8jw img {
+    max-height: 50px;
+  }
 }
 
 .status { min-height: 20px; font-size: 13px; margin: 8px 0; }
