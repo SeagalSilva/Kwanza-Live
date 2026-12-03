@@ -1,28 +1,54 @@
-// AdsLab Anti-Bot Captcha Modal — Explicit Action Confirmation, Risk Warnings & In-Site Challenge Frame
+// Confirmation & Verification Modal — Explicit Action Confirmation, Risk Warnings, Direct Verification Links & 320x50 Banner
 import { S } from "../../state.js";
 import { t } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { toast } from "../toast.js";
 import { setExternalOverlayOpen } from "../modal.js";
 
-const STORAGE_KEY = "kwanza_captcha_solved";
-const CHANNEL_NAME = "kwanza_captcha";
+export const VERIFICATION_LINKS = [
+  "https://bitcotasks.com/directlink/83535",
+  "https://asiafilm.org/4/e05a39d8360ea9cb129d5b8799df08c9"
+];
+
+const CONFIRM_BANNER_SRCDOC = `<!doctype html>
+<html>
+<head><meta charset="utf-8"><base target="_blank"></head>
+<body style="margin:0;padding:0;overflow:hidden;background:transparent;display:flex;justify-content:center;align-items:center;">
+<script>
+  atOptions = {
+    'key' : '7d71851ca37050e528552a2e64f6620c',
+    'format' : 'iframe',
+    'height' : 50,
+    'width' : 320,
+    'params' : {}
+  };
+</script>
+<script data-cfasync="false" src="https://bauval.org/22/7d71851ca37050e528552a2e64f6620c"></script>
+</body>
+</html>`;
 
 let activeCaptchaPromise = null;
 
-function safeExternalHttpUrl(raw) {
+function openExternalVerificationTab(url) {
   try {
-    const parsed = new URL(String(raw || "").trim());
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-      return parsed.toString();
-    }
-  } catch (_) {}
-  return "";
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 /**
- * Prompts the player to explicitly confirm the action (plus optional risk notice)
- * and solve the embedded AdsLab captcha inside the site before proceeding.
+ * Prompts the player to explicitly confirm the action (plus optional risk notice),
+ * shows the 320x50 confirmation banner, informs them that clicking verify opens
+ * external ad screens they can close, and opens both links on click.
  *
  * @param {object} [options]
  * @param {string} [options.title]
@@ -31,7 +57,7 @@ function safeExternalHttpUrl(raw) {
  * @param {string} [options.warningText]
  * @param {string} [options.confirmLabel]
  * @param {string} [options.confirmBtnLabel]
- * @returns {Promise<string|null>} Resolved AdsLab token string, or null if canceled/failed
+ * @returns {Promise<string|null>} Resolved verification token string, or null if canceled/failed
  */
 export function requestCaptchaVerification(options = {}) {
   if (activeCaptchaPromise) return activeCaptchaPromise;
@@ -44,44 +70,27 @@ export function requestCaptchaVerification(options = {}) {
   const confirmLabel = String(opts.confirmLabel || t("captcha.confirmCheckbox"));
   const confirmBtnLabel = String(opts.confirmBtnLabel || t("captcha.verifyBtn"));
 
-  activeCaptchaPromise = new Promise(async (resolve) => {
+  activeCaptchaPromise = new Promise((resolve) => {
     const uid = String(S.uid || "guest").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || "guest";
     const subId = `user_${uid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const returnUrl = `${window.location.origin}/faucet`;
 
-    let solveUrl = "";
-    let captchaToken = subId;
-
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch (_) {}
-
-    try {
-      const res = await fetch("/api/captcha/init", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sub_id: subId,
-          return_url: returnUrl
-        })
+    let initError = "";
+    const initPromise = fetch("/api/captcha/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sub_id: subId })
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success || !data?.token) {
+          throw new Error(data?.error || "Erro ao preparar verificação");
+        }
+        return String(data.token).trim();
+      })
+      .catch((err) => {
+        initError = err?.message || "Falha na rede ao preparar verificação";
+        return null;
       });
-      const data = await res.json().catch(() => ({}));
-      const rawUrl = data.solve_url || (data.token ? `https://adslab.me/captcha?token=${encodeURIComponent(data.token)}` : "");
-      solveUrl = safeExternalHttpUrl(rawUrl);
-      if (data.success && solveUrl) {
-        captchaToken = String(data.token || subId).trim();
-      } else {
-        toast(data.error || "Erro ao iniciar Captcha AdsLab", "bad");
-        activeCaptchaPromise = null;
-        resolve(null);
-        return;
-      }
-    } catch (_) {
-      toast("Falha na rede ao conectar com AdsLab", "bad");
-      activeCaptchaPromise = null;
-      resolve(null);
-      return;
-    }
 
     setExternalOverlayOpen(true);
 
@@ -108,22 +117,22 @@ export function requestCaptchaVerification(options = {}) {
       : "";
 
     backdrop.innerHTML = `
-      <div class="modal" role="dialog" aria-modal="true" style="width: min(530px, 96vw); max-height: 94vh; border-top-color: #f5c518; display: flex; flex-direction: column;">
+      <div class="modal" role="dialog" aria-modal="true" style="width: min(490px, 96vw); max-height: 94vh; border-top-color: #f5c518; display: flex; flex-direction: column;">
         <header>
           <h2 style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span>🛡️ ${esc(titleText)}</span>
-            <span id="captcha-status-badge" style="font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(245, 197, 24, 0.18); color: var(--gold); font-weight: 700;">${esc(t("captcha.badgeLoading"))}</span>
+            <span id="captcha-status-badge" style="font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(245, 197, 24, 0.18); color: var(--gold); font-weight: 700;">${esc(t("captcha.badgeWaiting"))}</span>
           </h2>
           <button class="x" id="captcha-close-btn" type="button">✕</button>
         </header>
-        <div class="modal-body" style="display: flex; flex-direction: column; gap: 9px; padding-top: 10px; overflow-y: auto;">
+        <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px; padding-top: 10px; overflow-y: auto;">
           ${warningHtml}
 
           <div id="captcha-confirm-card" style="
             background: rgba(245, 197, 24, 0.08);
             border: 1.5px solid rgba(245, 197, 24, 0.42);
             border-radius: 10px;
-            padding: 10px 12px;
+            padding: 11px 12px;
             display: flex;
             flex-direction: column;
             gap: 8px;
@@ -142,7 +151,7 @@ export function requestCaptchaVerification(options = {}) {
               font-weight: 600;
               line-height: 1.35;
               margin: 0;
-              padding: 6px 8px;
+              padding: 7px 9px;
               border-radius: 8px;
               background: rgba(0, 0, 0, 0.24);
               border: 1px solid rgba(255, 255, 255, 0.14);
@@ -153,38 +162,46 @@ export function requestCaptchaVerification(options = {}) {
             <div id="captcha-confirm-hint" style="display: none; font-size: 11.5px; color: #ffd84d; font-weight: 700;"></div>
           </div>
 
-          <p style="font-size: 12px; color: var(--mut); line-height: 1.35; margin: 0;">
+          <div id="captcha-links-notice" style="
+            background: rgba(26, 46, 34, 0.65);
+            border: 1px solid rgba(45, 75, 58, 0.9);
+            border-radius: 10px;
+            padding: 9px 11px;
+            font-size: 12px;
+            color: var(--mut);
+            line-height: 1.42;
+          ">
             ${esc(t("captcha.frameDesc"))}
-          </p>
+          </div>
 
-          <div style="position: relative; width: 100%; height: 350px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(245, 197, 24, 0.35); background: #13082e;">
-            <div id="captcha-frame-loader" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #e2e8f0; font-size: 13px; background: radial-gradient(circle at center, #22104a, #13082e); z-index: 1;">
-              <div class="loader" style="width: 28px; height: 28px; margin: 0;"></div>
-              <span>${esc(t("captcha.loadingChallenge"))}</span>
-            </div>
+          <div id="captcha-banner-wrap" style="
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            min-height: 58px;
+            overflow: hidden;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.24);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 4px;
+          ">
             <iframe
-              id="captcha-embed-frame"
-              src="${esc(solveUrl)}"
-              title="AdsLab Captcha"
+              id="captcha-bauval-frame"
+              title="Publicidade"
+              width="320"
+              height="50"
+              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
               referrerpolicy="origin-when-cross-origin"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-              style="position: relative; z-index: 2; width: 100%; height: 100%; border: 0; background: transparent;"
+              style="width: 320px; height: 50px; max-width: 100%; border: 0; display: block; background: transparent;"
             ></iframe>
           </div>
 
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px;">
-            <span style="font-size: 11px; color: var(--mut);">${esc(t("captcha.notLoadedHint"))}</span>
-            <div style="display: flex; gap: 6px; align-items: center;">
-              <button id="captcha-reload-btn" class="btn alt small" type="button" style="font-size: 11px; padding: 5px 9px;">${esc(t("captcha.reloadBtn"))}</button>
-              <a href="${esc(solveUrl)}" target="_blank" rel="noopener noreferrer" id="captcha-solve-link" class="btn alt small" style="text-decoration: none; font-size: 11px; padding: 5px 9px;">${esc(t("captcha.openOutsideBtn"))}</a>
-            </div>
-          </div>
-
-          <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px;">
             <button id="captcha-cancel-btn" class="btn alt" type="button" style="flex: 1; padding: 10px;">
               ${esc(t("captcha.cancelBtn"))}
             </button>
-            <button id="captcha-confirm-btn" class="btn gold" type="button" style="flex: 1; padding: 10px;">
+            <button id="captcha-confirm-btn" class="btn gold" type="button" style="flex: 1.3; padding: 10px;">
               ${esc(confirmBtnLabel)}
             </button>
           </div>
@@ -194,21 +211,19 @@ export function requestCaptchaVerification(options = {}) {
 
     document.body.appendChild(backdrop);
 
-    const frame = backdrop.querySelector("#captcha-embed-frame");
-    const frameLoader = backdrop.querySelector("#captcha-frame-loader");
+    const bannerFrame = backdrop.querySelector("#captcha-bauval-frame");
+    if (bannerFrame) {
+      bannerFrame.srcdoc = CONFIRM_BANNER_SRCDOC;
+    }
+
     const confirmBtn = backdrop.querySelector("#captcha-confirm-btn");
-    const reloadBtn = backdrop.querySelector("#captcha-reload-btn");
     const badge = backdrop.querySelector("#captcha-status-badge");
     const confirmCheckbox = backdrop.querySelector("#captcha-confirm-checkbox");
     const confirmCard = backdrop.querySelector("#captcha-confirm-card");
     const confirmHint = backdrop.querySelector("#captcha-confirm-hint");
 
-    let checkInterval = null;
     let closed = false;
-    let checking = false;
-    let captchaSolved = false;
-    let solvedToken = null;
-    let channel = null;
+    let verifying = false;
 
     const isConfirmed = () => Boolean(confirmCheckbox && confirmCheckbox.checked);
 
@@ -223,35 +238,6 @@ export function requestCaptchaVerification(options = {}) {
       }
     };
 
-    const syncConfirmVisuals = () => {
-      if (captchaSolved && isConfirmed()) {
-        if (badge) {
-          badge.textContent = t("captcha.badgeSolved");
-          badge.style.background = "rgba(89, 209, 122, 0.22)";
-          badge.style.color = "var(--ok)";
-        }
-        if (confirmBtn) confirmBtn.textContent = t("captcha.confirmReadyBtn");
-        if (confirmHint) confirmHint.style.display = "none";
-      } else if (captchaSolved) {
-        if (badge) {
-          badge.textContent = t("captcha.badgeSolvedNeedConfirm");
-          badge.style.background = "rgba(245, 197, 24, 0.24)";
-          badge.style.color = "var(--gold)";
-        }
-        if (confirmBtn) confirmBtn.textContent = t("captcha.confirmReadyBtn");
-        highlightConfirmationNeeded(t("captcha.solvedNeedsCheckboxHint"));
-      }
-    };
-
-    if (frame) {
-      frame.addEventListener("load", () => {
-        if (frameLoader) frameLoader.style.display = "none";
-        if (badge && badge.textContent === t("captcha.badgeLoading")) {
-          badge.textContent = t("captcha.badgeWaiting");
-        }
-      });
-    }
-
     const onKeyDown = (e) => {
       if (e.code === "Escape") {
         e.stopPropagation();
@@ -262,21 +248,7 @@ export function requestCaptchaVerification(options = {}) {
     const cleanup = (result) => {
       if (closed) return;
       closed = true;
-      if (checkInterval) {
-        clearInterval(checkInterval);
-        checkInterval = null;
-      }
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("message", onMessage);
-      window.removeEventListener("focus", onReturnFocus);
       window.removeEventListener("keydown", onKeyDown, true);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      try {
-        if (channel) channel.close();
-      } catch (_) {}
-      try {
-        if (result) localStorage.removeItem(STORAGE_KEY);
-      } catch (_) {}
       if (backdrop.parentNode) {
         backdrop.parentNode.removeChild(backdrop);
       }
@@ -285,146 +257,76 @@ export function requestCaptchaVerification(options = {}) {
       resolve(result);
     };
 
-    const finishIfReady = () => {
-      if (!captchaSolved || !solvedToken) return false;
+    const handleVerifyClick = async () => {
+      if (closed || verifying) return false;
+
       if (!isConfirmed()) {
-        syncConfirmVisuals();
-        return false;
-      }
-      syncConfirmVisuals();
-      toast(t("captcha.verifiedToast"), "good");
-      cleanup(solvedToken);
-      return true;
-    };
-
-    const checkVerification = async (silent = false) => {
-      if (closed || checking) return false;
-
-      if (captchaSolved && solvedToken) {
-        if (!isConfirmed()) {
-          if (!silent) {
-            highlightConfirmationNeeded(t("captcha.mustConfirm"));
-            toast(t("captcha.mustConfirm"), "bad");
-          }
-          return false;
-        }
-        return finishIfReady();
-      }
-
-      if (!silent && !isConfirmed()) {
         highlightConfirmationNeeded(t("captcha.mustConfirm"));
         toast(t("captcha.mustConfirm"), "bad");
         return false;
       }
 
-      const token = (captchaToken || "").trim();
-      if (!token) {
-        if (!silent) toast("Token do captcha indisponível.", "bad");
-        return false;
+      // Open both external verification links synchronously inside the user click gesture
+      for (const linkUrl of VERIFICATION_LINKS) {
+        openExternalVerificationTab(linkUrl);
       }
 
-      checking = true;
-      if (!silent && confirmBtn) {
+      verifying = true;
+      if (confirmBtn) {
         confirmBtn.disabled = true;
         confirmBtn.textContent = t("captcha.verifyingBtn");
       }
+      if (badge) {
+        badge.textContent = t("captcha.badgeValidating");
+      }
 
       try {
+        const initToken = await initPromise;
+        if (closed) return false;
+        if (!initToken) {
+          toast(initError || "Falha ao iniciar verificação.", "bad");
+          return false;
+        }
+
         const res = await fetch("/api/captcha/verify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ captchaToken: token })
+          body: JSON.stringify({
+            captchaToken: initToken,
+            linksOpened: true
+          })
         });
         const data = await res.json().catch(() => ({}));
         if (closed) return false;
 
-        if (res.ok && data.success) {
-          captchaSolved = true;
-          solvedToken = String(data.token || token).trim();
-          if (checkInterval) {
-            clearInterval(checkInterval);
-            checkInterval = null;
+        if (res.ok && data.success && data.token) {
+          if (badge) {
+            badge.textContent = t("captcha.badgeSolved");
+            badge.style.background = "rgba(89, 209, 122, 0.22)";
+            badge.style.color = "var(--ok)";
           }
-          if (!finishIfReady() && !silent) {
-            toast(t("captcha.mustConfirm"), "bad");
-          }
+          toast(t("captcha.verifiedToast"), "good");
+          cleanup(String(data.token).trim());
           return true;
-        } else if (!silent) {
-          toast(data.error || t("captcha.notSolvedYet"), "bad");
         }
+
+        toast(data.error || t("captcha.requiredError"), "bad");
+        return false;
       } catch (_) {
-        if (!silent) toast("Erro de conexão ao verificar captcha", "bad");
+        if (!closed) {
+          toast("Erro de conexão ao verificar confirmação.", "bad");
+        }
+        return false;
       } finally {
-        checking = false;
+        verifying = false;
         if (!closed && confirmBtn) {
           confirmBtn.disabled = false;
-          confirmBtn.textContent = captchaSolved ? t("captcha.confirmReadyBtn") : confirmBtnLabel;
+          confirmBtn.textContent = confirmBtnLabel;
         }
       }
-      return false;
     };
 
-    const handleReturnedToken = (returnedToken) => {
-      if (closed || !returnedToken || typeof returnedToken !== "string") return;
-      const clean = returnedToken.trim();
-      if (!clean) return;
-      captchaToken = clean;
-      if (badge && !captchaSolved) {
-        badge.textContent = t("captcha.badgeValidating");
-      }
-      checkVerification(true);
-    };
-
-    const onStorage = (e) => {
-      if (e.key !== STORAGE_KEY || !e.newValue) return;
-      try {
-        const payload = JSON.parse(e.newValue);
-        if (payload?.token) handleReturnedToken(payload.token);
-      } catch (_) {}
-    };
-
-    const onMessage = (e) => {
-      if (e.origin === window.location.origin && e.data?.type === "adslab_captcha_return" && e.data?.token) {
-        handleReturnedToken(e.data.token);
-        return;
-      }
-      if (e.origin === "https://adslab.me" && e.data?.type === "ALCAPTCHA_SOLVED") {
-        if (badge && !captchaSolved) badge.textContent = t("captcha.badgeValidating");
-        checkVerification(true);
-      }
-    };
-
-    const onReturnFocus = () => {
-      if (closed || captchaSolved) return;
-      setTimeout(() => checkVerification(true), 250);
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        onReturnFocus();
-      }
-    };
-
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("message", onMessage);
-    window.addEventListener("focus", onReturnFocus);
     window.addEventListener("keydown", onKeyDown, true);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    try {
-      if (typeof BroadcastChannel !== "undefined") {
-        channel = new BroadcastChannel(CHANNEL_NAME);
-        channel.onmessage = (e) => {
-          if (e.data?.type === "adslab_captcha_return" && e.data?.token) {
-            handleReturnedToken(e.data.token);
-          }
-        };
-      }
-    } catch (_) {}
-
-    checkInterval = setInterval(() => {
-      if (!captchaSolved) checkVerification(true);
-    }, 2000);
 
     if (confirmCheckbox) {
       confirmCheckbox.onchange = () => {
@@ -432,7 +334,6 @@ export function requestCaptchaVerification(options = {}) {
           confirmCard.style.borderColor = "rgba(89, 209, 122, 0.55)";
           confirmCard.style.background = "rgba(89, 209, 122, 0.09)";
           if (confirmHint) confirmHint.style.display = "none";
-          if (captchaSolved) syncConfirmVisuals();
         } else if (confirmCard) {
           confirmCard.style.borderColor = "rgba(245, 197, 24, 0.42)";
           confirmCard.style.background = "rgba(245, 197, 24, 0.08)";
@@ -443,22 +344,10 @@ export function requestCaptchaVerification(options = {}) {
     backdrop.querySelector("#captcha-close-btn").onclick = () => cleanup(null);
     backdrop.querySelector("#captcha-cancel-btn").onclick = () => cleanup(null);
     if (confirmBtn) {
-      confirmBtn.onclick = () => checkVerification(false);
-    }
-    if (reloadBtn && frame) {
-      reloadBtn.onclick = () => {
-        if (frameLoader) frameLoader.style.display = "flex";
-        if (badge && !captchaSolved) badge.textContent = t("captcha.badgeLoading");
-        frame.src = solveUrl;
-      };
-    }
-    const solveLink = backdrop.querySelector("#captcha-solve-link");
-    if (solveLink) {
-      solveLink.onclick = () => {
-        if (badge && !captchaSolved) badge.textContent = t("captcha.badgeWaiting");
-      };
+      confirmBtn.onclick = () => handleVerifyClick();
     }
   });
 
   return activeCaptchaPromise;
 }
+

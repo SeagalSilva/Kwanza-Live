@@ -202,52 +202,94 @@ test("Mail send-gift rejects missing or invalid captcha when verifier is enabled
   }
 });
 
-test("Captcha /consume verifies solved token once and blocks replay", async () => {
+test("Captcha /init -> /verify -> /consume verifies token once and blocks replay", async () => {
   const srv = await startRouter(captchaRouter, "/api/captcha");
-  const realFetch = globalThis.fetch;
-  const tok = `test_consume_${Date.now()}`;
-
-  globalThis.fetch = async (url, init) => {
-    if (String(url).startsWith("https://adslab.me/api/v1/captcha/session-info")) {
-      return new Response(JSON.stringify({ success: true, status: "solved" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      });
-    }
-    return realFetch(url, init);
-  };
+  const subId = `test_consume_${Date.now()}`;
+  let verifiedToken = "";
 
   try {
-    const first = await realFetch(`${srv.url}/consume`, {
+    // 1. Forged or raw token without /init + /verify is rejected
+    const forged = await fetch(`${srv.url}/consume`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ captchaToken: tok })
+      body: JSON.stringify({ captchaToken: "forged_raw_token" })
+    });
+    assert.equal(forged.status, 403);
+
+    // 2. /init issues a signed init token (not yet verified)
+    const initRes = await fetch(`${srv.url}/init`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sub_id: subId })
+    });
+    const initJson = await initRes.json();
+    assert.equal(initRes.status, 200);
+    assert.equal(initJson.success, true);
+    assert.ok(initJson.token);
+
+    // Consuming an unverified init token must fail
+    const unverifiedConsume = await fetch(`${srv.url}/consume`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ captchaToken: initJson.token })
+    });
+    assert.equal(unverifiedConsume.status, 403);
+
+    // /verify without linksOpened: true must fail
+    const verifyNoLinks = await fetch(`${srv.url}/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ captchaToken: initJson.token, linksOpened: false })
+    });
+    assert.equal(verifyNoLinks.status, 400);
+
+    // 3. /verify with linksOpened: true transitions to a verified token
+    const verifyRes = await fetch(`${srv.url}/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ captchaToken: initJson.token, linksOpened: true })
+    });
+    const verifyJson = await verifyRes.json();
+    assert.equal(verifyRes.status, 200);
+    assert.equal(verifyJson.success, true);
+    assert.ok(verifyJson.token);
+    verifiedToken = verifyJson.token;
+
+    // 4. First /consume succeeds
+    const first = await fetch(`${srv.url}/consume`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ captchaToken: verifiedToken })
     });
     const firstJson = await first.json();
     assert.equal(first.status, 200);
     assert.equal(firstJson.success, true);
 
-    // Replay must fail with 403 TOKEN_USED
-    const second = await realFetch(`${srv.url}/consume`, {
+    // 5. Replay must fail with 403 TOKEN_USED
+    const second = await fetch(`${srv.url}/consume`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ captchaToken: tok })
+      body: JSON.stringify({ captchaToken: verifiedToken })
     });
     const secondJson = await second.json();
     assert.equal(second.status, 403);
     assert.equal(secondJson.errorCode, "TOKEN_USED");
   } finally {
-    globalThis.fetch = realFetch;
-    if (dbState.usedCaptchaTokens) delete dbState.usedCaptchaTokens[tok];
+    if (dbState.usedCaptchaTokens) delete dbState.usedCaptchaTokens[subId];
     await srv.close();
   }
 });
 
-test("All 6 gameplay flows ask action confirmation, show Casino risk warning, and invoke captcha", () => {
+test("All 6 gameplay flows ask action confirmation, show Casino risk warning, open verification links, and display 320x50 banner", () => {
   const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
   assert.match(modalSrc, /id="captcha-confirm-checkbox"/);
   assert.match(modalSrc, /id="captcha-warning-box"/);
-  assert.match(modalSrc, /if \(!captchaSolved \|\| !solvedToken\) return false;\s*if \(!isConfirmed\(\)\)/);
+  assert.match(modalSrc, /id="captcha-links-notice"/);
+  assert.match(modalSrc, /https:\/\/bitcotasks\.com\/directlink\/83535/);
+  assert.match(modalSrc, /https:\/\/asiafilm\.org\/4\/e05a39d8360ea9cb129d5b8799df08c9/);
+  assert.match(modalSrc, /7d71851ca37050e528552a2e64f6620c/);
+  assert.match(modalSrc, /https:\/\/bauval\.org\/22\/7d71851ca37050e528552a2e64f6620c/);
+  assert.match(modalSrc, /if \(!isConfirmed\(\)\)/);
 
   const mailSrc = fs.readFileSync(path.resolve("js/systems/mail.js"), "utf8");
   assert.match(mailSrc, /requestCaptchaVerification\([\s\S]*captcha\.giftQuestion/);
@@ -269,4 +311,7 @@ test("All 6 gameplay flows ask action confirmation, show Casino risk warning, an
 
   assert.match(pt["captcha.casinoRiskWarning"], /conta e risco do jogador/i);
   assert.match(en["captcha.casinoRiskWarning"], /own risk/i);
+  assert.match(pt["captcha.frameDesc"], /publicidades|pubs/i);
+  assert.match(en["captcha.frameDesc"], /ads|advertisements/i);
 });
+

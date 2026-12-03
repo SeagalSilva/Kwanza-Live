@@ -370,41 +370,37 @@ test("global admin banner broadcast triggers all online users once and ignores s
   }
 });
 
-test("login ad area stays compact and responsive across mobile, landscape, and desktop", async () => {
-  const { computeResponsiveBannerFit, getLoginBannerMaxHeight } = await import("../js/utils.js");
+test("login screen replaces AdsLab banner with 468x60 bauval banner and explains updated gameplay features including withdrawals", async () => {
+  const html = fs.readFileSync(path.join(ROOT_DIR, "index.html"), "utf8");
   const screensCss = fs.readFileSync(path.join(ROOT_DIR, "css/screens.css"), "utf8");
-  const loginJs = fs.readFileSync(path.join(ROOT_DIR, "js/ui/login.js"), "utf8");
+  const { default: pt } = await import("../js/data/i18n/pt.js");
+  const { default: en } = await import("../js/data/i18n/en.js");
 
-  // CSS enforces width alignment, height caps, and responsive breakpoints
-  assert.match(screensCss, /\.login-banner-wrap\s*\{[\s\S]*width:\s*min\(440px,\s*100%\)/);
-  assert.match(screensCss, /\.login-banner-wrap\s*\{[\s\S]*max-height:\s*clamp\(/);
-  assert.match(screensCss, /#adslab-banner-unit-o92dih8jw\s*\{[\s\S]*max-height:\s*clamp\(/);
-  assert.match(screensCss, /@media\s*\(max-height:\s*740px\),\s*\(max-width:\s*480px\)/);
-  assert.match(screensCss, /@media\s*\(max-height:\s*540px\)/);
+  // Login screen no longer embeds the login AdsLab banner unit
+  assert.doesNotMatch(html, /adslab-banner-unit-o92dih8jw/);
+  assert.doesNotMatch(html, /unit-o92dih8jw/);
 
-  // Login controller wires MutationObserver, ResizeObserver, and proportional scaling
-  assert.match(loginJs, /initResponsiveLoginBanner/);
-  assert.match(loginJs, /MutationObserver/);
-  assert.match(loginJs, /ResizeObserver/);
-  assert.match(loginJs, /computeResponsiveBannerFit/);
+  // Login screen uses the requested 468x60 bauval banner cleanly
+  assert.match(html, /id="login-bauval-banner"/);
+  assert.match(html, /b707e3bbc764fa7c8bd10ea91a3623ba/);
+  assert.match(html, /https:\/\/bauval\.org\/22\/b707e3bbc764fa7c8bd10ea91a3623ba/);
+  assert.match(screensCss, /\.login-banner-wrap\s*\{/);
 
-  // Tall/square ad (300x250) scales down proportionally so it never dominates mobile or desktop
-  assert.equal(getLoginBannerMaxHeight(375, 667), 62);
-  assert.equal(getLoginBannerMaxHeight(667, 375), 50);
-  assert.equal(getLoginBannerMaxHeight(1280, 800), 90);
+  // In-game billboard AdsLab banner unit stays intact
+  assert.match(html, /adslab-banner-unit-n271qherh/);
 
-  const mobileFit = computeResponsiveBannerFit(300, 250, 340, 375, 667);
-  assert.ok(mobileFit.height <= 62);
-  assert.ok(mobileFit.width <= 340);
-  assert.ok(mobileFit.scale < 0.3);
+  // Login screen displays the 4 updated feature blocks and withdrawal highlight
+  assert.match(html, /data-i18n="login\.guideTitle"/);
+  assert.match(html, /data-i18n="login\.how4Title"/);
+  assert.match(html, /data-i18n="login\.how4"/);
+  assert.match(screensCss, /\.login-features\s*\{/);
+  assert.match(screensCss, /\.login-feat\.withdraw\s*\{/);
 
-  const wideBannerOnMobile = computeResponsiveBannerFit(728, 90, 340, 375, 667);
-  assert.ok(wideBannerOnMobile.width <= 340);
-  assert.ok(wideBannerOnMobile.height <= 62);
-  assert.ok(wideBannerOnMobile.scale < 0.5);
-
-  const desktopFit = computeResponsiveBannerFit(728, 90, 548, 1280, 800);
-  assert.ok(desktopFit.width <= 548);
-  assert.ok(desktopFit.height <= 90);
+  assert.match(pt["login.how4Title"], /Saque/i);
+  assert.match(pt["login.how4"], /FaucetPay/i);
+  assert.match(pt["login.how4"], /USDC/i);
+  assert.match(en["login.how4Title"], /Withdraw/i);
+  assert.match(en["login.how4"], /FaucetPay/i);
 });
+
 

@@ -1,16 +1,23 @@
+import crypto from "crypto";
 import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 
 const router = Router();
-const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const TOKEN_TTL_MS = 30 * 60 * 1000;
+const USED_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-function getAdsLabApiKey() {
-  return (process.env.ADSLAB_CAPTCHA_API_KEY || "s0wA9HcJqHQwvoMq5Ho4kKTm8ll7ceJLEm7eEWgx").trim();
+function getVerificationSecret() {
+  return (
+    process.env.CAPTCHA_TOKEN_SECRET ||
+    process.env.SESSION_SECRET ||
+    process.env.FIREBASE_SERVICE_ACCOUNT ||
+    "kwanza-live-verification-hmac-secret"
+  ).trim();
 }
 
 function normalizeToken(raw) {
   const clean = String(raw || "").trim();
-  if (!clean || clean.length > 180 || /[\s\r\n\0<>'"]/.test(clean)) {
+  if (!clean || clean.length > 320 || /[\s\r\n\0<>'"]/.test(clean)) {
     return "";
   }
   return clean;
@@ -22,169 +29,138 @@ function pruneUsedCaptchaTokens(now = Date.now()) {
     return;
   }
   for (const [tok, ts] of Object.entries(dbState.usedCaptchaTokens)) {
-    if (!ts || now - Number(ts) > TOKEN_TTL_MS) {
+    if (!ts || now - Number(ts) > USED_TOKEN_TTL_MS) {
       delete dbState.usedCaptchaTokens[tok];
     }
   }
 }
 
-function resolveReturnUrl(rawReturnUrl, req) {
-  if (typeof rawReturnUrl === "string" && rawReturnUrl.trim()) {
-    try {
-      const parsed = new URL(rawReturnUrl.trim());
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        return parsed.toString();
-      }
-    } catch (_) {}
+function signPayload(payloadObj) {
+  const payloadB64 = Buffer.from(JSON.stringify(payloadObj), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getVerificationSecret())
+    .update(payloadB64)
+    .digest("base64url");
+  return `klv1.${payloadB64}.${sig}`;
+}
+
+function parseSignedToken(raw) {
+  const clean = normalizeToken(raw);
+  if (!clean.startsWith("klv1.")) return null;
+  const parts = clean.split(".");
+  if (parts.length !== 3) return null;
+  const [, payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac("sha256", getVerificationSecret())
+    .update(payloadB64)
+    .digest("base64url");
+
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
   }
-  const protoHeader = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
-  const hostHeader = String(req.headers["x-forwarded-host"] || req.get("host") || "kwanza-live.vercel.app").split(",")[0].trim();
-  const proto = protoHeader === "http" ? "http" : "https";
-  return `${proto}://${hostHeader}/faucet`;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed.id !== "string" || !parsed.id) return null;
+    if (!parsed.exp || Number(parsed.exp) <= Date.now()) return null;
+    return parsed;
+  } catch (_) {
+    return null;
+  }
 }
 
 /**
- * Checks whether an AdsLab captcha token is solved and unused.
- * When consume=true, atomically marks the token as used so it cannot be replayed.
+ * Checks whether a verification token is validly signed, verified, and unused.
+ * When consume=true, atomically marks the token ID as used so it cannot be replayed.
  */
-export async function checkAdsLabToken(subId, { consume = false } = {}) {
-  const cleanId = normalizeToken(subId);
-  if (!cleanId) return { valid: false, error: "Token de captcha inválido ou ausente." };
+export async function checkAdsLabToken(rawToken, { consume = false } = {}) {
+  const clean = normalizeToken(rawToken);
+  if (!clean) return { valid: false, error: "Token de verificação inválido ou ausente." };
 
   const now = Date.now();
   pruneUsedCaptchaTokens(now);
 
-  if (dbState.usedCaptchaTokens[cleanId]) {
-    return { valid: false, errorCode: "TOKEN_USED", error: "Este captcha já foi utilizado. Resolva um novo." };
+  const parsed = parseSignedToken(clean);
+  if (!parsed || parsed.stage !== "verified") {
+    return { valid: false, error: "Verificação inválida ou expirada. Tente novamente." };
   }
 
-  try {
-    const response = await fetch(
-      `https://adslab.me/api/v1/captcha/session-info?token=${encodeURIComponent(cleanId)}`,
-      {
-        headers: {
-          "x-api-key": getAdsLabApiKey(),
-          "Accept": "application/json"
-        },
-        signal: AbortSignal.timeout(8000)
-      }
-    );
-    const data = await response.json().catch(() => null);
-    const status = String(data?.status || "").trim().toLowerCase();
-    const isSolved = Boolean(
-      data &&
-      data.success &&
-      (status === "solved" || status === "completed" || status === "verified" || data.solved === true)
-    );
-
-    if (!isSolved) {
-      return {
-        valid: false,
-        status: status || "pending",
-        error: data?.error || data?.message || "Captcha ainda não resolvido no AdsLab."
-      };
-    }
-
-    // Re-check after async call to guard against concurrent double consumption
-    if (dbState.usedCaptchaTokens[cleanId]) {
-      return { valid: false, errorCode: "TOKEN_USED", error: "Este captcha já foi utilizado." };
-    }
-
-    if (consume) {
-      dbState.usedCaptchaTokens[cleanId] = Date.now();
-      saveDb();
-    }
-
-    return { valid: true, token: cleanId, status };
-  } catch (err) {
-    console.error("[AdsLab] Verification error:", err?.message || err);
-    return { valid: false, error: "Serviço de verificação AdsLab temporariamente indisponível." };
+  if (dbState.usedCaptchaTokens[parsed.id]) {
+    return { valid: false, errorCode: "TOKEN_USED", error: "Esta verificação já foi utilizada. Faça uma nova." };
   }
+
+  if (consume) {
+    dbState.usedCaptchaTokens[parsed.id] = now;
+    saveDb();
+  }
+
+  return { valid: true, token: clean, status: "verified" };
 }
 
 export async function verifyAdsLabToken(subId) {
   return checkAdsLabToken(subId, { consume: true });
 }
 
-async function callAdsLabCaptchaInit(subId, returnUrl) {
-  const response = await fetch("https://adslab.me/api/v1/captcha/init", {
-    method: "POST",
-    headers: {
-      "x-api-key": getAdsLabApiKey(),
-      "Content-Type": "application/json",
-      "Accept": "application/json"
-    },
-    body: JSON.stringify({
-      sub_id: subId,
-      return_url: returnUrl
-    }),
-    signal: AbortSignal.timeout(8000)
-  });
-  const data = await response.json().catch(() => null);
-  return { response, data };
-}
-
 router.post("/init", async (req, res) => {
-  const cleanSubId = normalizeToken(req.body?.sub_id);
-  if (!cleanSubId) {
-    return res.status(400).json({ success: false, error: "sub_id required" });
-  }
+  const cleanSubId =
+    normalizeToken(req.body?.sub_id) ||
+    `verif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-  const primaryReturnUrl = resolveReturnUrl(req.body?.return_url, req);
-  const fallbackReturnUrl = (process.env.ADSLAB_RETURN_URL || "https://kwanza-live.vercel.app/faucet").trim();
+  const initToken = signPayload({
+    id: cleanSubId,
+    stage: "init",
+    exp: Date.now() + TOKEN_TTL_MS
+  });
 
-  try {
-    let { response, data } = await callAdsLabCaptchaInit(cleanSubId, primaryReturnUrl);
-
-    if (
-      (!response.ok || !data || !data.success) &&
-      primaryReturnUrl !== fallbackReturnUrl &&
-      /domain\s*mismatch/i.test(String(data?.message || data?.error || ""))
-    ) {
-      ({ response, data } = await callAdsLabCaptchaInit(cleanSubId, fallbackReturnUrl));
-    }
-
-    if (!response.ok || !data || !data.success) {
-      return res.status(response.ok ? 400 : 502).json({
-        success: false,
-        error: data?.error || data?.message || "Falha ao iniciar sessão de captcha no AdsLab."
-      });
-    }
-
-    let safeSolveUrl = "";
-    if (typeof data.solve_url === "string" && data.solve_url.trim()) {
-      try {
-        const parsed = new URL(data.solve_url.trim());
-        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-          safeSolveUrl = parsed.toString();
-        }
-      } catch (_) {}
-    }
-
-    res.json({
-      ...data,
-      solve_url: safeSolveUrl || data.solve_url,
-      token: normalizeToken(data.token) || cleanSubId
-    });
-  } catch (err) {
-    console.error("[AdsLab] Init error:", err?.message || err);
-    res.status(502).json({ success: false, error: "Erro ao contactar o AdsLab." });
-  }
+  res.json({
+    success: true,
+    token: initToken,
+    sub_id: cleanSubId
+  });
 });
 
-// Checks if captcha has been solved WITHOUT consuming the token.
-// Consumption happens only when the actual transaction endpoint validates it.
+// Marks an initialized verification token as verified after the player confirms and opens the verification links.
+// Consumption happens only when the actual action endpoint validates or calls /consume.
 router.post("/verify", async (req, res) => {
-  const { captchaToken } = req.body || {};
-  const result = await checkAdsLabToken(captchaToken, { consume: false });
-  if (result.valid) {
-    res.json({ success: true, token: result.token, status: result.status });
-  } else {
-    res.status(403).json({ success: false, errorCode: result.errorCode, error: result.error });
+  const { captchaToken, linksOpened } = req.body || {};
+  if (linksOpened !== true) {
+    return res.status(400).json({
+      success: false,
+      error: "Clique em Verificar para concluir a confirmação."
+    });
   }
+
+  const parsed = parseSignedToken(captchaToken);
+  if (!parsed || (parsed.stage !== "init" && parsed.stage !== "verified")) {
+    return res.status(403).json({
+      success: false,
+      error: "Sessão de verificação expirada. Feche e tente novamente."
+    });
+  }
+
+  pruneUsedCaptchaTokens(Date.now());
+  if (dbState.usedCaptchaTokens[parsed.id]) {
+    return res.status(403).json({
+      success: false,
+      errorCode: "TOKEN_USED",
+      error: "Esta verificação já foi utilizada. Faça uma nova."
+    });
+  }
+
+  const verifiedToken = signPayload({
+    id: parsed.id,
+    stage: "verified",
+    exp: Date.now() + TOKEN_TTL_MS
+  });
+
+  res.json({ success: true, token: verifiedToken, status: "verified" });
 });
 
-// Verifies and consumes a captcha token for actions committed via Firebase RTDB or room transitions (Bazaar, Casino entry).
+// Verifies and consumes a verification token for actions committed via Firebase RTDB or room transitions (Bazaar, Casino entry).
 router.post("/consume", async (req, res) => {
   const { captchaToken } = req.body || {};
   const result = await verifyAdsLabToken(captchaToken);

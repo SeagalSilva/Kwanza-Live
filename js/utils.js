@@ -35,30 +35,3 @@ export function debounce(fn, ms) {
   let id;
   return (...a) => { clearTimeout(id); id = setTimeout(() => fn(...a), ms); };
 }
-
-export function getLoginBannerMaxHeight(viewportWidth = 1024, viewportHeight = 768) {
-  const w = Math.max(200, Number(viewportWidth) || 1024);
-  const h = Math.max(200, Number(viewportHeight) || 768);
-  if (h <= 540) return 50;
-  if (h <= 740 || w <= 480) return 62;
-  if (w >= 900 && h >= 700) return 90;
-  return Math.min(84, Math.max(46, Math.round(h * 0.115)));
-}
-
-export function computeResponsiveBannerFit(naturalWidth, naturalHeight, availWidth, viewportWidth = 1024, viewportHeight = 768) {
-  const maxHeight = getLoginBannerMaxHeight(viewportWidth, viewportHeight);
-  const nw = Number(naturalWidth) || 0;
-  const nh = Number(naturalHeight) || 0;
-  const aw = Math.max(120, Number(availWidth) || 320);
-  if (nw <= 0 || nh <= 0) {
-    return { scale: 1, width: 0, height: 0, maxHeight };
-  }
-  const scale = Math.min(1, aw / nw, maxHeight / nh);
-  return {
-    scale,
-    width: Math.max(1, Math.round(nw * scale)),
-    height: Math.max(1, Math.round(nh * scale)),
-    maxHeight
-  };
-}
-
