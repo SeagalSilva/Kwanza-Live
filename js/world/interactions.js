@@ -98,6 +98,47 @@ const BLACKSMITH_MODALS = {
 };
 import { playEnterBuilding } from "../systems/audio.js";
 import { showAdCountdownAndTrigger } from "../systems/ads.js";
+import { requestCaptchaVerification } from "../ui/modals/captchaModal.js";
+import { toast } from "../ui/toast.js";
+
+let casinoEntryPending = false;
+
+async function enterCasinoWithConfirmation() {
+  if (casinoEntryPending || S.room === "casino") return;
+  casinoEntryPending = true;
+  try {
+    const captchaToken = await requestCaptchaVerification({
+      title: t("captcha.casinoTitle"),
+      confirmQuestion: t("captcha.casinoQuestion"),
+      warningText: t("captcha.casinoRiskWarning"),
+      confirmLabel: t("captcha.casinoConfirmCheck")
+    });
+    if (!captchaToken) return;
+
+    try {
+      const res = await fetch("/api/captcha/consume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uid: S.uid || undefined,
+          captchaToken
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        toast(data.error || t("captcha.requiredError"), "bad");
+        return;
+      }
+    } catch (_) {
+      toast(t("msg.error"), "bad");
+      return;
+    }
+
+    enterCasinoRoom(me, exitMapEditMode);
+  } finally {
+    casinoEntryPending = false;
+  }
+}
 
 function handleLeaveCasino() {
   releaseSlotMachine();
@@ -259,12 +300,12 @@ export function perform(f) {
     return;
   }
   if (f.kind === "building") {
+    if (f.id === "casino") return enterCasinoWithConfirmation();
     playEnterBuilding();
     if (f.id === "gameMarket") return openGameMarket();
     if (f.id === "bazaar") return enterMarketRoom(me, exitMapEditMode);
     if (f.id === "workstation") return enterWorkstationRoom(me, exitMapEditMode);
     if (f.id === "government") return openGovernment();
-    if (f.id === "casino") return enterCasinoRoom(me, exitMapEditMode);
     if (f.id === "mines") return enterMinesRoom(me, exitMapEditMode);
     if (f.id === "postOffice") return enterPostOfficeRoom(me, exitMapEditMode);
     if (f.id === "dungeon") return openDungeonModal({ me, exitEditFn: exitMapEditMode });

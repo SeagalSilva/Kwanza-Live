@@ -260,21 +260,30 @@ export function openPlayerMarket(initialTab = "browse") {
           return;
         }
         const buy = e.target.closest("[data-buy]");
-        if (buy && !buy.disabled) { await buyListing(buy.dataset.buy); api.repaint(); return; }
+        if (buy && !buy.disabled) {
+          buy.disabled = true;
+          try { await buyListing(buy.dataset.buy); } finally { api.repaint(); }
+          return;
+        }
         const cancel = e.target.closest("[data-cancel]");
         if (cancel) { await cancelListing(cancel.dataset.cancel); api.repaint(); return; }
         const cancelOrder = e.target.closest("[data-cancel-order]");
         if (cancelOrder) { await cancelBuyOrder(cancelOrder.dataset.cancelOrder); api.repaint(); return; }
         const fulfillOrder = e.target.closest("[data-fulfill-order]");
         if (fulfillOrder && !fulfillOrder.disabled) { await fulfillBuyOrder(fulfillOrder.dataset.fulfillOrder); api.repaint(); return; }
-        if (e.target.id === "pm-create") {
-          const ok = await createListing({
-            item: body.querySelector("#pm-item").value,
-            qty: +body.querySelector("#pm-qty").value,
-            price: +body.querySelector("#pm-price").value,
-            currency: body.querySelector("#pm-cur").value
-          });
-          if (ok) { tab = "mine"; api.repaint(); }
+        if (e.target.id === "pm-create" && !e.target.disabled) {
+          e.target.disabled = true;
+          try {
+            const ok = await createListing({
+              item: body.querySelector("#pm-item").value,
+              qty: +body.querySelector("#pm-qty").value,
+              price: +body.querySelector("#pm-price").value,
+              currency: body.querySelector("#pm-cur").value
+            });
+            if (ok) { tab = "mine"; }
+          } finally {
+            api.repaint();
+          }
         }
         if (e.target.id === "pm-req-create") {
           const ok = await createBuyOrder({

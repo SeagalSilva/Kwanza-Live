@@ -7,10 +7,10 @@ import { FREE_SEED_STAY_MS } from "../config.js";
 import { CROPS, MIN_SEED_PACK, applyMarketConfig } from "../data/crops.js";
 import { applyAnimalMarketConfig } from "../data/animals.js";
 import { applyBlacksmithConfig } from "../data/tools.js";
-import { EXCHANGES } from "../data/currencies.js";
+import { EXCHANGES, curName } from "../data/currencies.js";
 import { RESOURCES } from "../data/resources.js";
 import { seedId, cropItemId, itemName } from "../data/items.js";
-import { t } from "../i18n.js";
+import { t, fmtNum } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 import { commit, savePath } from "./db.js";
 import { playHarvest } from "./audio.js";
@@ -20,6 +20,40 @@ let pendingSeedVisit = null;
 let lastFreeSeedStatus = null;
 let listenersBound = false;
 let lastMarketUpdatedAt = 0;
+const localSellCountCache = new Map();
+
+function sellCountStorageKey(uid) {
+  return `kwanza_gm_sells_${String(uid || "guest")}`;
+}
+
+export function getGameMarketSellCount(uid = S.uid) {
+  if (!uid) return 0;
+  const key = String(uid);
+  if (localSellCountCache.has(key)) return localSellCountCache.get(key);
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = Number(localStorage.getItem(sellCountStorageKey(key)));
+      if (Number.isFinite(raw) && raw >= 0) {
+        const clean = Math.floor(raw);
+        localSellCountCache.set(key, clean);
+        return clean;
+      }
+    }
+  } catch (_) {}
+  return 0;
+}
+
+export function setGameMarketSellCount(uid, count) {
+  if (!uid) return;
+  const key = String(uid);
+  const clean = Math.max(0, Math.floor(Number(count) || 0));
+  localSellCountCache.set(key, clean);
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(sellCountStorageKey(key), String(clean));
+    }
+  } catch (_) {}
+}
 
 export const getFreeSeedStatus = () => lastFreeSeedStatus;
 
@@ -283,10 +317,22 @@ export async function buySeeds(cropId, packs = 1) {
 
   const localPackSize = Math.max(MIN_SEED_PACK, Math.floor(Number(c.packSize) || MIN_SEED_PACK));
   const localCost = c.packPrice * packCount;
+  const localQty = localPackSize * packCount;
   if (bal("bronze") < localCost) { toast(t("msg.notEnough"), "bad"); return false; }
 
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.gmBuyTitle"),
+    confirmQuestion: t("captcha.gmBuyQuestion", {
+      qty: fmtNum(localQty),
+      item: t(`crop.${cropId}`),
+      cost: fmtNum(localCost)
+    }),
+    detailsText: t("captcha.gmBuyDetails", { packs: packCount })
+  });
+  if (!captchaToken) return false;
+
   let finalCost = localCost;
-  let finalQty = localPackSize * packCount;
+  let finalQty = localQty;
 
   try {
     const valRes = await fetch("/api/economy/validate-buy-seeds", {
@@ -297,12 +343,13 @@ export async function buySeeds(cropId, packs = 1) {
         cropId,
         packs: packCount,
         qty: finalQty,
-        bronzeBalance: bal("bronze")
+        bronzeBalance: bal("bronze"),
+        captchaToken
       })
     });
-    const valData = await valRes.json();
+    const valData = await valRes.json().catch(() => ({}));
     if (!valRes.ok || !valData.allowed) {
-      toast(t("msg.notEnough"), "bad");
+      toast(valData.error || t("msg.notEnough"), "bad");
       return false;
     }
     finalCost = Number(valData.cost) || localCost;
@@ -320,6 +367,91 @@ export async function buySeeds(cropId, packs = 1) {
   return ok;
 }
 
+async function promptMarketSellCaptcha(itemLabel, qty, expectedGain) {
+  return requestCaptchaVerification({
+    title: t("captcha.gmSellTitle"),
+    confirmQuestion: t("captcha.gmSellQuestion", {
+      qty: fmtNum(qty),
+      item: itemLabel,
+      gain: fmtNum(expectedGain)
+    }),
+    detailsText: t("captcha.gmSellDetails")
+  });
+}
+
+async function requestMarketSellValidation({ uid, cropId = null, itemId = null, qty, ownedQty, itemLabel, unitPp }) {
+  const expectedGain = Math.max(1, Math.floor((Number(unitPp) || 1) * qty));
+  let captchaToken = null;
+  let prompted = false;
+
+  if ((getGameMarketSellCount(uid) + 1) % 3 === 0) {
+    prompted = true;
+    captchaToken = await promptMarketSellCaptcha(itemLabel, qty, expectedGain);
+    if (!captchaToken) return null;
+  }
+
+  const submitValidation = async (tok) => {
+    const res = await fetch("/api/economy/validate-sell-crops", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid,
+        ...(cropId ? { cropId } : {}),
+        ...(itemId ? { itemId } : {}),
+        qty,
+        ownedQty,
+        ...(tok ? { captchaToken: tok } : {})
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  };
+
+  let { res: valRes, data: valData } = await submitValidation(captchaToken);
+  if (valRes.status === 403 && valData?.captchaRequired && !prompted) {
+    if (Number.isFinite(Number(valData.sellCount))) {
+      setGameMarketSellCount(uid, Number(valData.sellCount));
+    }
+    prompted = true;
+    captchaToken = await promptMarketSellCaptcha(itemLabel, qty, expectedGain);
+    if (!captchaToken) return null;
+    ({ res: valRes, data: valData } = await submitValidation(captchaToken));
+  }
+
+  if (!valRes.ok || !valData.allowed || !valData.txId) {
+    toast(valData?.error || t("msg.notEnough"), "bad");
+    return null;
+  }
+  return valData;
+}
+
+async function confirmMarketSell(uid, sellTxId) {
+  const confirmPayload = JSON.stringify({
+    uid,
+    name: S.profile?.username || "Jogador",
+    txId: sellTxId
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch("/api/economy/confirm-sell-crops", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: confirmPayload
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (Number.isFinite(Number(data?.sellCount))) {
+          setGameMarketSellCount(uid, Number(data.sellCount));
+        } else {
+          setGameMarketSellCount(uid, getGameMarketSellCount(uid) + 1);
+        }
+        return;
+      }
+    } catch (_) {}
+  }
+  setGameMarketSellCount(uid, getGameMarketSellCount(uid) + 1);
+}
+
 export async function sellCrops(cropId, qty) {
   if (!S.uid) return false;
   const owned = inv(cropItemId(cropId));
@@ -329,16 +461,15 @@ export async function sellCrops(cropId, qty) {
   let sellTxId = null;
   let gain = CROPS[cropId].sell * qty;
   try {
-    const valRes = await fetch("/api/economy/validate-sell-crops", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid: S.uid, cropId, qty, ownedQty: owned })
+    const valData = await requestMarketSellValidation({
+      uid: S.uid,
+      cropId,
+      qty,
+      ownedQty: owned,
+      itemLabel: t(`crop.${cropId}`),
+      unitPp: CROPS[cropId].sell
     });
-    const valData = await valRes.json();
-    if (!valRes.ok || !valData.allowed || !valData.txId) {
-      toast(t("msg.notEnough"), "bad");
-      return false;
-    }
+    if (!valData) return false;
     sellTxId = valData.txId;
     if (Number.isFinite(Number(valData.gain))) {
       gain = Math.max(1, Math.floor(Number(valData.gain)));
@@ -354,21 +485,7 @@ export async function sellCrops(cropId, qty) {
     [savePath(S.uid, "wallet/pp")]: increment(gain)
   });
   if (ok) {
-    const confirmPayload = JSON.stringify({
-      uid: S.uid,
-      name: S.profile?.username || "Jogador",
-      txId: sellTxId
-    });
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetch("/api/economy/confirm-sell-crops", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: confirmPayload
-        });
-        if (res.ok) break;
-      } catch (_) {}
-    }
+    await confirmMarketSell(S.uid, sellTxId);
     toast(t("msg.soldCrops", { n: qty, crop: t(`crop.${cropId}`), gain }), "good");
   }
   return ok;
@@ -384,16 +501,15 @@ export async function sellResource(itemId, qty) {
   let sellTxId = null;
   let gain = resCfg.sellPp * qty;
   try {
-    const valRes = await fetch("/api/economy/validate-sell-crops", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid: S.uid, itemId, qty, ownedQty: owned })
+    const valData = await requestMarketSellValidation({
+      uid: S.uid,
+      itemId,
+      qty,
+      ownedQty: owned,
+      itemLabel: itemName(itemId),
+      unitPp: resCfg.sellPp
     });
-    const valData = await valRes.json();
-    if (!valRes.ok || !valData.allowed || !valData.txId) {
-      toast(t("msg.notEnough"), "bad");
-      return false;
-    }
+    if (!valData) return false;
     sellTxId = valData.txId;
     if (Number.isFinite(Number(valData.gain))) {
       gain = Math.max(1, Math.floor(Number(valData.gain)));
@@ -409,21 +525,7 @@ export async function sellResource(itemId, qty) {
     [savePath(S.uid, "wallet/pp")]: increment(gain)
   });
   if (ok) {
-    const confirmPayload = JSON.stringify({
-      uid: S.uid,
-      name: S.profile?.username || "Jogador",
-      txId: sellTxId
-    });
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetch("/api/economy/confirm-sell-crops", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: confirmPayload
-        });
-        if (res.ok) break;
-      } catch (_) {}
-    }
+    await confirmMarketSell(S.uid, sellTxId);
     toast(t("msg.soldCrops", { n: qty, crop: itemName(itemId), gain }), "good");
   }
   return ok;
@@ -433,7 +535,15 @@ export async function exchange(from, to) {
   const rule = EXCHANGES.find((x) => x.from === from && x.to === to);
   if (!S.uid || !rule || bal(from) < rule.cost) { toast(t("msg.notEnough"), "bad"); return false; }
 
-  const captchaToken = await requestCaptchaVerification();
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.exchangeTitle"),
+    confirmQuestion: t("captcha.exchangeQuestion", {
+      cost: fmtNum(rule.cost),
+      fromCur: curName(from),
+      gain: fmtNum(rule.gain),
+      toCur: curName(to)
+    })
+  });
   if (!captchaToken) return false;
 
   try {
@@ -500,7 +610,14 @@ export async function withdrawUsdcFaucetPay(to, amountGold) {
     return false;
   }
 
-  const captchaToken = await requestCaptchaVerification();
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.withdrawTitle"),
+    confirmQuestion: t("captcha.withdrawQuestion", {
+      gold: fmtNum(goldInt),
+      usdc: fmtNum(goldInt),
+      to: cleanTo
+    })
+  });
   if (!captchaToken) return false;
 
   try {

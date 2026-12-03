@@ -36,7 +36,6 @@ import {
   readUserProfileFromRtdb
 } from "../services/firebaseWallet.js";
 
-const router = Router();
 const inFlightWithdraws = new Set();
 
 let lastMarketRtdbSyncMs = 0;
@@ -89,7 +88,20 @@ const EXCHANGES = [
 
 const FREE_SEED_STAY_MS = 5000;
 
-router.get("/market-config", async (req, res) => {
+function ensureGameMarketSellCounts() {
+  if (!dbState.dailyPool || typeof dbState.dailyPool !== "object") {
+    dbState.dailyPool = { days: {}, pendingSellTx: {} };
+  }
+  if (!dbState.dailyPool.gameMarketSellCounts || typeof dbState.dailyPool.gameMarketSellCounts !== "object") {
+    dbState.dailyPool.gameMarketSellCounts = {};
+  }
+  return dbState.dailyPool.gameMarketSellCounts;
+}
+
+export function createEconomyRouter({ verifyCaptcha = verifyAdsLabToken } = {}) {
+  const router = Router();
+
+  router.get("/market-config", async (req, res) => {
   const crops = await maybeHydrateMarketFromRtdb(req);
   const animals = ensureAnimalMarketConfig();
   const blacksmith = ensureBlacksmithConfig();
@@ -244,9 +256,9 @@ router.post("/admin/update-market", async (req, res) => {
   });
 });
 
-// Validate whether buying seed packs is permitted (minimum 5 seeds per pack)
+// Validate whether buying seed packs is permitted (minimum 5 seeds per pack; Captcha required)
 router.post("/validate-buy-seeds", async (req, res) => {
-  const { uid, cropId, packs, qty, bronzeBalance } = req.body || {};
+  const { uid, cropId, packs, qty, bronzeBalance, captchaToken } = req.body || {};
   const cfg = await maybeHydrateMarketFromRtdb(req);
   const c = cfg[cropId];
   const bal = Math.floor(Number(bronzeBalance));
@@ -283,6 +295,18 @@ router.post("/validate-buy-seeds", async (req, res) => {
     return res.status(400).json({ allowed: false, error: "Insufficient bronze coins" });
   }
 
+  if (!captchaToken) {
+    return res.status(403).json({ allowed: false, captchaRequired: true, error: "Verificação Captcha obrigatória" });
+  }
+  const captchaCheck = await verifyCaptcha(captchaToken);
+  if (!captchaCheck?.valid) {
+    return res.status(403).json({
+      allowed: false,
+      captchaRequired: true,
+      error: captchaCheck?.error || "Captcha não resolvido"
+    });
+  }
+
   res.json({
     allowed: true,
     cost,
@@ -314,9 +338,10 @@ const RESOURCE_SELL_PP = {
   fish_golden: 60
 };
 
-// Validate whether selling crops or gathered resources (ores/wood/animal products) for Pool Points is permitted and issue a confirmation token
+// Validate whether selling crops or gathered resources (ores/wood/animal products) for Pool Points is permitted and issue a confirmation token.
+// Every 3rd Game Market sale requires Captcha + explicit confirmation.
 router.post("/validate-sell-crops", async (req, res) => {
-  const { uid, cropId, itemId, qty, ownedQty } = req.body || {};
+  const { uid, cropId, itemId, qty, ownedQty, captchaToken } = req.body || {};
   const cfg = await maybeHydrateMarketFromRtdb(req);
   const animalCfg = ensureAnimalMarketConfig();
   const c = cropId ? cfg[cropId] : null;
@@ -331,13 +356,39 @@ router.post("/validate-sell-crops", async (req, res) => {
   if (!uid || !unitSell || isNaN(n) || n < 1 || isNaN(owned) || owned < n) {
     return res.status(400).json({ allowed: false, error: "Invalid item sale" });
   }
+
+  const uidKey = String(uid);
+  const counts = ensureGameMarketSellCounts();
+  const currentCount = Math.max(0, Math.floor(Number(counts[uidKey]) || 0));
+  const captchaRequired = (currentCount + 1) % 3 === 0;
+
+  if (captchaRequired) {
+    if (!captchaToken) {
+      return res.status(403).json({
+        allowed: false,
+        captchaRequired: true,
+        sellCount: currentCount,
+        error: "Verificação Captcha obrigatória a cada 3 vendas no Mercado do Jogo."
+      });
+    }
+    const captchaCheck = await verifyCaptcha(captchaToken);
+    if (!captchaCheck?.valid) {
+      return res.status(403).json({
+        allowed: false,
+        captchaRequired: true,
+        sellCount: currentCount,
+        error: captchaCheck?.error || "Captcha não resolvido"
+      });
+    }
+  }
+
   const gain = unitSell * n;
   if (!dbState.dailyPool) dbState.dailyPool = { days: {}, pendingSellTx: {} };
   if (!dbState.dailyPool.pendingSellTx) dbState.dailyPool.pendingSellTx = {};
 
   const txId = crypto.randomUUID();
   dbState.dailyPool.pendingSellTx[txId] = {
-    uid: String(uid),
+    uid: uidKey,
     cropId: cropId || null,
     itemId: itemId || (cropId ? `crop_${cropId}` : null),
     qty: n,
@@ -352,7 +403,16 @@ router.post("/validate-sell-crops", async (req, res) => {
   }
   saveDb();
 
-  res.json({ allowed: true, txId, gain, qty: n, cropId: cropId || null, itemId: itemId || null });
+  res.json({
+    allowed: true,
+    txId,
+    gain,
+    qty: n,
+    cropId: cropId || null,
+    itemId: itemId || null,
+    sellCount: currentCount,
+    captchaRequired
+  });
 });
 
 // Record daily accumulated PP after crop sale commits in Firebase
@@ -369,11 +429,20 @@ router.post("/confirm-sell-crops", async (req, res) => {
     return res.status(400).json({ success: false, error: "Invalid or expired sell token" });
   }
   delete pending[txId];
+  const counts = ensureGameMarketSellCounts();
+  const nextCount = Math.max(0, Math.floor(Number(counts[uid]) || 0)) + 1;
+  counts[uid] = nextCount;
   const updated = recordDailyPoints(uid, name, tx.gain);
   if (auth.idToken) {
     persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
   }
-  res.json({ success: true, gain: tx.gain, dailyPoints: updated?.points || tx.gain });
+  res.json({
+    success: true,
+    gain: tx.gain,
+    dailyPoints: updated?.points || tx.gain,
+    sellCount: nextCount,
+    nextRequiresCaptcha: (nextCount + 1) % 3 === 0
+  });
 });
 
 // Validate coin exchange (Captcha required)
@@ -387,9 +456,9 @@ router.post("/validate-exchange", async (req, res) => {
   if (!captchaToken) {
     return res.status(403).json({ allowed: false, error: "Verificação Captcha obrigatória" });
   }
-  const captchaCheck = await verifyAdsLabToken(captchaToken);
-  if (!captchaCheck.valid) {
-    return res.status(403).json({ allowed: false, error: captchaCheck.error || "Captcha não resolvido" });
+  const captchaCheck = await verifyCaptcha(captchaToken);
+  if (!captchaCheck?.valid) {
+    return res.status(403).json({ allowed: false, error: captchaCheck?.error || "Captcha não resolvido" });
   }
   res.json({ allowed: true, cost: rule.cost, gain: rule.gain });
 });
@@ -469,9 +538,9 @@ router.post("/withdraw/faucetpay", async (req, res) => {
   if (!captchaToken) {
     return res.status(403).json({ allowed: false, error: "Verificação Captcha obrigatória." });
   }
-  const captchaCheck = await verifyAdsLabToken(String(captchaToken));
-  if (!captchaCheck.valid) {
-    return res.status(403).json({ allowed: false, error: captchaCheck.error || "Captcha não resolvido." });
+  const captchaCheck = await verifyCaptcha(String(captchaToken));
+  if (!captchaCheck?.valid) {
+    return res.status(403).json({ allowed: false, error: captchaCheck?.error || "Captcha não resolvido." });
   }
 
   if (!isFaucetPayConfigured()) {
@@ -896,4 +965,7 @@ router.post("/billboard-ads/publish", async (req, res) => {
   });
 });
 
-export default router;
+  return router;
+}
+
+export default createEconomyRouter();

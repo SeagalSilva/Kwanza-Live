@@ -184,6 +184,17 @@ router.post("/verify", async (req, res) => {
   }
 });
 
+// Verifies and consumes a captcha token for actions committed via Firebase RTDB or room transitions (Bazaar, Casino entry).
+router.post("/consume", async (req, res) => {
+  const { captchaToken } = req.body || {};
+  const result = await verifyAdsLabToken(captchaToken);
+  if (result.valid) {
+    res.json({ success: true, token: result.token, status: result.status });
+  } else {
+    res.status(403).json({ success: false, errorCode: result.errorCode, error: result.error });
+  }
+});
+
 // Lightweight callback page for AdsLab return_url (/faucet?captcha_sub_id=...)
 // Prevents reloading the full game and relays the token back to the open game tab.
 export function handleFaucetReturn(req, res) {

@@ -8,9 +8,10 @@
 import { S } from "../state.js";
 import { commit, savePath } from "./db.js";
 import { increment } from "../firebase.js";
-import { t, getLang } from "../i18n.js";
+import { t, getLang, fmtNum } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 import { emit, on } from "../bus.js";
+import { requestCaptchaVerification } from "../ui/modals/captchaModal.js";
 
 let langWatcherReady = false;
 
@@ -213,6 +214,20 @@ export async function claimAllMail() {
 
 export async function sendGiftMail(recipientQuery, bronzeAmount, message) {
   if (!S.uid) return false;
+  const cleanRecipient = String(recipientQuery || "").trim();
+  const bronze = Math.floor(Number(bronzeAmount) || 0);
+  if (!cleanRecipient || bronze < 1) {
+    toast(t("mail.giftError"), "bad");
+    return false;
+  }
+
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.giftTitle"),
+    confirmQuestion: t("captcha.giftQuestion", { amount: fmtNum(bronze), recipient: cleanRecipient }),
+    detailsText: t("captcha.giftDetails", { tax: 10, total: fmtNum(bronze + 10) })
+  });
+  if (!captchaToken) return false;
+
   try {
     const headers = await getAuthHeaders(true);
     const res = await fetch("/api/mail/send-gift", {
@@ -222,20 +237,21 @@ export async function sendGiftMail(recipientQuery, bronzeAmount, message) {
         uid: S.uid,
         senderUid: S.uid,
         senderName: S.profile?.username || "",
-        recipientQuery,
-        bronzeAmount,
-        message
+        recipientQuery: cleanRecipient,
+        bronzeAmount: bronze,
+        message,
+        captchaToken
       })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
       if (data.errorCode === "INSUFFICIENT_BRONZE") {
         toast(t("mail.giftInsufficientBronze", {
-          needed: data.needed || (Math.floor(Number(bronzeAmount) || 0) + 10),
+          needed: data.needed || (bronze + 10),
           current: data.currentBronze ?? (S.save?.wallet?.bronze || 0)
         }), "bad", 4500);
       } else if (data.errorCode === "RECIPIENT_NOT_FOUND") {
-        toast(t("mail.giftRecipientNotFound", { name: recipientQuery }), "bad", 4500);
+        toast(t("mail.giftRecipientNotFound", { name: cleanRecipient }), "bad", 4500);
       } else {
         toast(data.error || t("mail.giftError"), "bad");
       }
@@ -245,7 +261,7 @@ export async function sendGiftMail(recipientQuery, bronzeAmount, message) {
       S.save.wallet.bronze = data.remainingBronze;
       emit("save");
     }
-    toast(t("mail.giftSentSuccess", { name: data.recipientName || recipientQuery }), "good");
+    toast(t("mail.giftSentSuccess", { name: data.recipientName || cleanRecipient }), "good");
     fetchInbox();
     return true;
   } catch (err) {

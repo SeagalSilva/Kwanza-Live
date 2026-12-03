@@ -4,8 +4,19 @@ import { on, emit } from "../bus.js";
 import { esc } from "../utils.js";
 
 let current = null;
+let externalOverlayCount = 0;
 
-export const isModalOpen = () => !!current;
+export const isModalOpen = () => !!current || externalOverlayCount > 0;
+
+export function setExternalOverlayOpen(open) {
+  if (open) {
+    externalOverlayCount += 1;
+    emit("modal", true);
+  } else {
+    externalOverlayCount = Math.max(0, externalOverlayCount - 1);
+    if (!current && externalOverlayCount === 0) emit("modal", false);
+  }
+}
 
 export function closeModal(force = false) {
   if (!current) return;
@@ -20,7 +31,7 @@ export function closeModal(force = false) {
   if (typeof prev.onClose === "function") {
     try { prev.onClose(); } catch (_) {}
   }
-  emit("modal", false);
+  if (externalOverlayCount === 0) emit("modal", false);
 }
 
 /**

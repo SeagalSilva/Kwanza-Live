@@ -257,7 +257,10 @@ export function openRestaurantModal() {
           }
 
           // AdsLab Captcha verification
-          const captchaToken = await requestCaptchaVerification();
+          const captchaToken = await requestCaptchaVerification({
+            title: t("place.restaurant"),
+            confirmQuestion: t("captcha.restBreadQuestion", { cost: breadCost, energy: breadEnergy })
+          });
           if (!captchaToken) return;
 
           try {
@@ -305,7 +308,10 @@ export function openRestaurantModal() {
           const foodId = btn.getAttribute("data-food");
 
           // AdsLab Captcha verification
-          const captchaToken = await requestCaptchaVerification();
+          const captchaToken = await requestCaptchaVerification({
+            title: t("place.restaurant"),
+            confirmQuestion: t("captcha.restFoodQuestion")
+          });
           if (!captchaToken) return;
 
           try {
@@ -373,7 +379,14 @@ export function openRestaurantModal() {
           }
 
           // AdsLab Captcha verification
-          const captchaToken = await requestCaptchaVerification();
+          const captchaToken = await requestCaptchaVerification({
+            title: t("place.restaurant"),
+            confirmQuestion: t("captcha.restSupplyQuestion", {
+              qty,
+              item: localizedCropLabel(cropId),
+              price
+            })
+          });
           if (!captchaToken) return;
 
           try {

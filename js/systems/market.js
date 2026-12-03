@@ -3,14 +3,15 @@
 import { S, now, inv, bal } from "../state.js";
 import { emit } from "../bus.js";
 import { db, ref, push, serverTimestamp, increment } from "../firebase.js";
-import { COINS } from "../data/currencies.js";
+import { COINS, curName } from "../data/currencies.js";
 import { parseItem, itemName } from "../data/items.js";
 import { MAX_LISTING_PRICE, MAX_PLAYER_LISTINGS, LISTING_TTL_MS } from "../config.js";
 import { isBillboardAdActive } from "../data/billboard.js";
-import { t } from "../i18n.js";
+import { t, fmtNum } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 import { commit, savePath } from "./db.js";
 import { playCoin } from "./audio.js";
+import { requestCaptchaVerification } from "../ui/modals/captchaModal.js";
 
 export const BAZAAR_TAX_RATE = 0.05;
 
@@ -32,15 +33,60 @@ export function myActiveListingsCount() {
   ).length;
 }
 
+async function consumeCaptchaTokenForBazaar(captchaToken) {
+  try {
+    const res = await fetch("/api/captcha/consume", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: S.uid, captchaToken })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      toast(data.error || t("captcha.requiredError"), "bad");
+      return false;
+    }
+    return true;
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
+  }
+}
+
 export async function createListing({ item, qty, price, currency }) {
   qty = Math.floor(qty); price = Math.floor(price);
-  if (!parseItem(item) || !COINS.includes(currency)) return false;
+  if (!S.uid || !parseItem(item) || !COINS.includes(currency)) return false;
   if (myActiveListingsCount() >= MAX_PLAYER_LISTINGS) {
     toast(t("pm.limitReached", { n: MAX_PLAYER_LISTINGS }), "bad");
     return false;
   }
   if (!(qty >= 1) || qty > inv(item)) { toast(t("msg.notEnough"), "bad"); return false; }
   if (!(price >= 1) || price > MAX_LISTING_PRICE) { toast(t("msg.badPrice"), "bad"); return false; }
+
+  const fee = calcBazaarFee(price);
+  const net = Math.max(1, price - fee);
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.bazaarListTitle"),
+    confirmQuestion: t("captcha.bazaarListQuestion", {
+      qty: fmtNum(qty),
+      item: itemName(item),
+      price: fmtNum(price),
+      cur: curName(currency)
+    }),
+    detailsText: t("captcha.bazaarListDetails", {
+      fee: fmtNum(fee),
+      net: fmtNum(net),
+      cur: curName(currency)
+    })
+  });
+  if (!captchaToken) return false;
+
+  if (myActiveListingsCount() >= MAX_PLAYER_LISTINGS) {
+    toast(t("pm.limitReached", { n: MAX_PLAYER_LISTINGS }), "bad");
+    return false;
+  }
+  if (qty > inv(item)) { toast(t("msg.notEnough"), "bad"); return false; }
+
+  if (!(await consumeCaptchaTokenForBazaar(captchaToken))) return false;
 
   const id = push(ref(db, "market/listings")).key;
   const expiresAt = now() + LISTING_TTL_MS;
@@ -69,19 +115,46 @@ export async function cancelListing(id) {
 
 export async function buyListing(id) {
   const l = S.listings[id];
-  if (!l || l.soldTo || isListingExpired(l)) { toast(t("msg.listingGone"), "bad"); return false; }
+  if (!S.uid || !l || l.soldTo || isListingExpired(l)) { toast(t("msg.listingGone"), "bad"); return false; }
   if (l.seller === S.uid) return false;
   if (bal(l.currency) < l.price) { toast(t("msg.notEnough"), "bad"); return false; }
 
-  const fee = calcBazaarFee(l.price);
-  const net = Math.max(1, l.price - fee);
-  const inboxKey = push(ref(db, `users/${l.seller}/inbox`)).key;
+  const captchaToken = await requestCaptchaVerification({
+    title: t("captcha.bazaarBuyTitle"),
+    confirmQuestion: t("captcha.bazaarBuyQuestion", {
+      qty: fmtNum(l.qty),
+      item: itemName(l.item),
+      price: fmtNum(l.price),
+      cur: curName(l.currency)
+    }),
+    detailsText: t("captcha.bazaarBuyDetails", {
+      seller: l.sellerName || "?"
+    })
+  });
+  if (!captchaToken) return false;
+
+  const fresh = S.listings[id];
+  if (!fresh || fresh.soldTo || isListingExpired(fresh)) {
+    toast(t("msg.listingGone"), "bad");
+    return false;
+  }
+  if (fresh.seller === S.uid) return false;
+  if (bal(fresh.currency) < fresh.price) {
+    toast(t("msg.notEnough"), "bad");
+    return false;
+  }
+
+  if (!(await consumeCaptchaTokenForBazaar(captchaToken))) return false;
+
+  const fee = calcBazaarFee(fresh.price);
+  const net = Math.max(1, fresh.price - fee);
+  const inboxKey = push(ref(db, `users/${fresh.seller}/inbox`)).key;
   const ok = await commit({
     [`market/listings/${id}/soldTo`]: S.uid,
-    [savePath(S.uid, `wallet/${l.currency}`)]: increment(-l.price),
-    [savePath(S.uid, `inv/${l.item}`)]: increment(l.qty),
-    [`users/${l.seller}/inbox/${inboxKey}`]: {
-      currency: l.currency, amount: net, fee, item: l.item, qty: l.qty,
+    [savePath(S.uid, `wallet/${fresh.currency}`)]: increment(-fresh.price),
+    [savePath(S.uid, `inv/${fresh.item}`)]: increment(fresh.qty),
+    [`users/${fresh.seller}/inbox/${inboxKey}`]: {
+      currency: fresh.currency, amount: net, fee, item: fresh.item, qty: fresh.qty,
       buyerName: S.profile.username, listingId: id, at: serverTimestamp()
     }
   }, "msg.listingGone");

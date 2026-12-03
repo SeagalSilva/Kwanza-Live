@@ -26,6 +26,7 @@ import {
   readUserProfileFromRtdb,
   resolveRecipientByQuery
 } from "../services/firebaseWallet.js";
+import { verifyAdsLabToken } from "./captcha.js";
 
 function ensureUserMailbox(uid, lang = "pt") {
   const isEn = lang === "en";
@@ -74,10 +75,14 @@ function ensurePendingMailClaims() {
 export function createMailRouter({
   adjustWallet = atomicAdjustUserCurrency,
   resolveRecipient = resolveRecipientByQuery,
-  readProfile = readUserProfileFromRtdb
+  readProfile = readUserProfileFromRtdb,
+  verifyCaptcha = null
 } = {}) {
   const router = Router();
   const usingDefaultWallet = adjustWallet === atomicAdjustUserCurrency;
+  const effectiveVerifyCaptcha = typeof verifyCaptcha === "function"
+    ? verifyCaptcha
+    : (usingDefaultWallet ? verifyAdsLabToken : null);
 
   router.get("/inbox/:uid", async (req, res) => {
     const rawUid = String(req.params.uid || "");
@@ -368,7 +373,7 @@ export function createMailRouter({
   });
 
   router.post("/send-gift", async (req, res) => {
-    const { uid: rawUid, senderUid, senderName, recipientQuery, bronzeAmount, message } = req.body || {};
+    const { uid: rawUid, senderUid, senderName, recipientQuery, bronzeAmount, message, captchaToken } = req.body || {};
     const effectiveSender = rawUid || senderUid;
     const cleanRecipient = typeof recipientQuery === "string" ? recipientQuery.trim() : "";
     if (!effectiveSender || !cleanRecipient) {
@@ -394,6 +399,22 @@ export function createMailRouter({
     const recipient = await resolveRecipient(cleanRecipient, auth.idToken || "");
     if (!recipient || !recipient.uid) {
       return res.status(404).json({ error: "Recipient player not found", errorCode: "RECIPIENT_NOT_FOUND" });
+    }
+
+    if (effectiveVerifyCaptcha) {
+      if (!captchaToken) {
+        return res.status(403).json({
+          error: "Verificação de segurança (captcha) obrigatória para enviar presentes.",
+          errorCode: "CAPTCHA_REQUIRED"
+        });
+      }
+      const capCheck = await effectiveVerifyCaptcha(captchaToken);
+      if (!capCheck?.valid) {
+        return res.status(403).json({
+          error: capCheck?.error || "Captcha inválido ou ainda não resolvido.",
+          errorCode: capCheck?.errorCode || "CAPTCHA_FAILED"
+        });
+      }
     }
 
     const debit = await adjustWallet(key, auth.idToken || "", "bronze", -totalCost);
