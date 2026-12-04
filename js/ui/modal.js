@@ -5,6 +5,71 @@ import { esc } from "../utils.js";
 
 let current = null;
 let externalOverlayCount = 0;
+let lastInteractionOrigin = null;
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (typeof e?.clientX !== "number" || typeof e?.clientY !== "number") return;
+      let x = e.clientX;
+      let y = e.clientY;
+      const target = e.target && typeof e.target.closest === "function"
+        ? e.target.closest("button, a, [role='button'], .slot, .hud-me, .hud-emote-btn")
+        : null;
+      if (target && typeof target.getBoundingClientRect === "function") {
+        const rect = target.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          x = rect.left + rect.width * 0.5;
+          y = rect.top + rect.height * 0.5;
+        }
+      }
+      lastInteractionOrigin = { x, y, at: Date.now() };
+    },
+    { capture: true, passive: true }
+  );
+}
+
+export function applyMacModalOrigin(modalEl) {
+  if (!modalEl || !modalEl.style || typeof modalEl.style.setProperty !== "function") return;
+  const vw = (typeof window !== "undefined" && window.innerWidth) ? window.innerWidth : 1024;
+  const vh = (typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : 768;
+  const fresh = lastInteractionOrigin && Date.now() - lastInteractionOrigin.at < 900;
+  const ox = fresh ? lastInteractionOrigin.x : vw * 0.5;
+  const oy = fresh ? lastInteractionOrigin.y : vh - 26;
+  modalEl.style.setProperty("--mac-origin-x", `${Math.round(ox - vw * 0.5)}px`);
+  modalEl.style.setProperty("--mac-origin-y", `${Math.round(oy - vh * 0.5)}px`);
+}
+
+export function closeModalWithMacAnimation(backdropEl, { immediate = false, onRemoved = null } = {}) {
+  if (!backdropEl) {
+    if (typeof onRemoved === "function") onRemoved();
+    return;
+  }
+  const prefersReduced = Boolean(
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+  if (immediate || prefersReduced || !backdropEl.classList || typeof setTimeout !== "function") {
+    backdropEl.remove();
+    if (typeof onRemoved === "function") onRemoved();
+    return;
+  }
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    backdropEl.remove();
+    if (typeof onRemoved === "function") onRemoved();
+  };
+  backdropEl.classList.add("mac-closing");
+  const modalEl = typeof backdropEl.querySelector === "function" ? backdropEl.querySelector(".modal") : null;
+  if (modalEl && typeof modalEl.addEventListener === "function") {
+    modalEl.addEventListener("animationend", finish, { once: true });
+  }
+  setTimeout(finish, 260);
+}
 
 export const isModalOpen = () => !!current || externalOverlayCount > 0;
 
@@ -18,7 +83,7 @@ export function setExternalOverlayOpen(open) {
   }
 }
 
-export function closeModal(force = false) {
+export function closeModal(force = false, immediate = false) {
   if (!current) return;
   if (!current.closable && !force) return;
   const prev = current;
@@ -27,7 +92,7 @@ export function closeModal(force = false) {
   if (typeof prev.runCleanup === "function") {
     try { prev.runCleanup(); } catch (_) {}
   }
-  prev.root.remove();
+  closeModalWithMacAnimation(prev.root, { immediate });
   if (typeof prev.onClose === "function") {
     try { prev.onClose(); } catch (_) {}
   }
@@ -38,7 +103,7 @@ export function closeModal(force = false) {
  * openModal({ title: () => string, icon?: string | (() => string), render(body, api), events: ['save','lang'], shouldRepaint(evt), onClose, closable })
  */
 export function openModal({ title, icon = null, render, events = ["lang"], shouldRepaint = () => true, onClose = null, closable = true }) {
-  closeModal(true);
+  closeModal(true, true);
   const root = document.createElement("div");
   root.className = `modal-backdrop${closable ? "" : " unclosable"}`;
   root.innerHTML = `
@@ -46,6 +111,7 @@ export function openModal({ title, icon = null, render, events = ["lang"], shoul
       <header><h2></h2><button class="x" type="button" aria-label="Close"${closable ? "" : ' style="display:none;"'}>✕</button></header>
       <div class="modal-body"></div>
     </div>`;
+  applyMacModalOrigin(root.querySelector(".modal"));
   document.getElementById("modal-root").appendChild(root);
 
   const h2 = root.querySelector("h2");

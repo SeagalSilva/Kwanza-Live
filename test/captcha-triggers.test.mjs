@@ -286,7 +286,7 @@ test("All 6 gameplay flows ask action confirmation, show Casino risk warning, op
   assert.match(modalSrc, /id="captcha-confirm-checkbox"/);
   assert.match(modalSrc, /id="captcha-warning-box"/);
   assert.match(modalSrc, /id="captcha-links-notice"/);
-  assert.match(modalSrc, /https:\/\/bitcotasks\.com\/directlink\/83535/);
+  assert.doesNotMatch(modalSrc, /bitcotasks/i);
   assert.match(modalSrc, /https:\/\/asiafilm\.org\/4\/e05a39d8360ea9cb129d5b8799df08c9/);
   assert.match(modalSrc, /7d71851ca37050e528552a2e64f6620c/);
   assert.match(modalSrc, /https:\/\/bauval\.org\/22\/7d71851ca37050e528552a2e64f6620c/);
@@ -336,37 +336,92 @@ test("All 6 gameplay flows ask action confirmation, show Casino risk warning, op
   assert.ok(en["captcha.mailClaimPoolTitle"]);
 });
 
-test("Task Wall embeds BitcoTasks offerwall iframe with dynamic user id and preserves iframe on background saves", () => {
+test("Task Wall removes BitcoTasks offerwall and defaults to AdsLab PTC tasks tab", () => {
   const ptcModalSrc = fs.readFileSync(path.resolve("js/ui/modals/ptcTasks.js"), "utf8");
-  assert.match(ptcModalSrc, /https:\/\/bitcotasks\.com\/offerwall\/t1el6utdxfxbhg908iypiico51zte9\//);
-  assert.match(ptcModalSrc, /style="width:100%;height:800px;"/);
-  assert.match(ptcModalSrc, /scrolling="yes"/);
-  assert.match(ptcModalSrc, /frameborder="0"/);
-  assert.match(ptcModalSrc, /buildBitcoTasksOfferwallUrl\(S\.uid\)/);
-  assert.match(ptcModalSrc, /activeTab === "offerwall"/);
-  assert.match(ptcModalSrc, /modal-wide/);
+  assert.doesNotMatch(ptcModalSrc, /bitcotask/i);
+  assert.doesNotMatch(ptcModalSrc, /offerwall/i);
+  assert.match(ptcModalSrc, /let activeTab = "tasks";/);
 
   const cssSrc = fs.readFileSync(path.resolve("css/modal.css"), "utf8");
-  assert.match(cssSrc, /\.ptc-offerwall-box/);
-  assert.match(cssSrc, /\.modal\.modal-wide/);
+  assert.doesNotMatch(cssSrc, /\.ptc-offerwall-/);
+});
 
-  const baseMatch = ptcModalSrc.match(/BITCOTASKS_OFFERWALL_BASE\s*=\s*"([^"]+)"/);
-  assert.ok(baseMatch);
-  const fnMatch = ptcModalSrc.match(/export function buildBitcoTasksOfferwallUrl\(uid = S\.uid\) \{([\s\S]*?)\n\}/);
-  assert.ok(fnMatch);
-  const buildUrl = new Function("BITCOTASKS_OFFERWALL_BASE", "uid", fnMatch[1]);
-  assert.equal(
-    buildUrl(baseMatch[1], "player_42"),
-    "https://bitcotasks.com/offerwall/t1el6utdxfxbhg908iypiico51zte9/player_42"
-  );
-  assert.equal(
-    buildUrl(baseMatch[1], "uid with space"),
-    "https://bitcotasks.com/offerwall/t1el6utdxfxbhg908iypiico51zte9/uid%20with%20space"
-  );
-  assert.equal(
-    buildUrl(baseMatch[1], ""),
-    "https://bitcotasks.com/offerwall/t1el6utdxfxbhg908iypiico51zte9/guest"
-  );
+test("Verification oscillates 3-to-4 cadence silently, shows both ad providers, and alternates their order each verification", async () => {
+  const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
+  assert.match(modalSrc, /id="captcha-ad-click-card"/);
+  assert.match(modalSrc, /\$\{requireAdClick \? "disabled" : ""\}/);
+  assert.match(modalSrc, /if \(!adClickedForVerify\)/);
+  assert.match(modalSrc, /incrementVerificationCount\(uid\)/);
+  assert.match(modalSrc, /orderedAdsHtml/);
+  assert.match(modalSrc, /data-ad-order="\$\{esc\(adOrder\.join\(","\)\)\}"/);
+  assert.match(modalSrc, /renderZerAdsFallbackLink\(\);\s*\n\s*fetch\(/);
+
+  // Ad-click prompt must NOT reveal any N-verification frequency to the user
+  assert.ok(pt["captcha.adClickRequiredPrompt"]);
+  assert.ok(en["captcha.adClickRequiredPrompt"]);
+  assert.doesNotMatch(pt["captcha.adClickRequiredPrompt"], /\d|a cada|every/i);
+  assert.doesNotMatch(en["captcha.adClickRequiredPrompt"], /\d|a cada|every/i);
+  assert.ok(pt["captcha.verifyLockedBtn"]);
+  assert.ok(en["captcha.verifyLockedBtn"]);
+  assert.ok(pt["captcha.adClickCompleted"]);
+  assert.ok(en["captcha.adClickCompleted"]);
+
+  const {
+    getVerificationCount,
+    incrementVerificationCount,
+    shouldRequireAdClickForVerification,
+    getVerificationAdOrder
+  } = await import("../js/ui/modals/captchaModal.js");
+
+  const testUid = `verif_cadence_${Date.now()}`;
+  assert.equal(getVerificationCount(testUid), 0);
+
+  // Expected oscillation across 14 verifications: 3rd, 7th (+4), 10th (+3), 14th (+4)
+  const expectedRequireAdClick = [
+    false, false, true,            // 1, 2, 3 (gap = 3)
+    false, false, false, true,     // 4, 5, 6, 7 (gap = 4)
+    false, false, true,            // 8, 9, 10 (gap = 3)
+    false, false, false, true      // 11, 12, 13, 14 (gap = 4)
+  ];
+
+  for (let i = 0; i < expectedRequireAdClick.length; i++) {
+    assert.equal(
+      shouldRequireAdClickForVerification(testUid),
+      expectedRequireAdClick[i],
+      `verification #${i + 1}`
+    );
+    const expectedOrder = i % 2 === 0 ? ["bauval", "zerads"] : ["zerads", "bauval"];
+    assert.deepEqual(
+      getVerificationAdOrder(testUid),
+      expectedOrder,
+      `ad order on verification #${i + 1}`
+    );
+    incrementVerificationCount(testUid);
+  }
+});
+
+test("Ads are separated into interactive Publicidade boxes and menus use MacBook-style Genie animations", () => {
+  const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
+  const modalUiSrc = fs.readFileSync(path.resolve("js/ui/modal.js"), "utf8");
+  const baseCss = fs.readFileSync(path.resolve("css/base.css"), "utf8");
+  const modalCss = fs.readFileSync(path.resolve("css/modal.css"), "utf8");
+  const html = fs.readFileSync(path.resolve("index.html"), "utf8");
+
+  assert.equal(pt["captcha.adBoxLabel"], "Publicidade");
+  assert.ok(en["captcha.adBoxLabel"]);
+  assert.match(modalSrc, /class="ad-spot-box[\s\S]*t\("captcha\.adBoxLabel"\)/);
+  assert.match(html, /class="ad-spot-box" data-ad-provider="bauval"/);
+  assert.match(html, /class="ad-spot-box ad-spot-box--second" data-ad-provider="zerads"/);
+  assert.match(baseCss, /@keyframes adBoxSpotlightIn/);
+  assert.match(baseCss, /@keyframes adBoxSweep/);
+  assert.match(baseCss, /@keyframes adBoxPulse/);
+
+  assert.match(modalCss, /@keyframes macGenieIn/);
+  assert.match(modalCss, /@keyframes macGenieOut/);
+  assert.match(modalUiSrc, /applyMacModalOrigin/);
+  assert.match(modalUiSrc, /closeModalWithMacAnimation/);
+  assert.match(modalSrc, /applyMacModalOrigin/);
+  assert.match(modalSrc, /closeModalWithMacAnimation/);
 });
 
 test("Confirmation screens prefetch and trigger ZerAds pop script once on confirmation", async () => {

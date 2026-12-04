@@ -8,8 +8,8 @@ function fitLoginBannerSlot(slot) {
     slot.style.height = "";
     return;
   }
-  const wrap = slot.closest?.(".login-banner-wrap") || slot.parentElement;
-  const availW = Math.max(200, (wrap?.clientWidth || window.innerWidth - 28));
+  const wrap = slot.closest?.(".ad-spot-body") || slot.closest?.(".login-banner-wrap") || slot.parentElement;
+  const availW = Math.max(200, (wrap?.clientWidth || window.innerWidth - 40) - 10);
   const scale = Math.min(1, availW / 468);
   const visual = [...(slot.children || [])].filter((el) => el.tagName !== "SCRIPT");
   for (const el of visual) {

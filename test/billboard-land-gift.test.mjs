@@ -109,7 +109,7 @@ test("Bazaar interior syncs camera view, allows walking to Mercador Silas, and a
 
   const captchaSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
   assert.match(captchaSrc, /<iframe[\s\S]*id="captcha-bauval-frame"/);
-  assert.match(captchaSrc, /https:\/\/bitcotasks\.com\/directlink\/83535/);
+  assert.doesNotMatch(captchaSrc, /bitcotasks/i);
 });
 
 test("Land mode switch always costs 5 silver (even first choice) and UI requires confirmation", async () => {

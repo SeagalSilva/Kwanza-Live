@@ -4,6 +4,26 @@
   align-items: center; justify-content: center; flex-direction: column; gap: 14px;
 }
 .screen.active { display: flex; }
+.screen.active .panel {
+  animation: macPanelRise 0.44s cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+@keyframes macPanelRise {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.86);
+    filter: blur(4px);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.015);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: none;
+  }
+}
 
 #screen-login, #screen-onboard {
   background:
@@ -40,20 +60,14 @@
 .login-banner-wrap {
   margin-top: 4px;
   margin-bottom: 24px;
-  width: min(480px, 100%);
+  width: min(500px, 100%);
   max-width: 100%;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-shrink: 0;
-  background: rgba(14, 23, 18, 0.88);
-  border: 1.5px solid rgba(45, 75, 58, 0.9);
-  padding: 10px;
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 }
 .login-bauval-slot,
 .login-zerads-slot {
@@ -61,12 +75,11 @@
   max-width: 100%;
   max-height: 60px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 8px;
   display: flex;
   justify-content: center;
   align-items: center;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
 }
 #login-bauval-banner iframe,
 #login-bauval-banner img,

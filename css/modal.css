@@ -1,20 +1,94 @@
 /* Modal windows (markets, inventory, wallet, land) */
 .modal-backdrop {
-  position: fixed; inset: 0; z-index: 65; background: rgba(0, 0, 0, .55);
+  position: fixed; inset: 0; z-index: 65; background: rgba(4, 9, 6, .58);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   display: flex; align-items: center; justify-content: center; padding: 84px 12px 12px;
+  animation: macBackdropIn .24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.modal-backdrop.mac-closing {
+  pointer-events: none;
+  animation: macBackdropOut .24s ease forwards;
 }
 .modal {
   width: min(520px, 100%); max-height: 100%; display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--gold);
-  border-radius: 18px; box-shadow: 0 24px 70px rgba(0, 0, 0, .6); animation: pop .18s ease-out;
+  border-radius: 18px; box-shadow: 0 28px 80px rgba(0, 0, 0, .68), inset 0 1px 0 rgba(255, 255, 255, .08);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: macGenieIn .4s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+}
+.modal-backdrop.mac-closing .modal {
+  animation: macGenieOut .24s cubic-bezier(0.45, 0, 0.78, 0.22) forwards;
 }
 .modal.modal-wide {
   width: min(860px, 100%);
 }
 .modal header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; }
 .modal header h2 { font-size: 18px; }
-.modal .x { width: 34px; height: 34px; border-radius: 50%; background: var(--panel-2); }
+.modal .x {
+  width: 34px; height: 34px; border-radius: 50%; background: var(--panel-2);
+  transition: transform .18s cubic-bezier(0.22, 1.35, 0.36, 1), background .15s ease;
+}
+.modal .x:hover { transform: scale(1.1); background: rgba(255, 255, 255, .14); }
+.modal .x:active { transform: scale(0.92); }
 .modal-body { padding: 6px 16px 16px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; overscroll-behavior-y: contain; }
+
+@keyframes macBackdropIn {
+  from { opacity: 0; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); }
+  to { opacity: 1; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+}
+@keyframes macBackdropOut {
+  from { opacity: 1; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  to { opacity: 0; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); }
+}
+@keyframes macGenieIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--mac-origin-x, 0px), var(--mac-origin-y, 240px), 0) scale(0.08, 0.05) perspective(900px) rotateX(14deg);
+    filter: blur(4px);
+  }
+  48% {
+    opacity: 0.96;
+    transform: translate3d(calc(var(--mac-origin-x, 0px) * 0.16), calc(var(--mac-origin-y, 240px) * 0.18), 0) scale(0.78, 0.92) perspective(900px) rotateX(3deg);
+    filter: blur(0.4px);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.022, 1.015) perspective(900px) rotateX(0deg);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1);
+    filter: none;
+  }
+}
+@keyframes macGenieOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1);
+    filter: none;
+  }
+  35% {
+    opacity: 0.92;
+    transform: translate3d(calc(var(--mac-origin-x, 0px) * 0.22), calc(var(--mac-origin-y, 240px) * 0.28), 0) scale(0.72, 0.88) perspective(900px) rotateX(6deg);
+    filter: blur(0.6px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--mac-origin-x, 0px), var(--mac-origin-y, 240px), 0) scale(0.06, 0.04) perspective(900px) rotateX(16deg);
+    filter: blur(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal-backdrop.mac-closing,
+  .modal,
+  .modal-backdrop.mac-closing .modal {
+    animation-duration: 0.01ms !important;
+  }
+}
 
 .row {
   display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, .06);
@@ -1086,35 +1160,6 @@
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--txt);
-}
-.ptc-offerwall-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 6px 10px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  font-size: 12px;
-  color: var(--mut);
-}
-.ptc-offerwall-box {
-  width: 100%;
-  max-height: min(65vh, 800px);
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: #ffffff;
-}
-.ptc-offerwall-frame {
-  display: block;
-  width: 100%;
-  height: 800px;
-  border: 0;
 }
 
 /* Game Market Admin Config */

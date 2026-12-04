@@ -1,5 +1,5 @@
-// Task & Offer Wall modal (inside Posto de Trabalho):
-// Combines AdsLab PTC tasks (with server verification) and the BitcoTasks Offerwall iframe.
+// Task Wall modal (inside Posto de Trabalho):
+// AdsLab PTC tasks with server verification.
 import { S, bal } from "../../state.js";
 import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
@@ -17,13 +17,6 @@ import {
   installPtcRefreshGuard
 } from "../../systems/ptc.js";
 import { openModal } from "../modal.js";
-
-export const BITCOTASKS_OFFERWALL_BASE = "https://bitcotasks.com/offerwall/t1el6utdxfxbhg908iypiico51zte9/";
-
-export function buildBitcoTasksOfferwallUrl(uid = S.uid) {
-  const cleanUid = String(uid || "guest").trim() || "guest";
-  return `${BITCOTASKS_OFFERWALL_BASE}${encodeURIComponent(cleanUid)}`;
-}
 
 function isSafeHttpUrl(url) {
   return typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"));
@@ -49,8 +42,7 @@ export function openPtcTasksModal() {
   let busy = false;
   let verifying = false;
   let result = null;
-  let activeTab = "offerwall";
-  let userPickedTab = false;
+  let activeTab = "tasks";
   let tickTimer = null;
   let lastBannerPhase = null;
   let lastAutoVerifyAt = 0;
@@ -64,14 +56,6 @@ export function openPtcTasksModal() {
     events: ["save", "lang", "ptcUpdated"],
     shouldRepaint(evt) {
       if (evt === "lang") return true;
-      if (activeTab === "offerwall") {
-        // Never tear down the embedded BitcoTasks iframe on background save/energy ticks
-        if (evt === "save") {
-          const balEl = document.querySelector("#ptc-header-bronze");
-          if (balEl) balEl.innerHTML = money(bal("bronze"), "bronze");
-        }
-        return false;
-      }
       if (busy || verifying) return false;
       return true;
     },
@@ -96,10 +80,6 @@ export function openPtcTasksModal() {
           result = await fetchPtcTasks();
           loaded = true;
           activeSession = getActivePtcSession();
-          // If AdsLab tasks are available and there's an active session or tasks, surface PTC tab unless user chose Offerwall
-          if (!userPickedTab && (activeSession || (result?.success && Array.isArray(result.tasks) && result.tasks.length > 0))) {
-            activeTab = "tasks";
-          }
         } finally {
           loading = false;
         }
@@ -179,29 +159,6 @@ export function openPtcTasksModal() {
         `;
       }
 
-      function renderOfferwallTab() {
-        const offerwallUrl = buildBitcoTasksOfferwallUrl(S.uid);
-        return `
-          <div class="ptc-offerwall-bar">
-            <span>🎁 ${esc(t("ptc.offerwallHint"))}</span>
-            <a class="btn alt small" href="${esc(offerwallUrl)}" target="_blank" rel="noopener noreferrer">
-              🔗 ${esc(t("ptc.openExternal"))}
-            </a>
-          </div>
-          <div class="ptc-offerwall-box">
-            <iframe
-              id="bitcotasks-offerwall-frame"
-              class="ptc-offerwall-frame"
-              style="width:100%;height:800px;"
-              scrolling="yes"
-              frameborder="0"
-              title="BitcoTasks Offerwall"
-              src="${esc(offerwallUrl)}"
-            ></iframe>
-          </div>
-        `;
-      }
-
       function renderTasksTab(history) {
         const tasks = Array.isArray(result?.tasks) ? result.tasks : [];
         const errorCode = result?.errorCode;
@@ -215,9 +172,6 @@ export function openPtcTasksModal() {
             <div class="ptc-empty-box">
               <p>${esc(t(msgKey))}</p>
               ${detail}
-              <button type="button" class="btn gold small" style="margin-top:10px;" data-ptc-goto-offerwall>
-                🎁 ${esc(t("ptc.goOfferwall"))}
-              </button>
             </div>
           `;
         }
@@ -226,9 +180,6 @@ export function openPtcTasksModal() {
           return `
             <div class="ptc-empty-box">
               <p>${esc(t("ptc.noTasks"))}</p>
-              <button type="button" class="btn gold small" style="margin-top:10px;" data-ptc-goto-offerwall>
-                🎁 ${esc(t("ptc.goOfferwall"))}
-              </button>
             </div>
           `;
         }
@@ -380,9 +331,6 @@ export function openPtcTasksModal() {
         const listEl = body.querySelector(".ptc-list");
         const prevListScroll = listEl ? listEl.scrollTop : 0;
 
-        const modalEl = body.closest(".modal");
-        if (modalEl) modalEl.classList.toggle("modal-wide", activeTab === "offerwall");
-
         activeSession = getActivePtcSession();
         const history = getPtcHistory();
         const localSummary = getPtcStatsSummary();
@@ -395,11 +343,9 @@ export function openPtcTasksModal() {
         ).length;
 
         const tabContentHtml =
-          activeTab === "offerwall"
-            ? renderOfferwallTab()
-            : activeTab === "history"
-              ? `<div class="ptc-list">${renderHistoryTab(history)}</div>`
-              : `<div class="ptc-list">${renderTasksTab(history)}</div>`;
+          activeTab === "history"
+            ? `<div class="ptc-list">${renderHistoryTab(history)}</div>`
+            : `<div class="ptc-list">${renderTasksTab(history)}</div>`;
 
         body.innerHTML = `
           <div class="ptc-wrap">
@@ -423,9 +369,6 @@ export function openPtcTasksModal() {
             ${renderActiveBanner()}
 
             <div class="tabs">
-              <button type="button" data-ptc-tab="offerwall" class="${activeTab === "offerwall" ? "on" : ""}">
-                🎁 ${esc(t("ptc.tabOfferwall"))}
-              </button>
               <button type="button" data-ptc-tab="tasks" class="${activeTab === "tasks" ? "on" : ""}">
                 📋 ${esc(t("ptc.tabTasks"))}
               </button>
@@ -444,30 +387,15 @@ export function openPtcTasksModal() {
 
         body.querySelectorAll("[data-ptc-tab]").forEach((tabBtn) => {
           tabBtn.onclick = () => {
-            userPickedTab = true;
             activeTab = tabBtn.dataset.ptcTab;
             paintView();
           };
         });
 
-        const gotoOfferwallBtn = body.querySelector("[data-ptc-goto-offerwall]");
-        if (gotoOfferwallBtn) {
-          gotoOfferwallBtn.onclick = () => {
-            userPickedTab = true;
-            activeTab = "offerwall";
-            paintView();
-          };
-        }
-
         const refreshBtn = body.querySelector("#ptc-refresh-btn");
         if (refreshBtn) {
           refreshBtn.onclick = async () => {
             if (loading || busy || verifying) return;
-            if (activeTab === "offerwall") {
-              const frame = body.querySelector("#bitcotasks-offerwall-frame");
-              if (frame) frame.src = buildBitcoTasksOfferwallUrl(S.uid);
-              return;
-            }
             refreshBtn.disabled = true;
             await loadTasks();
             paintView();
@@ -538,7 +466,7 @@ export function openPtcTasksModal() {
         const sess = getActivePtcSession();
         if (sess) {
           const { remaining, pct, phase } = computeActiveProgress(sess);
-          if (lastBannerPhase !== phase && activeTab !== "offerwall") {
+          if (lastBannerPhase !== phase) {
             paintView();
             return;
           }

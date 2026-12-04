@@ -131,3 +131,161 @@ input:focus, select:focus { outline: 2px solid var(--gold); outline-offset: 1px;
 .toast.bad { border-color: var(--bad); }
 .toast.out { opacity: 0; transition: opacity .3s; }
 @keyframes pop { from { transform: translateY(-8px); opacity: 0; } }
+
+/* Separated interactive Publicidade boxes */
+.ad-boxes-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  flex-shrink: 0;
+}
+.ad-spot-box {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(24, 42, 31, 0.96) 0%, rgba(12, 22, 16, 0.98) 100%);
+  border: 1.5px solid rgba(245, 197, 24, 0.44);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+  transform-origin: center bottom;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1.35, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.24s ease,
+    background 0.24s ease;
+  animation: adBoxSpotlightIn 0.48s cubic-bezier(0.22, 1.24, 0.36, 1) var(--ad-delay, 0ms) both;
+}
+.ad-spot-box::after {
+  content: "";
+  position: absolute;
+  inset: -20% -60%;
+  background: linear-gradient(110deg, transparent 36%, rgba(255, 232, 138, 0.16) 50%, transparent 64%);
+  transform: translateX(-85%);
+  animation: adBoxSweep 4.2s ease-in-out var(--ad-sweep-delay, 0.6s) infinite;
+  pointer-events: none;
+}
+.ad-spot-box:hover,
+.ad-spot-box:focus-within {
+  transform: translateY(-2px) scale(1.014);
+  border-color: rgba(255, 216, 77, 0.92);
+  box-shadow: 0 14px 30px rgba(245, 197, 24, 0.22), 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+.ad-spot-box:active {
+  transform: translateY(0) scale(0.988);
+}
+.ad-spot-box--second {
+  --ad-delay: 140ms;
+  --ad-sweep-delay: 2.2s;
+}
+.ad-spot-box.is-required {
+  border-color: rgba(255, 214, 68, 0.88);
+  animation:
+    adBoxSpotlightIn 0.48s cubic-bezier(0.22, 1.24, 0.36, 1) var(--ad-delay, 0ms) both,
+    adBoxPulse 1.9s ease-in-out 0.5s infinite;
+}
+.ad-spot-box.is-clicked {
+  border-color: rgba(89, 209, 122, 0.82);
+  background: linear-gradient(155deg, rgba(20, 48, 32, 0.96) 0%, rgba(12, 26, 18, 0.98) 100%);
+  box-shadow: 0 10px 24px rgba(89, 209, 122, 0.2), inset 0 1px 0 rgba(160, 255, 190, 0.12);
+  animation: none;
+}
+.ad-spot-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  position: relative;
+  z-index: 1;
+}
+.ad-spot-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.ad-spot-box.is-clicked .ad-spot-label {
+  color: var(--ok);
+}
+.ad-spot-action {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f4f7f4;
+  opacity: 0.86;
+  transition: color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+}
+.ad-spot-box:hover .ad-spot-action {
+  color: #ffe270;
+  opacity: 1;
+  transform: translateX(-1px);
+}
+.ad-spot-box.is-clicked .ad-spot-action {
+  color: var(--ok);
+  opacity: 1;
+}
+.ad-spot-body {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 10px;
+  background: rgba(5, 11, 8, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 5px;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes adBoxSpotlightIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.86);
+    filter: blur(3px);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: none;
+  }
+}
+@keyframes adBoxSweep {
+  0%, 58% { transform: translateX(-85%); }
+  88%, 100% { transform: translateX(95%); }
+}
+@keyframes adBoxPulse {
+  0%, 100% {
+    box-shadow: 0 8px 22px rgba(245, 197, 24, 0.2), 0 0 0 0 rgba(245, 197, 24, 0.34);
+  }
+  50% {
+    box-shadow: 0 12px 28px rgba(245, 197, 24, 0.36), 0 0 0 4px rgba(245, 197, 24, 0.14);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ad-spot-box,
+  .ad-spot-box::after,
+  .ad-spot-box.is-required {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+

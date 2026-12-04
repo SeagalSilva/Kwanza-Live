@@ -613,16 +613,12 @@ export default {
   "dun.npc3": "Use the glowing Forest Spring on the left once per floor to heal +45 HP, and exit via 🚪 to safely bank your loot.",
   "dun.npc4": "Floor 10 holds the Elder Forest Guardian 👑 — defeat it for rare seeds and huge PP!",
 
-  // Task & Offer Wall
-  "ptc.modalTitle": "Task & Offer Wall",
-  "ptc.intro": "Complete PTC tasks and offers below to earn bronze coins!",
+  // PTC Task Wall
+  "ptc.modalTitle": "PTC Task Wall",
+  "ptc.intro": "Complete PTC tasks below to earn bronze coins!",
   "ptc.refresh": "Refresh",
   "ptc.tabTasks": "PTC Tasks",
-  "ptc.tabOfferwall": "Offerwall",
   "ptc.tabHistory": "Completed & Claims",
-  "ptc.offerwallHint": "Complete offers, tasks, and surveys directly on BitcoTasks:",
-  "ptc.openExternal": "Open in new tab",
-  "ptc.goOfferwall": "Open Offerwall",
   "ptc.statsCompleted": "Withdrawn tasks",
   "ptc.statsEarned": "PTC bronze withdrawn",
   "ptc.activeTask": "Active task",
@@ -1051,6 +1047,14 @@ export default {
   "captcha.poolClaimDailyConfirmCheck": "Confirm Daily Pool reward claim",
   "captcha.mailClaimPoolTitle": "Confirm Pool Reward Claim",
   "captcha.mailClaimPoolQuestion": "Do you confirm claiming your accumulated Pool reward at the Post Office?",
-  "captcha.mailClaimPoolConfirmCheck": "Confirm Pool reward claim"
+  "captcha.mailClaimPoolConfirmCheck": "Confirm Pool reward claim",
+  "captcha.adClickRequiredPrompt": "📢 Click one of the ads below to activate the verify button.",
+  "captcha.adClickWaiting": "⏳ Waiting for a click on an ad below...",
+  "captcha.adClickCompleted": "✅ Ad clicked! Verify button activated.",
+  "captcha.verifyLockedBtn": "🔒 Click an ad below",
+  "captcha.mustClickAdToast": "Click one of the ads below first to activate the verify button.",
+  "captcha.adBoxLabel": "Advertisement",
+  "captcha.adBoxTapHint": "Click to open",
+  "captcha.adBoxClickedTag": "✓ Opened"
 };
 

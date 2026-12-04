@@ -3,10 +3,9 @@ import { S } from "../../state.js";
 import { t } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { toast } from "../toast.js";
-import { setExternalOverlayOpen } from "../modal.js";
+import { setExternalOverlayOpen, applyMacModalOrigin, closeModalWithMacAnimation } from "../modal.js";
 
 export const VERIFICATION_LINKS = [
-  "https://bitcotasks.com/directlink/83535",
   "https://asiafilm.org/4/e05a39d8360ea9cb129d5b8799df08c9"
 ];
 
@@ -16,6 +15,11 @@ const CONFIRM_BANNER_SRCDOC = `<!doctype html>
 <html>
 <head><meta charset="utf-8"><base target="_blank"></head>
 <body style="margin:0;padding:0;overflow:hidden;background:transparent;display:flex;justify-content:center;align-items:center;">
+<div id="bauval-fallback" style="display:none;width:320px;height:50px;">
+  <a href="https://asiafilm.org/4/e05a39d8360ea9cb129d5b8799df08c9" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;width:320px;height:50px;background:rgba(245,197,24,0.12);border:1px solid rgba(245,197,24,0.45);border-radius:6px;color:#ffd84d;font-family:Arial,sans-serif;font-size:13px;font-weight:700;text-decoration:none;">
+    📢 Publicidade · Sponsor
+  </a>
+</div>
 <script>
   atOptions = {
     'key' : '7d71851ca37050e528552a2e64f6620c',
@@ -25,7 +29,7 @@ const CONFIRM_BANNER_SRCDOC = `<!doctype html>
     'params' : {}
   };
 </script>
-<script data-cfasync="false" src="https://bauval.org/22/7d71851ca37050e528552a2e64f6620c"></script>
+<script data-cfasync="false" src="https://bauval.org/22/7d71851ca37050e528552a2e64f6620c" onerror="var el=document.getElementById('bauval-fallback');if(el)el.style.display='block';"></script>
 </body>
 </html>`;
 
@@ -131,10 +135,61 @@ export function createZerAdsConfirmationPopSession() {
   };
 }
 
+const VERIF_COUNT_KEY_PREFIX = "kwanza_verif_count_v1_";
+const memoryVerificationCounts = new Map();
+
+function normalizeVerifUid(uid = S.uid) {
+  return String(uid || "guest").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || "guest";
+}
+
+export function getVerificationCount(uid = S.uid) {
+  const cleanUid = normalizeVerifUid(uid);
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(`${VERIF_COUNT_KEY_PREFIX}${cleanUid}`);
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        return Math.floor(parsed);
+      }
+    }
+  } catch (_) {
+    // Ignore storage read failure
+  }
+  return memoryVerificationCounts.get(cleanUid) || 0;
+}
+
+export function incrementVerificationCount(uid = S.uid) {
+  const cleanUid = normalizeVerifUid(uid);
+  const next = getVerificationCount(cleanUid) + 1;
+  memoryVerificationCounts.set(cleanUid, next);
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(`${VERIF_COUNT_KEY_PREFIX}${cleanUid}`, String(next));
+    }
+  } catch (_) {
+    // Ignore storage write failure
+  }
+  return next;
+}
+
+export function shouldRequireAdClickForVerification(uid = S.uid) {
+  const completed = getVerificationCount(uid);
+  const verifNumber = completed + 1;
+  const stepInCycle = ((verifNumber - 1) % 7) + 1;
+  return stepInCycle === 3 || stepInCycle === 7;
+}
+
+export function getVerificationAdOrder(uid = S.uid) {
+  const completed = getVerificationCount(uid);
+  return completed % 2 === 0 ? ["bauval", "zerads"] : ["zerads", "bauval"];
+}
+
 /**
  * Prompts the player to explicitly confirm the action (plus optional risk notice),
- * shows the 320x50 confirmation banner, informs them that clicking verify opens
- * external ad screens they can close, and opens both links on click.
+ * shows both confirmation banners (Bauval 320x50 & ZerAds 468x60) in alternating order,
+ * informs them that clicking verify opens external ad screens they can close, and
+ * oscillates between every 3 and 4 verifications requiring an ad click first to
+ * activate the Verify button.
  *
  * @param {object} [options]
  * @param {string} [options.title]
@@ -157,8 +212,10 @@ export function requestCaptchaVerification(options = {}) {
   const confirmBtnLabel = String(opts.confirmBtnLabel || t("captcha.verifyBtn"));
 
   activeCaptchaPromise = new Promise((resolve) => {
-    const uid = String(S.uid || "guest").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || "guest";
+    const uid = normalizeVerifUid(S.uid);
     const subId = `user_${uid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const requireAdClick = shouldRequireAdClickForVerification(uid);
+    const adOrder = getVerificationAdOrder(uid);
 
     let initError = "";
     const initPromise = fetch("/api/captcha/init", {
@@ -189,6 +246,7 @@ export function requestCaptchaVerification(options = {}) {
     const warningHtml = warningText
       ? `
         <div id="captcha-warning-box" style="
+          flex-shrink: 0;
           background: rgba(235, 87, 87, 0.14);
           border: 1.5px solid rgba(235, 87, 87, 0.65);
           border-radius: 10px;
@@ -204,6 +262,65 @@ export function requestCaptchaVerification(options = {}) {
       ? `<div style="font-size: 11.5px; color: var(--mut); margin-top: 3px;">${esc(detailsText)}</div>`
       : "";
 
+    const adClickCardHtml = requireAdClick
+      ? `
+        <div id="captcha-ad-click-card" style="
+          flex-shrink: 0;
+          background: rgba(245, 197, 24, 0.12);
+          border: 1.5px solid rgba(245, 197, 24, 0.72);
+          border-radius: 10px;
+          padding: 9px 11px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        ">
+          <div id="captcha-ad-click-title" style="font-size: 12.5px; font-weight: 700; color: #ffd84d; line-height: 1.35;">
+            ${esc(t("captcha.adClickRequiredPrompt"))}
+          </div>
+          <div id="captcha-ad-click-status" style="font-size: 11.5px; font-weight: 600; color: #f4f7f4;">
+            ${esc(t("captcha.adClickWaiting"))}
+          </div>
+        </div>
+      `
+      : "";
+
+    const bauvalSlotHtml = `
+      <iframe
+        id="captcha-bauval-frame"
+        title="Publicidade"
+        width="320"
+        height="50"
+        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
+        referrerpolicy="origin-when-cross-origin"
+        style="width: 320px; height: 50px; min-height: 50px; max-width: 100%; border: 0; display: block; background: transparent; flex-shrink: 0;"
+      ></iframe>
+    `;
+
+    const zerAdsSlotHtml = `
+      <div
+        id="ZerAds468-captcha"
+        class="login-zerads-slot"
+        style="display: flex; justify-content: center; align-items: center; width: 100%; max-width: 468px; min-height: 60px; flex-shrink: 0;"
+      ></div>
+    `;
+
+    const orderedAdsHtml = adOrder
+      .map((provider, idx) => {
+        const slotHtml = provider === "zerads" ? zerAdsSlotHtml : bauvalSlotHtml;
+        return `
+          <div class="ad-spot-box ${idx === 1 ? "ad-spot-box--second" : ""} ${requireAdClick ? "is-required" : ""}" data-ad-provider="${esc(provider)}" tabindex="0">
+            <div class="ad-spot-head">
+              <span class="ad-spot-label">📢 ${esc(t("captcha.adBoxLabel"))}</span>
+              <span class="ad-spot-action" data-ad-action-label>${esc(t("captcha.adBoxTapHint"))}</span>
+            </div>
+            <div class="ad-spot-body">
+              ${slotHtml}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
     backdrop.innerHTML = `
       <div class="modal" role="dialog" aria-modal="true" style="width: min(490px, 96vw); max-height: 94vh; border-top-color: #f5c518; display: flex; flex-direction: column;">
         <header>
@@ -217,6 +334,7 @@ export function requestCaptchaVerification(options = {}) {
           ${warningHtml}
 
           <div id="captcha-confirm-card" style="
+            flex-shrink: 0;
             background: rgba(245, 197, 24, 0.08);
             border: 1.5px solid rgba(245, 197, 24, 0.42);
             border-radius: 10px;
@@ -251,6 +369,7 @@ export function requestCaptchaVerification(options = {}) {
           </div>
 
           <div id="captcha-links-notice" style="
+            flex-shrink: 0;
             background: rgba(26, 46, 34, 0.65);
             border: 1px solid rgba(45, 75, 58, 0.9);
             border-radius: 10px;
@@ -262,68 +381,34 @@ export function requestCaptchaVerification(options = {}) {
             ${esc(t("captcha.frameDesc"))}
           </div>
 
-          <div id="captcha-banner-wrap" style="
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            gap: 6px;
-            width: 100%;
-            overflow: hidden;
-            border-radius: 10px;
-            background: rgba(0, 0, 0, 0.24);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            padding: 6px;
-          ">
-            <iframe
-              id="captcha-bauval-frame"
-              title="Publicidade"
-              width="320"
-              height="50"
-              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-              referrerpolicy="origin-when-cross-origin"
-              style="width: 320px; height: 50px; max-width: 100%; border: 0; display: block; background: transparent;"
-            ></iframe>
-            <div id="ZerAds468-captcha" class="login-zerads-slot" style="display: none; width: 100%; max-width: 468px;"></div>
+          ${adClickCardHtml}
+
+          <div id="captcha-banner-wrap" class="ad-boxes-stack" data-ad-order="${esc(adOrder.join(","))}">
+            ${orderedAdsHtml}
           </div>
 
-          <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px;">
+          <div style="flex-shrink: 0; display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px;">
             <button id="captcha-cancel-btn" class="btn alt" type="button" style="flex: 1; padding: 10px;">
               ${esc(t("captcha.cancelBtn"))}
             </button>
-            <button id="captcha-confirm-btn" class="btn gold" type="button" style="flex: 1.3; padding: 10px;">
-              ${esc(confirmBtnLabel)}
+            <button id="captcha-confirm-btn" class="btn gold" type="button" style="flex: 1.3; padding: 10px;" ${requireAdClick ? "disabled" : ""}>
+              ${esc(requireAdClick ? t("captcha.verifyLockedBtn") : confirmBtnLabel)}
             </button>
           </div>
         </div>
       </div>
     `;
 
+    applyMacModalOrigin(backdrop.querySelector(".modal"));
     document.body.appendChild(backdrop);
 
-    fetch("https://zerads.com/ad/ad.php?ref=12580&width=468")
-      .then((response) => response.text())
-      .then((data) => {
-        const element = backdrop.querySelector("#ZerAds468-captcha");
-        if (element) {
-          element.style.display = "inline-block";
-          if (data.includes("*BLANK*") === false) {
-            const clean = data.replace('<meta http-equiv="refresh" content="280">', "");
-            element.innerHTML = "<iframe style='border:none;' width='468' height='60'></iframe>";
-            const iframe = element.querySelector("iframe");
-            if (iframe) iframe.srcdoc = clean;
-          } else {
-            element.innerHTML = "<a href='https://zerads.com/index.php?view=site&id=12580' target='_blank' rel='noopener noreferrer'><div style='width: 468px; height: 60px; background-color: rgba(200, 200, 200, 0.1); position: relative;'><div style='position: absolute; color: #999; font-size: 30px; top: 17%; left: 28%; font-family: Arial; '><i>Advertise Here</i></div></div></a>";
-          }
-        }
-      })
-      .catch(() => {});
-
+    const bannerWrap = backdrop.querySelector("#captcha-banner-wrap");
     const bannerFrame = backdrop.querySelector("#captcha-bauval-frame");
-    if (bannerFrame) {
-      bannerFrame.srcdoc = CONFIRM_BANNER_SRCDOC;
-    }
-
+    const zerAdsSlot = backdrop.querySelector("#ZerAds468-captcha");
+    const adSpotBoxes = [...backdrop.querySelectorAll(".ad-spot-box")];
+    const adClickCard = backdrop.querySelector("#captcha-ad-click-card");
+    const adClickTitle = backdrop.querySelector("#captcha-ad-click-title");
+    const adClickStatus = backdrop.querySelector("#captcha-ad-click-status");
     const confirmBtn = backdrop.querySelector("#captcha-confirm-btn");
     const badge = backdrop.querySelector("#captcha-status-badge");
     const confirmCheckbox = backdrop.querySelector("#captcha-confirm-checkbox");
@@ -332,6 +417,202 @@ export function requestCaptchaVerification(options = {}) {
 
     let closed = false;
     let verifying = false;
+    let adClickedForVerify = !requireAdClick;
+    let pointerInAdWrap = false;
+    let activeProviderHover = null;
+    let lastAdInteractionAt = 0;
+    let blurCheckTimer = null;
+
+    const markAdClicked = (provider = null) => {
+      if (closed) return;
+      const targetProvider = provider || activeProviderHover;
+      for (const box of adSpotBoxes) {
+        box.classList.remove("is-required");
+        if (!targetProvider || box.dataset.adProvider === targetProvider) {
+          box.classList.add("is-clicked");
+          const actionLbl = box.querySelector("[data-ad-action-label]");
+          if (actionLbl) actionLbl.textContent = t("captcha.adBoxClickedTag");
+        }
+      }
+      if (adClickedForVerify) return;
+      adClickedForVerify = true;
+      if (confirmBtn && !verifying) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = confirmBtnLabel;
+      }
+      if (adClickCard) {
+        adClickCard.style.background = "rgba(89, 209, 122, 0.12)";
+        adClickCard.style.borderColor = "rgba(89, 209, 122, 0.65)";
+      }
+      if (adClickTitle) {
+        adClickTitle.style.color = "var(--ok)";
+      }
+      if (adClickStatus) {
+        adClickStatus.textContent = t("captcha.adClickCompleted");
+        adClickStatus.style.color = "var(--ok)";
+      }
+    };
+
+    const noteAdInteraction = (provider = null) => {
+      pointerInAdWrap = true;
+      if (provider) activeProviderHover = provider;
+      lastAdInteractionAt = Date.now();
+    };
+
+    const bindFrameClickDetection = (frameEl, provider = null) => {
+      if (!frameEl) return;
+      const attachInner = () => {
+        if (closed) return;
+        try {
+          const doc = frameEl.contentDocument;
+          if (doc && typeof doc.addEventListener === "function") {
+            const onInnerClick = () => markAdClicked(provider);
+            doc.addEventListener("click", onInnerClick, { capture: true, once: true });
+            doc.addEventListener("pointerdown", onInnerClick, { capture: true, once: true });
+            doc.addEventListener("touchstart", onInnerClick, { capture: true, once: true, passive: true });
+          }
+        } catch (_) {
+          // Cross-origin nested iframe
+        }
+        try {
+          const win = frameEl.contentWindow;
+          if (win && typeof win.addEventListener === "function") {
+            win.addEventListener("blur", () => {
+              if (!closed && (pointerInAdWrap || Date.now() - lastAdInteractionAt < 4000)) {
+                markAdClicked(provider);
+              }
+            });
+          }
+        } catch (_) {
+          // Cross-origin access blocked
+        }
+      };
+      frameEl.addEventListener("load", attachInner);
+      attachInner();
+    };
+
+    const fitZerAdsSlot = () => {
+      if (!zerAdsSlot || closed) return;
+      const hostBox = zerAdsSlot.closest?.(".ad-spot-body") || bannerWrap;
+      const availW = Math.max(200, (hostBox?.clientWidth || window.innerWidth - 48) - 12);
+      const scale = Math.min(1, availW / 468);
+      for (const child of zerAdsSlot.children || []) {
+        if (child.tagName === "SCRIPT") continue;
+        if (scale < 0.999) {
+          child.style.maxWidth = "none";
+          child.style.transformOrigin = "center center";
+          child.style.transform = `scale(${scale.toFixed(4)})`;
+          child.style.flexShrink = "0";
+        } else {
+          child.style.maxWidth = "100%";
+          child.style.transformOrigin = "";
+          child.style.transform = "";
+        }
+      }
+      const scaledHeight = Math.round(60 * scale);
+      zerAdsSlot.style.height = `${scaledHeight}px`;
+      zerAdsSlot.style.minHeight = `${scaledHeight}px`;
+    };
+
+    const renderZerAdsFallbackLink = () => {
+      if (!zerAdsSlot || closed) return;
+      zerAdsSlot.style.display = "flex";
+      zerAdsSlot.innerHTML = "<a href='https://zerads.com/index.php?view=site&id=12580' target='_blank' rel='noopener noreferrer' style='display:block;width:468px;max-width:100%;text-decoration:none;'><div style='width: 468px; max-width: 100%; height: 60px; background-color: rgba(200, 200, 200, 0.12); position: relative; margin: 0 auto; border-radius: 6px;'><div style='position: absolute; color: #bbb; font-size: 24px; top: 24%; left: 0; right: 0; text-align: center; font-family: Arial;'><i>Advertise Here · ZerAds</i></div></div></a>";
+      fitZerAdsSlot();
+    };
+
+    // Show clickable ZerAds slot immediately while live ad creative loads
+    renderZerAdsFallbackLink();
+
+    fetch("https://zerads.com/ad/ad.php?ref=12580&width=468")
+      .then((response) => response.text())
+      .then((data) => {
+        if (closed || !zerAdsSlot) return;
+        const cleanRaw = typeof data === "string" ? data.trim() : "";
+        zerAdsSlot.style.display = "flex";
+        if (cleanRaw.length > 0 && cleanRaw.includes("*BLANK*") === false) {
+          const clean = cleanRaw.replace('<meta http-equiv="refresh" content="280">', "");
+          zerAdsSlot.innerHTML = "<iframe style='border:none;display:block;' width='468' height='60'></iframe>";
+          const iframe = zerAdsSlot.querySelector("iframe");
+          if (iframe) {
+            iframe.srcdoc = clean;
+            bindFrameClickDetection(iframe, "zerads");
+          }
+          fitZerAdsSlot();
+        } else {
+          renderZerAdsFallbackLink();
+        }
+      })
+      .catch(() => {
+        renderZerAdsFallbackLink();
+      });
+
+    window.addEventListener("resize", fitZerAdsSlot, { passive: true });
+
+    if (bannerFrame) {
+      bannerFrame.srcdoc = CONFIRM_BANNER_SRCDOC;
+      bindFrameClickDetection(bannerFrame, "bauval");
+    }
+
+    if (zerAdsSlot) {
+      zerAdsSlot.addEventListener("click", () => markAdClicked("zerads"));
+      zerAdsSlot.addEventListener("pointerdown", () => {
+        noteAdInteraction("zerads");
+        markAdClicked("zerads");
+      });
+      zerAdsSlot.addEventListener("touchstart", () => {
+        noteAdInteraction("zerads");
+        markAdClicked("zerads");
+      }, { passive: true });
+    }
+
+    for (const box of adSpotBoxes) {
+      const boxProvider = box.dataset.adProvider || null;
+      box.addEventListener("pointerenter", () => noteAdInteraction(boxProvider));
+      box.addEventListener("pointermove", () => noteAdInteraction(boxProvider));
+      box.addEventListener("pointerdown", () => noteAdInteraction(boxProvider));
+      box.addEventListener("touchstart", () => noteAdInteraction(boxProvider), { passive: true });
+      box.addEventListener("click", (e) => {
+        if (e.target && e.target.tagName !== "IFRAME") {
+          markAdClicked(boxProvider);
+        }
+      });
+      box.addEventListener("pointerleave", () => {
+        pointerInAdWrap = false;
+      });
+    }
+
+    const checkIframeAdFocusOrBlur = () => {
+      if (closed) return;
+      const active = document.activeElement;
+      const focusedBox = bannerWrap && active ? active.closest?.(".ad-spot-box") : null;
+      const focusedAdIframe = Boolean(
+        bannerWrap &&
+        active &&
+        bannerWrap.contains(active) &&
+        active.tagName === "IFRAME"
+      );
+      if (focusedAdIframe || pointerInAdWrap || Date.now() - lastAdInteractionAt < 4000) {
+        markAdClicked(focusedBox?.dataset?.adProvider || activeProviderHover);
+      }
+    };
+
+    const onWindowBlur = () => {
+      if (closed) return;
+      checkIframeAdFocusOrBlur();
+      if (blurCheckTimer) clearTimeout(blurCheckTimer);
+      blurCheckTimer = setTimeout(checkIframeAdFocusOrBlur, 40);
+    };
+
+    const onVisibilityChange = () => {
+      if (closed) return;
+      if (document.visibilityState === "hidden") {
+        checkIframeAdFocusOrBlur();
+      }
+    };
+
+    window.addEventListener("blur", onWindowBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     const isConfirmed = () => Boolean(confirmCheckbox && confirmCheckbox.checked);
 
@@ -356,13 +637,18 @@ export function requestCaptchaVerification(options = {}) {
     const cleanup = (result) => {
       if (closed) return;
       closed = true;
+      if (blurCheckTimer) {
+        clearTimeout(blurCheckTimer);
+        blurCheckTimer = null;
+      }
       if (!result) {
         zerAdsPopSession.destroy();
       }
+      window.removeEventListener("resize", fitZerAdsSlot);
+      window.removeEventListener("blur", onWindowBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("keydown", onKeyDown, true);
-      if (backdrop.parentNode) {
-        backdrop.parentNode.removeChild(backdrop);
-      }
+      closeModalWithMacAnimation(backdrop, { immediate: false });
       setExternalOverlayOpen(false);
       activeCaptchaPromise = null;
       resolve(result);
@@ -371,13 +657,18 @@ export function requestCaptchaVerification(options = {}) {
     const handleVerifyClick = async () => {
       if (closed || verifying) return false;
 
+      if (!adClickedForVerify) {
+        toast(t("captcha.mustClickAdToast"), "bad");
+        return false;
+      }
+
       if (!isConfirmed()) {
         highlightConfirmationNeeded(t("captcha.mustConfirm"));
         toast(t("captcha.mustConfirm"), "bad");
         return false;
       }
 
-      // Open ZerAds confirmation pop + both external verification links inside the user click gesture
+      // Open ZerAds confirmation pop + verification link inside the user click gesture
       zerAdsPopSession.triggerOnConfirm();
       for (const linkUrl of VERIFICATION_LINKS) {
         openExternalVerificationTab(linkUrl);
@@ -412,6 +703,7 @@ export function requestCaptchaVerification(options = {}) {
         if (closed) return false;
 
         if (res.ok && data.success && data.token) {
+          incrementVerificationCount(uid);
           if (badge) {
             badge.textContent = t("captcha.badgeSolved");
             badge.style.background = "rgba(89, 209, 122, 0.22)";
@@ -432,8 +724,8 @@ export function requestCaptchaVerification(options = {}) {
       } finally {
         verifying = false;
         if (!closed && confirmBtn) {
-          confirmBtn.disabled = false;
-          confirmBtn.textContent = confirmBtnLabel;
+          confirmBtn.disabled = !adClickedForVerify;
+          confirmBtn.textContent = adClickedForVerify ? confirmBtnLabel : t("captcha.verifyLockedBtn");
         }
       }
     };

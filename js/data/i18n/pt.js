@@ -613,16 +613,12 @@ export default {
   "dun.npc3": "Usa a Fonte brilhante à esquerda 1 vez por andar para recuperar +45 de Vida (❤️) e sai pela porta 🚪 para guardar o espólio.",
   "dun.npc4": "No Andar 10 espera o Guardião Ancião da Floresta 👑 — derrota-o por sementes raras e muito PP!",
 
-  // Muro de Tarefas & Ofertas
-  "ptc.modalTitle": "Muro de Tarefas & Ofertas",
-  "ptc.intro": "Completa tarefas PTC e ofertas abaixo para ganhar moedas de bronze!",
+  // Muro de Tarefas PTC
+  "ptc.modalTitle": "Mural de Tarefas PTC",
+  "ptc.intro": "Completa tarefas PTC abaixo para ganhar moedas de bronze!",
   "ptc.refresh": "Atualizar",
   "ptc.tabTasks": "Tarefas PTC",
-  "ptc.tabOfferwall": "Mural de Ofertas",
   "ptc.tabHistory": "Realizadas & Saques",
-  "ptc.offerwallHint": "Completa ofertas, tarefas e pesquisas diretamente no BitcoTasks:",
-  "ptc.openExternal": "Abrir em nova aba",
-  "ptc.goOfferwall": "Ir para Mural de Ofertas",
   "ptc.statsCompleted": "Tarefas sacadas",
   "ptc.statsEarned": "Bronze sacado em PTC",
   "ptc.activeTask": "Tarefa em curso",
@@ -1051,6 +1047,14 @@ export default {
   "captcha.poolClaimDailyConfirmCheck": "Confirmar levantamento da Pool Diária",
   "captcha.mailClaimPoolTitle": "Confirmar Levantamento de Prémio da Pool",
   "captcha.mailClaimPoolQuestion": "Confirmas o levantamento do teu prémio acumulado da Pool nos Correios?",
-  "captcha.mailClaimPoolConfirmCheck": "Confirmar levantamento do prémio da Pool"
+  "captcha.mailClaimPoolConfirmCheck": "Confirmar levantamento do prémio da Pool",
+  "captcha.adClickRequiredPrompt": "📢 Clica num dos anúncios abaixo para ativar o botão de verificar.",
+  "captcha.adClickWaiting": "⏳ A aguardar clique num anúncio abaixo...",
+  "captcha.adClickCompleted": "✅ Anúncio clicado! O botão de verificar foi ativado.",
+  "captcha.verifyLockedBtn": "🔒 Clica num anúncio abaixo",
+  "captcha.mustClickAdToast": "Clica num dos anúncios abaixo primeiro para ativar o botão de verificar.",
+  "captcha.adBoxLabel": "Publicidade",
+  "captcha.adBoxTapHint": "Clica para ver",
+  "captcha.adBoxClickedTag": "✓ Aberto"
 };
 

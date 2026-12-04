@@ -75,6 +75,21 @@
 .hud-side {
   position: absolute; top: calc(60px + var(--safe-t)); right: 10px; display: flex; flex-direction: column; gap: 8px;
 }
+.hud-side .round,
+.topbar .round {
+  transition: transform 0.22s cubic-bezier(0.22, 1.45, 0.36, 1), border-color 0.16s ease, box-shadow 0.2s ease;
+}
+@media (hover: hover) {
+  .hud-side .round:hover {
+    transform: scale(1.16) translateX(-3px);
+    border-color: var(--gold);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+  }
+  .topbar .round:hover {
+    transform: scale(1.14) translateY(2px);
+    border-color: var(--gold);
+  }
+}
 #btn-mail, #btn-skills { position: relative; }
 .hud-mail-dot, .hud-skills-dot {
   position: absolute; top: -4px; right: -4px;
@@ -128,6 +143,14 @@
 .slot {
   position: relative; width: 46px; height: 52px; border-radius: 12px; background: var(--panel-2);
   border: 2px solid transparent; display: grid; place-items: center;
+  transition: transform 0.22s cubic-bezier(0.22, 1.45, 0.36, 1), border-color 0.16s ease, background 0.16s ease;
+}
+@media (hover: hover) {
+  .slot:hover {
+    transform: translateY(-6px) scale(1.14);
+    border-color: rgba(245, 197, 24, 0.65);
+    z-index: 2;
+  }
 }
 .slot .ico {
   font-size: 24px;
@@ -223,6 +246,15 @@
 }
 .chat-widget:not(.active) .chat-form {
   display: none !important;
+}
+.chat-widget.active .chat-messages,
+.chat-widget.active .chat-form {
+  transform-origin: bottom left;
+  animation: macDockPop 0.28s cubic-bezier(0.22, 1.24, 0.36, 1) both;
+}
+@keyframes macDockPop {
+  0% { opacity: 0; transform: translateY(14px) scale(0.84); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 .chat-form input {
   flex: 1;
