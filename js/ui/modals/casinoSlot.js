@@ -294,7 +294,7 @@ export function openCasinoSlot(machineId) {
   if (!machine) return;
 
   const initSess = S.casino.slotSession?.machineId === machine.id ? S.casino.slotSession : null;
-  let betAmount = 1;
+  let betAmount = 5;
   let spinning = false;
   let grid = buildInitialGrid(machine);
   let wildMults = null;
@@ -432,12 +432,12 @@ export function openCasinoSlot(machineId) {
               <span class="money">${money(myBronze, "bronze")}</span>
               <div class="cas-bet-row">
                 <span class="muted" style="font-size:12px;">${esc(t("cas.betAmount"))}${betLocked ? " 🔒" : ""}:</span>
-                <input id="cas-slot-bet" type="number" min="1" max="10000" value="${activeBet}" ${betLocked || spinning ? "disabled" : ""} />
+                <input id="cas-slot-bet" type="number" min="5" max="100" value="${activeBet}" ${betLocked || spinning ? "disabled" : ""} />
                 <span>🥉</span>
               </div>
             </div>
             <div class="cas-presets">
-              ${[1, 5, 10, 25, 50, 100].map((v) => `
+              ${[5, 10, 20, 50, 75, 100].map((v) => `
                 <button type="button" class="btn alt small${activeBet === v ? " on" : ""}" data-sbet="${v}" ${betLocked || spinning ? "disabled" : ""}>${v} 🥉</button>
               `).join("")}
             </div>
@@ -451,7 +451,7 @@ export function openCasinoSlot(machineId) {
 
       const syncBet = () => {
         if (betLocked) return;
-        betAmount = Math.max(1, Math.min(10000, Math.floor(Number(betInput.value) || 1)));
+        betAmount = Math.max(5, Math.min(100, Math.floor(Number(betInput.value) || 5)));
         if (spinBtn) {
           spinBtn.disabled = spinning || bal("bronze") < betAmount;
           spinBtn.innerHTML = `<span>🎰 ${esc(t("cas.btnSpin"))} (${betAmount} 🥉 · ${machine.lines === 1 ? "8×" : `${machine.lines}L · ${maxMult}×`})</span>`;
@@ -472,7 +472,7 @@ export function openCasinoSlot(machineId) {
       if (spinBtn) {
         spinBtn.onclick = async () => {
           if (spinning) return;
-          const chosenBet = betLocked ? lockedBet : Math.max(1, Math.min(10000, Math.floor(Number(betInput?.value) || betAmount)));
+          const chosenBet = betLocked ? lockedBet : Math.max(5, Math.min(100, Math.floor(Number(betInput?.value) || betAmount)));
           if (!betLocked && bal("bronze") < chosenBet) {
             toast(t("msg.notEnough"), "bad");
             return;

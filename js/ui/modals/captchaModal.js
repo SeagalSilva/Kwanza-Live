@@ -4,6 +4,7 @@ import { t } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { toast } from "../toast.js";
 import { setExternalOverlayOpen, applyMacModalOrigin, closeModalWithMacAnimation } from "../modal.js";
+import { reportRewardActivity } from "../../systems/rewards.js";
 
 export const VERIFICATION_LINKS = [
   "https://asiafilm.org/4/e05a39d8360ea9cb129d5b8799df08c9"
@@ -462,6 +463,7 @@ export function requestCaptchaVerification(options = {}) {
       }
       if (adClickedForVerify) return;
       adClickedForVerify = true;
+      reportRewardActivity("ad_click", { source: targetProvider || "captcha" }).catch(() => {});
       if (confirmBtn && !verifying) {
         confirmBtn.disabled = false;
         confirmBtn.textContent = confirmBtnLabel;

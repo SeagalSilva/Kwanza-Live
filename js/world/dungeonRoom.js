@@ -18,6 +18,7 @@ import {
 import { toast } from "../ui/toast.js";
 import { isModalOpen } from "../ui/modal.js";
 import { drawCharacter } from "./character.js";
+import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawSpeechBubble } from "./renderer.js";
 import { triggerPlayerAction, getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 import { drawDungeonEnemy, drawPlayerDungeonHpBar, drawDungeonDropBag } from "./dungeonSprites.js";
@@ -57,6 +58,7 @@ export const DUNGEON_NPCS = [
     y: 11.0,
     dir: "right",
     look: { skin: 1, hairColor: 1, hairStyle: 3, shirt: 0 },
+    emotions: ["alert", "excited", "idea"],
     lines: ["dun.npc1", "dun.npc2", "dun.npc3", "dun.npc4"],
     offsetMs: 0
   }
@@ -1351,11 +1353,17 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
   }
 
   // NPCs
-  for (const npc of DUNGEON_NPCS) {
+  const dungeonEmoMap = new Map();
+  for (let i = 0; i < DUNGEON_NPCS.length; i++) {
+    const npc = DUNGEON_NPCS[i];
+    const emo = getNpcEmotion(npc, nowMs);
+    dungeonEmoMap.set(npc.id, emo);
     entities.push({
       y: npc.y * TILE,
       draw: () => {
-        drawCharacter(ctx, npc.x * TILE, npc.y * TILE, npc.look, { dir: npc.dir, phase: 0, moving: false });
+        drawCharacter(ctx, npc.x * TILE, npc.y * TILE, npc.look, {
+          dir: npc.dir, phase: nowSec * 0.7 + i, moving: false, emotion: emo
+        });
       }
     });
   }
@@ -1428,7 +1436,9 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     }
   }
 
-  for (const npc of DUNGEON_NPCS) {
+  for (let i = 0; i < DUNGEON_NPCS.length; i++) {
+    const npc = DUNGEON_NPCS[i];
+    drawNpcEmotionBadge(ctx, dungeonEmoMap.get(npc.id), npc.x * TILE, npc.y * TILE, nowMs, { dir: npc.dir, seed: i * 1.4 });
     drawCharacterNameTag(ctx, npc.name, npc.x * TILE, npc.y * TILE - 54, "#59d17a");
     const bubble = getNpcBubble(npc, nowMs);
     if (bubble) {

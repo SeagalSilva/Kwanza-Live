@@ -1,6 +1,7 @@
 import { Router } from "express";
 import crypto from "crypto";
 import { dbState, saveDb } from "../db.js";
+import { recordRewardEvent, undoRewardEvent } from "../services/rewards.js";
 
 const router = Router();
 
@@ -797,6 +798,7 @@ router.post("/claim", async (req, res) => {
     jti,
     at: now
   };
+  const rewardUpdate = recordRewardEvent(cleanUid, "ptc", { eventId: `ptc:${jti}` }, now);
   saveDb();
 
   res.json({
@@ -806,6 +808,7 @@ router.post("/claim", async (req, res) => {
     taskId: sess.taskId,
     bronzeReward: sess.bronzeReward,
     claimedAt: now,
+    rewardPtsAdded: rewardUpdate?.ptsAdded || 0,
     stats: {
       totalCompleted: userRec.totalCompleted,
       totalBronzeEarned: userRec.totalBronzeEarned
@@ -889,6 +892,7 @@ router.post("/claim-rollback", (req, res) => {
     userRec.totalBronzeEarned = Math.max(0, (userRec.totalBronzeEarned || pending.bronzeReward) - pending.bronzeReward);
     if (pending.jti) {
       delete ptc.claimedJtis[pending.jti];
+      undoRewardEvent(pending.uid, `ptc:${pending.jti}`, Date.now());
       const entry = userRec.history.find((h) => h && h.id === pending.jti);
       if (entry) {
         entry.status = "pending";

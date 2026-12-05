@@ -15,10 +15,12 @@ function shadeHex(hex, amt) {
 
 /**
  * Draw a character with its feet at (x, y).
- * opts: { dir: 'down'|'up'|'left'|'right', phase, moving, scale, action }
+ * opts: { dir: 'down'|'up'|'left'|'right', phase, moving, scale, action, emotion }
  */
 export function drawCharacter(ctx, x, y, look, opts = {}) {
-  const { dir = "down", phase = 0, moving = false, scale = 1, action = null } = opts;
+  const { dir = "down", phase = 0, moving = false, scale = 1, action = null, emotion = null } = opts;
+  const emoKey = typeof emotion === "string" ? emotion : (emotion?.key || null);
+  const eyeStyle = typeof emotion === "object" && emotion ? emotion.eyeStyle : null;
   const skin = SKINS[look.skin] ?? SKINS[0];
   const skinDark = shadeHex(skin, -24);
   const skinLight = shadeHex(skin, 14);
@@ -87,7 +89,10 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     bodyTilt = armW * 0.08;
   }
 
-  const bob = (moving ? Math.abs(Math.sin(phase)) * 1.6 : Math.sin(phase * 0.6) * 0.35) + actionBob;
+  const emoBob = !actKind && (emoKey === "excited" || emoKey === "coins" || emoKey === "chatty")
+    ? Math.abs(Math.sin(phase * 1.4)) * 0.85
+    : 0;
+  const bob = (moving ? Math.abs(Math.sin(phase)) * 1.6 : Math.sin(phase * 0.6) * 0.35) + actionBob + emoBob;
   const side = dir === "left" || dir === "right";
   const sx = dir === "left" ? -1.4 : dir === "right" ? 1.4 : 0;
   const outline = "rgba(18,14,12,0.78)";
@@ -304,37 +309,83 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
   } else {
     // Face features first so bangs frame the forehead nicely
     if (dir === "down") {
-      // Soft cheek blush
-      ctx.fillStyle = "rgba(232,102,94,0.26)";
-      ctx.beginPath(); ctx.ellipse(sx - 4.4, -25.4, 1.8, 1.0, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(sx + 4.4, -25.4, 1.8, 1.0, 0, 0, Math.PI * 2); ctx.fill();
+      // Soft cheek blush (stronger on happy/love/excited)
+      ctx.fillStyle = emoKey === "love" ? "rgba(244,114,182,0.44)" : "rgba(232,102,94,0.28)";
+      ctx.beginPath(); ctx.ellipse(sx - 4.4, -25.4, 1.9, 1.05, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sx + 4.4, -25.4, 1.9, 1.05, 0, 0, Math.PI * 2); ctx.fill();
 
-      // Expressive eyes (sclera + iris + shine)
-      for (const ex of [sx - 2.7, sx + 2.7]) {
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath(); ctx.ellipse(ex, -27.3, 1.45, 1.75, 0, 0, Math.PI * 2); ctx.fill();
-        circle(ex, -27.2, 1.08, "#16161b");
-        circle(ex - 0.35, -27.7, 0.42, "#ffffff");
+      const resolvedEyeStyle = eyeStyle
+        || (emoKey === "happy" || emoKey === "love" || emoKey === "chatty" ? "happy"
+        : emoKey === "chill" ? "chill"
+        : emoKey === "excited" || emoKey === "coins" ? "sparkle"
+        : emoKey === "craft" || emoKey === "alert" ? "focused"
+        : "default");
+
+      if (resolvedEyeStyle === "happy") {
+        ctx.strokeStyle = "#1c1614";
+        ctx.lineWidth = 1.15;
+        for (const ex of [sx - 2.7, sx + 2.7]) {
+          ctx.beginPath();
+          ctx.arc(ex, -26.7, 1.5, Math.PI * 1.12, Math.PI * 1.88);
+          ctx.stroke();
+        }
+      } else if (resolvedEyeStyle === "chill") {
+        ctx.strokeStyle = "#1c1614";
+        ctx.lineWidth = 1.05;
+        for (const ex of [sx - 2.7, sx + 2.7]) {
+          ctx.beginPath();
+          ctx.arc(ex, -27.5, 1.45, Math.PI * 0.12, Math.PI * 0.88);
+          ctx.stroke();
+        }
+      } else {
+        for (const ex of [sx - 2.7, sx + 2.7]) {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath(); ctx.ellipse(ex, -27.3, 1.45, resolvedEyeStyle === "wide" ? 1.95 : 1.75, 0, 0, Math.PI * 2); ctx.fill();
+          circle(ex, -27.2, 1.08, "#16161b");
+          circle(ex - 0.35, -27.7, resolvedEyeStyle === "sparkle" ? 0.56 : 0.42, resolvedEyeStyle === "sparkle" ? "#ffe066" : "#ffffff");
+        }
       }
 
-      // Eyebrows
+      // Eyebrows (expressive tilt based on emotion)
       ctx.strokeStyle = hairDark;
       ctx.lineWidth = 0.85;
       ctx.beginPath();
-      ctx.moveTo(sx - 4.0, -29.5); ctx.lineTo(sx - 1.5, -29.7);
-      ctx.moveTo(sx + 1.5, -29.7); ctx.lineTo(sx + 4.0, -29.5);
+      if (resolvedEyeStyle === "focused") {
+        ctx.moveTo(sx - 4.1, -29.9); ctx.lineTo(sx - 1.5, -29.2);
+        ctx.moveTo(sx + 1.5, -29.2); ctx.lineTo(sx + 4.1, -29.9);
+      } else if (resolvedEyeStyle === "happy" || resolvedEyeStyle === "sparkle") {
+        ctx.moveTo(sx - 4.0, -30.1); ctx.lineTo(sx - 1.5, -30.4);
+        ctx.moveTo(sx + 1.5, -30.4); ctx.lineTo(sx + 4.0, -30.1);
+      } else {
+        ctx.moveTo(sx - 4.0, -29.5); ctx.lineTo(sx - 1.5, -29.7);
+        ctx.moveTo(sx + 1.5, -29.7); ctx.lineTo(sx + 4.0, -29.5);
+      }
       ctx.stroke();
 
-      // Friendly smile
-      ctx.strokeStyle = "rgba(45,20,16,0.68)";
-      ctx.lineWidth = 0.85;
-      ctx.beginPath(); ctx.arc(sx, -25.1, 1.9, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+      // Friendly smile / grin
+      ctx.strokeStyle = "rgba(45,20,16,0.74)";
+      ctx.lineWidth = 0.9;
+      if (emoKey === "excited" || emoKey === "coins" || emoKey === "chatty") {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(sx, -25.1, 2.2, 0.08 * Math.PI, 0.92 * Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (emoKey === "craft" || emoKey === "alert") {
+        ctx.beginPath();
+        ctx.moveTo(sx - 1.5, -24.7);
+        ctx.quadraticCurveTo(sx + 0.4, -24.3, sx + 1.8, -25.1);
+        ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(sx, -25.1, 1.9, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+      }
     } else if (side) {
       const ex = sx + (dir === "left" ? -3.4 : 3.4);
       ctx.fillStyle = "#ffffff";
       ctx.beginPath(); ctx.ellipse(ex, -27.3, 1.2, 1.65, 0, 0, Math.PI * 2); ctx.fill();
       circle(ex + (dir === "left" ? -0.25 : 0.25), -27.2, 0.95, "#16161b");
-      circle(ex + (dir === "left" ? -0.45 : 0.05), -27.7, 0.36, "#ffffff");
+      circle(ex + (dir === "left" ? -0.45 : 0.05), -27.7, emoKey === "excited" || emoKey === "coins" ? 0.48 : 0.36, emoKey === "excited" || emoKey === "coins" ? "#ffe066" : "#ffffff");
     }
 
     // Front hair / bangs / cap

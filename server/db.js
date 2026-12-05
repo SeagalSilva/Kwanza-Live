@@ -276,6 +276,7 @@ function createDefaultData() {
       playerStock: {}
     },
     usedCaptchaTokens: {},
+    rewardsUsers: {},
     withdrawals: []
   };
 }
@@ -416,6 +417,7 @@ function mergeDefaults(loaded) {
     },
     restaurant: loaded.restaurant && typeof loaded.restaurant === "object" ? loaded.restaurant : { playerBreadClaims: {}, playerStock: {} },
     usedCaptchaTokens: loaded.usedCaptchaTokens && typeof loaded.usedCaptchaTokens === "object" ? loaded.usedCaptchaTokens : {},
+    rewardsUsers: loaded.rewardsUsers && typeof loaded.rewardsUsers === "object" ? loaded.rewardsUsers : {},
     withdrawals: Array.isArray(loaded.withdrawals) ? loaded.withdrawals : []
   };
 }

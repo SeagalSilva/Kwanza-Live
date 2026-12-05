@@ -8,6 +8,7 @@ import { t } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
+import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawSpeechBubble } from "./renderer.js";
 import { openWorkstation } from "../ui/modals/workstation.js";
 import { openPtcTasksModal } from "../ui/modals/ptcTasks.js";
@@ -28,6 +29,7 @@ export const WORKSTATION_NPCS = [
     approach: { x: 5.5, y: 5.6 },
     dir: "down",
     look: { skin: 3, hairColor: 1, hairStyle: 0, shirt: 2 },
+    emotions: ["idea", "happy", "chill"],
     lines: ["ws.npcPool1", "ws.npcPool2"],
     offsetMs: 0
   },
@@ -41,6 +43,7 @@ export const WORKSTATION_NPCS = [
     approach: { x: 14.5, y: 5.6 },
     dir: "down",
     look: { skin: 1, hairColor: 2, hairStyle: 2, shirt: 4 },
+    emotions: ["coins", "excited", "happy"],
     lines: ["ws.npcPtc1", "ws.npcPtc2"],
     offsetMs: 11000
   }
@@ -308,10 +311,21 @@ export function renderWorkstationRoom(ctx, view, g, { sanitizeLook }) {
   }
 
   // NPCs (drawn behind counters)
-  for (const npc of WORKSTATION_NPCS) {
+  const nowMs = Date.now();
+  const timeSec = g.time || (nowMs / 1000);
+  const wsEmoMap = new Map();
+  for (let i = 0; i < WORKSTATION_NPCS.length; i++) {
+    const npc = WORKSTATION_NPCS[i];
+    const emo = getNpcEmotion(npc, nowMs);
+    wsEmoMap.set(npc.id, emo);
     entities.push({
       y: npc.y * TILE_SIZE,
-      draw: () => drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.look, { dir: npc.dir, phase: 0, moving: false })
+      draw: () => drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.look, {
+        dir: npc.dir,
+        phase: timeSec * 0.7 + i * 1.4,
+        moving: false,
+        emotion: emo
+      })
     });
   }
 
@@ -365,10 +379,11 @@ export function renderWorkstationRoom(ctx, view, g, { sanitizeLook }) {
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
 
-  // Name tags & speech bubbles
-  const nowMs = Date.now();
-  for (const npc of WORKSTATION_NPCS) {
+  // Name tags, emotions & speech bubbles
+  for (let i = 0; i < WORKSTATION_NPCS.length; i++) {
+    const npc = WORKSTATION_NPCS[i];
     const borderCol = npc.id === "npc_ptc" ? "#5dade2" : "#59d17a";
+    drawNpcEmotionBadge(ctx, wsEmoMap.get(npc.id), npc.x * TILE_SIZE, npc.y * TILE_SIZE, nowMs, { dir: npc.dir, seed: i * 1.6 });
     drawBadge(ctx, npc.name, npc.x * TILE_SIZE, npc.y * TILE_SIZE - 54, "rgba(14,23,18,0.85)", "#ffffff", borderCol);
     const bubble = getNpcBubble(npc, nowMs);
     if (bubble) {

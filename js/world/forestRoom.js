@@ -7,6 +7,7 @@ import { t } from "../i18n.js";
 import { playEnterBuilding, playAxeHit, playTreeFall, playPreciousGem } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
+import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawSpeechBubble } from "./renderer.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
@@ -99,6 +100,7 @@ export const FOREST_NPCS = [
     y: 4.6,
     dir: "down",
     look: { skin: 1, hairColor: 1, hairStyle: 3, shirt: 4 },
+    emotions: ["happy", "chill", "craft"],
     lines: ["forest.npc1", "forest.npc2", "forest.npc3", "forest.npc4"],
     offsetMs: 0
   }
@@ -888,10 +890,16 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
   }
 
   // NPCs
-  for (const npc of FOREST_NPCS) {
+  const forestEmoMap = new Map();
+  for (let i = 0; i < FOREST_NPCS.length; i++) {
+    const npc = FOREST_NPCS[i];
+    const emo = getNpcEmotion(npc, nowMs);
+    forestEmoMap.set(npc.id, emo);
     entities.push({
       y: npc.y * TILE_SIZE,
-      draw: () => drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.look, { dir: npc.dir, phase: 0, moving: false })
+      draw: () => drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.look, {
+        dir: npc.dir, phase: (g.time || 0) * 0.7 + i, moving: false, emotion: emo
+      })
     });
   }
 
@@ -923,8 +931,10 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
   drawActionEffects(ctx, "forest", nowMs);
 
-  // Name tags & speech bubbles
-  for (const npc of FOREST_NPCS) {
+  // Name tags, emotions & speech bubbles
+  for (let i = 0; i < FOREST_NPCS.length; i++) {
+    const npc = FOREST_NPCS[i];
+    drawNpcEmotionBadge(ctx, forestEmoMap.get(npc.id), npc.x * TILE_SIZE, npc.y * TILE_SIZE, nowMs, { dir: npc.dir, seed: i * 1.5 });
     drawCharacterNameTag(ctx, npc.name, npc.x * TILE_SIZE, npc.y * TILE_SIZE - 54, "#59d17a");
     const bubble = getNpcBubble(npc, nowMs);
     if (bubble) {

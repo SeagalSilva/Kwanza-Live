@@ -5,6 +5,7 @@
 import { S, isAdExempt } from "../state.js";
 import { t } from "../i18n.js";
 import { on } from "../bus.js";
+import { reportRewardActivity } from "./rewards.js";
 
 export const ADSLAB_BANNER_UNIT_ID = "unit-n271qherh";
 export const ADSLAB_BANNER_CONTAINER = "adslab-banner-unit-n271qherh";
@@ -384,14 +385,34 @@ export function scheduleNextGameSign(customDelayMs = null, options = {}) {
 export function initGameAdSign(options = {}) {
   if (typeof document !== "undefined") {
     const closeBtn = document.getElementById("game-ad-sign-close");
-    if (closeBtn && !boundButtons.has(closeBtn)) {
+    if (closeBtn && !boundButtons.has(closeBtn) && typeof closeBtn.addEventListener === "function") {
       boundButtons.add(closeBtn);
       closeBtn.addEventListener("click", () => hideGameAdSign());
     }
     const timerCloseBtn = document.getElementById("game-ad-timer-close");
-    if (timerCloseBtn && !boundButtons.has(timerCloseBtn)) {
+    if (timerCloseBtn && !boundButtons.has(timerCloseBtn) && typeof timerCloseBtn.addEventListener === "function") {
       boundButtons.add(timerCloseBtn);
       timerCloseBtn.addEventListener("click", () => hideGameAdSign());
+    }
+    const signBody = document.querySelector?.("#game-ad-sign-body, .game-ad-sign-body")
+      || document.getElementById(ADSLAB_BANNER_CONTAINER);
+    if (signBody && !boundButtons.has(signBody) && typeof signBody.addEventListener === "function") {
+      boundButtons.add(signBody);
+      let hoveringSign = false;
+      signBody.addEventListener("pointerenter", () => { hoveringSign = true; });
+      signBody.addEventListener("pointerleave", () => { hoveringSign = false; });
+      signBody.addEventListener("click", () => {
+        reportRewardActivity("ad_click", { source: `ad_sign_${activeSignProvider}` }).catch(() => {});
+      });
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("blur", () => {
+          const signEl = getGameSignEl();
+          if (hoveringSign && signEl?.classList?.contains("visible")) {
+            hoveringSign = false;
+            reportRewardActivity("ad_click", { source: `ad_sign_iframe_${activeSignProvider}` }).catch(() => {});
+          }
+        });
+      }
     }
   }
   if (!busListenersReady) {

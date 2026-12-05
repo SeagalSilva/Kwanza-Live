@@ -16,6 +16,7 @@ import ptcRoutes from "./server/routes/ptc.js";
 import captchaRoutes, { handleFaucetReturn } from "./server/routes/captcha.js";
 import restaurantRoutes from "./server/routes/restaurant.js";
 import durabilityRoutes from "./server/routes/durabilityRoutes.js";
+import rewardsRoutes from "./server/routes/rewards.js";
 import { requireMatchingIdentity } from "./server/middleware/auth.js";
 import { settleAllExpiredWorkstationShifts } from "./server/services/workstationShift.js";
 import { settlePastDailyPools } from "./server/services/dailyPool.js";
@@ -45,6 +46,7 @@ app.use("/api/ptc", ptcRoutes);
 app.use("/api/captcha", captchaRoutes);
 app.use("/api/restaurant", restaurantRoutes);
 app.use("/api/durability", durabilityRoutes);
+app.use("/api/rewards", rewardsRoutes);
 
 // Lightweight AdsLab captcha return page (avoids reloading full game)
 app.get(["/faucet", "/faucet/"], handleFaucetReturn);

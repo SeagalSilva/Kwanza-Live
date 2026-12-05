@@ -19,6 +19,7 @@ import { toast } from "./ui/toast.js";
 import { startGame, stopGame } from "./game.js";
 import { startAdScheduler, stopAdScheduler, verifyAdExemptionOnLogin } from "./systems/ads.js";
 import { startMailSync, stopMailSync } from "./systems/mail.js";
+import { startRewardsSync, stopRewardsSync } from "./systems/rewards.js";
 import { restorePendingPtcOnEnter } from "./systems/ptc.js";
 import { openPtcTasksModal } from "./ui/modals/ptcTasks.js";
 
@@ -39,6 +40,7 @@ function teardown() {
   stopGame();
   stopAdScheduler();
   stopMailSync();
+  stopRewardsSync();
   stopSync();
   stopChatSync();
   stopMapSync();
@@ -76,6 +78,7 @@ async function enterGame() {
     startChatSync();
     startMapSync();
     startMailSync();
+    startRewardsSync();
     startAdScheduler();
   } catch (e) {
     console.warn("[main] Non-fatal sync startup error:", e);

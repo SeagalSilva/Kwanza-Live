@@ -9,6 +9,7 @@ import { openCasinoRoulette } from "../ui/modals/casinoRoulette.js";
 import { openCasinoSlot } from "../ui/modals/casinoSlot.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
+import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawSpeechBubble } from "./renderer.js";
 
 export const CASINO_W = 24;
@@ -51,6 +52,7 @@ export const CASINO_NPCS = [
     y: 4.6,
     dir: "down",
     look: { skin: 2, hairColor: 1, hairStyle: 0, shirt: 4 },
+    emotions: ["coins", "excited", "happy"],
     lines: ["cas.npcCroupier1", "cas.npcCroupier2", "cas.npcCroupier3", "cas.npcCroupier4"],
     offsetMs: 0
   },
@@ -61,6 +63,7 @@ export const CASINO_NPCS = [
     y: 7.2,
     dir: "left",
     look: { skin: 3, hairColor: 2, hairStyle: 2, shirt: 3 },
+    emotions: ["love", "happy", "chatty"],
     lines: ["cas.npcHost1", "cas.npcHost2", "cas.npcHost3", "cas.npcHost4"],
     offsetMs: 5500
   },
@@ -71,6 +74,7 @@ export const CASINO_NPCS = [
     y: 13.6,
     dir: "down",
     look: { skin: 1, hairColor: 0, hairStyle: 3, shirt: 0 },
+    emotions: ["alert", "chill", "craft"],
     lines: ["cas.npcGuard1_1", "cas.npcGuard1_2", "cas.npcGuard1_3", "cas.npcGuard1_4"],
     offsetMs: 11000
   },
@@ -81,6 +85,7 @@ export const CASINO_NPCS = [
     y: 13.6,
     dir: "down",
     look: { skin: 3, hairColor: 0, hairStyle: 3, shirt: 0 },
+    emotions: ["alert", "happy", "chill"],
     lines: ["cas.npcGuard2_1", "cas.npcGuard2_2", "cas.npcGuard2_3", "cas.npcGuard2_4"],
     offsetMs: 16500
   }
@@ -517,10 +522,19 @@ export function renderCasinoRoom(ctx, view, g, drawOtherHelpers) {
     });
   }
 
-  for (const n of CASINO_NPCS) {
+  const nowTime = Date.now();
+  const casinoEmoMap = new Map();
+  for (let i = 0; i < CASINO_NPCS.length; i++) {
+    const n = CASINO_NPCS[i];
+    const emo = getNpcEmotion(n, nowTime);
+    casinoEmoMap.set(n.id, emo);
     entities.push({
       y: n.y * TILE,
-      draw: () => drawCharacter(ctx, n.x * TILE, n.y * TILE, n.look, { dir: n.dir })
+      draw: () => drawCharacter(ctx, n.x * TILE, n.y * TILE, n.look, {
+        dir: n.dir,
+        phase: (g.time || 0) * 0.7 + i * 1.3,
+        emotion: emo
+      })
     });
   }
 
@@ -560,9 +574,10 @@ export function renderCasinoRoom(ctx, view, g, drawOtherHelpers) {
     });
   }
 
-  // NPC name tags & overhead speech bubbles (identical style to player chat bubbles)
-  const nowTime = Date.now();
-  for (const n of CASINO_NPCS) {
+  // NPC name tags, emotions & overhead speech bubbles (identical style to player chat bubbles)
+  for (let i = 0; i < CASINO_NPCS.length; i++) {
+    const n = CASINO_NPCS[i];
+    drawNpcEmotionBadge(ctx, casinoEmoMap.get(n.id), n.x * TILE, n.y * TILE, nowTime, { dir: n.dir, seed: i * 1.9 });
     pill(ctx, n.name, n.x * TILE, n.y * TILE - 54, { size: 9, bg: "rgba(35,15,28,.88)", border: "#e67e22" });
     const bubble = getNpcBubble(n, nowTime);
     if (bubble) {

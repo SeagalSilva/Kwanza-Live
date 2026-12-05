@@ -9,6 +9,7 @@ import { t } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
+import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 
 export const BLACKSMITH_W = 20;
 export const BLACKSMITH_H = 14;
@@ -42,6 +43,7 @@ export const BLACKSMITH_NPC = {
   approach: { x: 10.0, y: 6.2 },
   dir: "down",
   look: { skin: 2, hairColor: 0, hairStyle: 3, shirt: 0 },
+  emotions: ["craft", "idea", "happy"],
   lines: ["smith.npcBubble1", "smith.npcBubble2", "smith.npcBubble3"]
 };
 
@@ -456,10 +458,12 @@ export function renderBlacksmithRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
   });
 
   // Mestre Ferreiro NPC & small wooden instruction lectern
+  const nowMs = Date.now();
+  const smithEmotion = getNpcEmotion(BLACKSMITH_NPC, nowMs);
   entities.push({
     y: BLACKSMITH_NPC.y * TILE_SIZE,
     draw: () => drawCharacter(ctx, BLACKSMITH_NPC.x * TILE_SIZE, BLACKSMITH_NPC.y * TILE_SIZE, BLACKSMITH_NPC.look, {
-      dir: BLACKSMITH_NPC.dir, phase: time * 0.6, moving: false
+      dir: BLACKSMITH_NPC.dir, phase: time * 0.7, moving: false, emotion: smithEmotion
     })
   });
   entities.push({
@@ -498,8 +502,11 @@ export function renderBlacksmithRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
 
-  // NPC Name tag & rotating explanatory speech bubble
-  const nowMs = Date.now();
+  // NPC Name tag, emotion & rotating explanatory speech bubble
+  drawNpcEmotionBadge(ctx, smithEmotion, BLACKSMITH_NPC.x * TILE_SIZE, BLACKSMITH_NPC.y * TILE_SIZE, nowMs, {
+    dir: BLACKSMITH_NPC.dir,
+    seed: 0.9
+  });
   drawBadge(
     ctx,
     t(BLACKSMITH_NPC.nameKey),

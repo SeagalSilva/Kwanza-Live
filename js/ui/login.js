@@ -1,4 +1,5 @@
 import { loginWithGoogle } from "../systems/auth.js";
+import { queuePendingLoginAdClick } from "../systems/rewards.js";
 import { t } from "../i18n.js";
 import { $ } from "../utils.js";
 
@@ -71,6 +72,7 @@ function wireLoginAdBoxes() {
       if (!clickedAnchor) {
         openExternalAdTab(resolveLoginBoxAdUrl(box, provider));
       }
+      queuePendingLoginAdClick(provider);
       box.classList.add("is-clicked");
       const actionLbl = box.querySelector(".ad-spot-action");
       if (actionLbl) actionLbl.textContent = t("captcha.adBoxClickedTag");

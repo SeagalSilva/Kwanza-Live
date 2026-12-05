@@ -8,7 +8,8 @@ export { SLOT_MACHINES };
 const router = Router();
 
 const SLOT_OCCUPANCY_TTL_MS = 120_000; // Auto-release after 2m inactivity
-const MAX_BET_BRONZE = 10_000;
+const MIN_BET_BRONZE = 5;
+const MAX_BET_BRONZE = 100;
 
 // 15 possibilities: 8 loss, 1 super bonus (3rd wheel), 2 (+2 free spins), 2 (+50% / 1.5x), 1 (2x), 1 (side bonus wheel)
 export const MAIN_ROULETTE_SLICES = [
@@ -219,8 +220,8 @@ router.post("/slot/validate-spin", (req, res) => {
   const slotSession = c.slotSessions[uidStr];
   const isFreeSpin = !!(slotSession && slotSession.machineId === m.id && slotSession.freeSpins > 0 && slotSession.lockedBet > 0);
   const effectiveBet = isFreeSpin ? slotSession.lockedBet : Math.floor(Number(bet));
-  if (isNaN(effectiveBet) || effectiveBet < 1 || effectiveBet > MAX_BET_BRONZE) {
-    return res.status(400).json({ allowed: false, error: "Invalid bet amount" });
+  if (isNaN(effectiveBet) || effectiveBet < MIN_BET_BRONZE || effectiveBet > MAX_BET_BRONZE) {
+    return res.status(400).json({ allowed: false, error: `Invalid bet amount (min ${MIN_BET_BRONZE}, max ${MAX_BET_BRONZE})` });
   }
 
   const cost = isFreeSpin ? 0 : effectiveBet;
@@ -345,8 +346,8 @@ router.post("/roulette/validate-spin", (req, res) => {
 
   // Bet cannot be changed while holding free spins
   const effectiveBet = isFreeSpin ? session.lockedBet : Math.floor(Number(bet));
-  if (isNaN(effectiveBet) || effectiveBet < 1 || effectiveBet > MAX_BET_BRONZE) {
-    return res.status(400).json({ allowed: false, error: "Invalid bet amount" });
+  if (isNaN(effectiveBet) || effectiveBet < MIN_BET_BRONZE || effectiveBet > MAX_BET_BRONZE) {
+    return res.status(400).json({ allowed: false, error: `Invalid bet amount (min ${MIN_BET_BRONZE}, max ${MAX_BET_BRONZE})` });
   }
 
   const cost = isFreeSpin ? 0 : effectiveBet;

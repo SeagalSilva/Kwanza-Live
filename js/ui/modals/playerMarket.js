@@ -92,6 +92,7 @@ export function openPlayerMarket(stallId = "buy") {
       if (stall === "billboard") return t("market.stallBillboardTitle");
       return t("market.stallBuyTitle");
     },
+    wide: stall === "billboard",
     events: ["listings", "buyOrders", "billboardAds", "save", "lang"],
     shouldRepaint: (evt) => evt === "lang" || stall === "buy" || stall === "manage",
     render(body, api) {
@@ -399,26 +400,15 @@ export function openPlayerMarket(stallId = "buy") {
           return `
             <button
               type="button"
-              data-billboard-pkg="${pkg.id}"
-              style="
-                text-align:left;
-                padding:8px 10px;
-                border-radius:10px;
-                border:1.5px solid ${isSelected ? "var(--gold)" : (pkg.priority ? "rgba(245,197,24,0.38)" : "rgba(255,255,255,0.14)")};
-                background:${isSelected ? "rgba(245,197,24,0.16)" : (pkg.priority ? "rgba(245,197,24,0.06)" : "rgba(0,0,0,0.24)")};
-                color:#fff;
-                cursor:pointer;
-                display:flex;
-                flex-direction:column;
-                gap:2px;
-              ">
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+              class="pm-pkg-card${isSelected ? " is-selected" : ""}${pkg.priority ? " is-priority" : ""}"
+              data-billboard-pkg="${pkg.id}">
+              <div class="pm-pkg-top">
                 <strong>${esc(t("pm.adDaysLabel", { d: pkg.days }))}</strong>
-                <span style="font-size:10.5px; color:${pkg.priority ? "#ffd84d" : "var(--mut)"}; font-weight:700;">${esc(tierLabel)}</span>
+                <span class="pm-pkg-tier">${esc(tierLabel)}</span>
               </div>
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px;">
-                <span style="color:#ffd84d; font-weight:700;">${fmtNum(pkg.priceBronze)} 🥉</span>
-                ${isSelected ? `<span style="color:var(--gold); font-weight:800;">✔</span>` : ""}
+              <div class="pm-pkg-bot">
+                <span class="pm-pkg-price">${fmtNum(pkg.priceBronze)} 🥉</span>
+                ${isSelected ? `<span class="pm-pkg-check">✔</span>` : ""}
               </div>
             </button>`;
         }).join("");
@@ -429,33 +419,20 @@ export function openPlayerMarket(stallId = "buy") {
           return `
             <button
               type="button"
+              class="pm-design-card${isSelected ? " is-selected" : ""}"
               data-billboard-design="${d.id}"
-              style="
-                text-align:center;
-                padding:8px 6px;
-                border-radius:10px;
-                border:2px solid ${isSelected ? d.border : "rgba(255,255,255,0.12)"};
-                background:${isSelected ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.22)"};
-                box-shadow:${isSelected ? `0 0 10px ${d.border}44` : "none"};
-                color:#fff;
-                cursor:pointer;
-                display:flex;
-                flex-direction:column;
-                align-items:center;
-                gap:4px;
-              ">
-              <span style="font-size:15px;">${d.badge}</span>
-              <strong style="font-size:11.5px; color:${d.color};">${esc(t(d.nameKey))}</strong>
+              style="border-color:${isSelected ? d.border : "rgba(255,255,255,0.12)"}; box-shadow:${isSelected ? `0 0 10px ${d.border}44` : "none"};">
+              <span class="pm-design-badge">${d.badge}</span>
+              <strong class="pm-design-name" style="color:${d.color};">${esc(t(d.nameKey))}</strong>
             </button>`;
         }).join("");
 
-        // Theme selector
+        // Theme selector (wraps cleanly, never horizontal scroll)
         const themeOptsHtml = BILLBOARD_THEMES.map((th) => `
           <button
             type="button"
             data-billboard-theme="${th.id}"
-            class="btn small ${selectedThemeId === th.id ? "gold" : "alt"}"
-            style="font-size:11px; white-space:nowrap; padding:4px 8px;">
+            class="btn small pm-theme-btn ${selectedThemeId === th.id ? "gold" : "alt"}">
             ${esc(th.tag)}
           </button>`).join("");
 
@@ -463,12 +440,8 @@ export function openPlayerMarket(stallId = "buy") {
         const iconOptsHtml = BILLBOARD_ICONS.map((ic) => `
           <button
             type="button"
-            data-billboard-icon="${ic.id}"
-            style="
-              width:34px; height:34px; border-radius:8px; cursor:pointer;
-              border:1.5px solid ${selectedIconId === ic.id ? "var(--gold)" : "rgba(255,255,255,0.12)"};
-              background:${selectedIconId === ic.id ? "rgba(245,197,24,0.22)" : "rgba(0,0,0,0.25)"};
-              font-size:16px; display:inline-flex; align-items:center; justify-content:center;">
+            class="pm-icon-btn${selectedIconId === ic.id ? " is-selected" : ""}"
+            data-billboard-icon="${ic.id}">
             ${ic.emoji}
           </button>`).join("");
 
@@ -502,13 +475,13 @@ export function openPlayerMarket(stallId = "buy") {
 
         const previewRefHtml = currentRefObj
           ? `
-            <div style="margin-top:6px; display:flex; align-items:center; gap:8px; background:rgba(0,0,0,0.45); border:1.2px solid ${selectedDesign.border}; border-radius:8px; padding:6px 10px;">
-              <span style="font-size:22px;">${itemIcon(currentRefObj.item)}</span>
-              <div style="flex:1;">
-                <div style="font-size:12px; font-weight:800; color:#fff;">
+            <div class="pm-ad-ref-box" style="border-color:${selectedDesign.border};">
+              <span class="pm-ad-ref-ico">${itemIcon(currentRefObj.item)}</span>
+              <div class="pm-ad-ref-info">
+                <div class="pm-ad-ref-title">
                   ${esc(itemName(currentRefObj.item))} <span style="color:#ffd84d;">×${fmtNum(currentRefObj.qty)}</span>
                 </div>
-                <div style="font-size:11px; color:#cbd5e1;">
+                <div class="pm-ad-ref-sub">
                   ${currentRefObj.type === "listing" ? esc(t("pm.refSelling")) : esc(t("pm.refBuying"))}:
                   <strong style="color:${selectedDesign.color}; font-weight:800;">${fmtNum(currentRefObj.price)} ${curSymbol(currentRefObj.currency)}</strong>
                 </div>
@@ -517,31 +490,23 @@ export function openPlayerMarket(stallId = "buy") {
           : "";
 
         const adPreviewHtml = `
-          <div style="
-            border:2px solid ${selectedDesign.border};
-            border-radius:12px;
-            background:linear-gradient(135deg, rgba(20,28,32,0.95), rgba(10,14,16,0.95));
-            box-shadow:0 0 14px ${selectedDesign.border}33;
-            padding:12px;
-            display:grid;
-            gap:6px;
-          ">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="background:${selectedTheme.badgeBg}; color:#fff; font-size:10px; font-weight:800; padding:2px 8px; border-radius:5px;">
+          <div class="pm-ad-preview" style="border-color:${selectedDesign.border}; box-shadow:0 0 14px ${selectedDesign.border}33;">
+            <div class="pm-ad-preview-head">
+              <span class="pm-ad-theme-tag" style="background:${selectedTheme.badgeBg};">
                 ${esc(selectedTheme.tag)}
               </span>
-              <span style="font-size:11px; color:${selectedDesign.color}; font-weight:800;">
+              <span class="pm-ad-design-tag" style="color:${selectedDesign.color};">
                 ${selectedDesign.badge} · ${selectedPkg.priority ? "⭐ 2×" : "📢"}
               </span>
             </div>
-            <div style="display:flex; align-items:flex-start; gap:8px; margin-top:2px;">
-              <span style="font-size:20px;">${selectedIcon.emoji}</span>
-              <div style="flex:1; font-size:13px; font-weight:700; color:#fff; line-height:1.35;">
+            <div class="pm-ad-preview-body">
+              <span class="pm-ad-preview-emoji">${selectedIcon.emoji}</span>
+              <div class="pm-ad-preview-text">
                 ${esc(billboardDraft.trim() || t("pm.billboardMsgPh"))}
               </div>
             </div>
             ${previewRefHtml}
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#94a3b8; margin-top:4px;">
+            <div class="pm-ad-preview-foot">
               <span>👤 ${esc(S.profile?.username || "Player")}</span>
               <span>⏱️ ${esc(t("pm.adDaysLabel", { d: selectedPkg.days }))}</span>
             </div>
@@ -557,23 +522,24 @@ export function openPlayerMarket(stallId = "buy") {
 
               const refSnippet = a.reference
                 ? `
-                  <div style="display:inline-flex; align-items:center; gap:6px; background:rgba(0,0,0,0.32); border:1px solid ${aDesign.border}; border-radius:6px; padding:3px 8px; margin-top:4px; font-size:11.5px;">
-                    <span>${itemIcon(a.reference.item)}</span>
-                    <b>${esc(itemName(a.reference.item))}</b> ×${fmtNum(a.reference.qty)} ·
+                  <div class="pm-ad-ref-chip" style="border-color:${aDesign.border};">
+                    <span class="pm-ad-chip-ico">${itemIcon(a.reference.item)}</span>
+                    <b>${esc(itemName(a.reference.item))}</b>
+                    <span>×${fmtNum(a.reference.qty)} ·</span>
                     <strong style="color:${aDesign.color};">${fmtNum(a.reference.price)} ${curSymbol(a.reference.currency)}</strong>
                   </div>`
                 : "";
 
               return `
-                <div class="row" style="align-items:flex-start; border-color:${aDesign.border}66; background:rgba(0,0,0,0.22); border-radius:10px; padding:8px 10px; margin-bottom:6px;">
-                  <span style="font-size:18px;">${aEmoji}</span>
+                <div class="row pm-ad-card" style="border-color:${aDesign.border}66;">
+                  <span class="pm-ad-card-emoji">${aEmoji}</span>
                   <div class="grow">
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                      <span style="font-size:10px; background:${aTheme.badgeBg}; color:#fff; padding:1px 6px; border-radius:4px; font-weight:800;">${esc(aTheme.badgeText || aTheme.tag)}</span>
+                    <div class="pm-ad-card-tags">
+                      <span class="pm-ad-theme-tag" style="background:${aTheme.badgeBg};">${esc(aTheme.badgeText || aTheme.tag)}</span>
                       <span style="font-size:11px; color:${aDesign.color}; font-weight:800;">${aDesign.badge}</span>
                       ${a.priority ? `<strong style="color:#ffd84d; font-size:11px;">⭐ 2×</strong>` : ""}
                     </div>
-                    <div style="font-size:12.5px; font-weight:700; color:#fff; margin-top:3px;">${esc(a.text)}</div>
+                    <div class="pm-ad-card-msg">${esc(a.text)}</div>
                     ${refSnippet}
                     <small style="margin-top:4px;">${esc(a.sellerName || "?")} · ⏱️ ${esc(t("pm.adTimeLeft", { time: rem }))}</small>
                   </div>
@@ -582,71 +548,77 @@ export function openPlayerMarket(stallId = "buy") {
           : `<p class="muted" style="font-size:12px;">${esc(t("pm.noAds"))}</p>`;
 
         content = `
-          <div style="display:grid; gap:12px;">
-            <p class="muted" style="font-size:12px; margin:0; line-height:1.4;">${esc(t("pm.billboardDesc"))}</p>
+          <div class="pm-billboard-wrap">
+            <p class="muted pm-billboard-desc">${esc(t("pm.billboardDesc"))}</p>
 
-            <div>
-              <label style="font-size:12px; font-weight:700;">1. ${esc(t("pm.adChoosePlan"))}</label>
-              <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; margin-top:4px;">
-                ${pkgCardsHtml}
-              </div>
-            </div>
-
-            <div>
-              <label style="font-size:12px; font-weight:700;">2. ${esc(t("pm.adChooseDesign"))}</label>
-              <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; margin-top:4px;">
-                ${designCardsHtml}
-              </div>
-            </div>
-
-            <div>
-              <label style="font-size:12px; font-weight:700;">3. ${esc(t("pm.adChooseTheme"))}</label>
-              <div style="display:flex; gap:4px; overflow-x:auto; padding-bottom:4px; margin-top:4px;">
-                ${themeOptsHtml}
-              </div>
-            </div>
-
-            <div>
-              <label style="font-size:12px; font-weight:700;">4. ${esc(t("pm.adChooseIcon"))}</label>
-              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
-                ${iconOptsHtml}
-              </div>
-            </div>
-
-            <div>
-              <label style="font-size:12px; font-weight:700;">5. ${esc(t("pm.adReferenceLabel"))}</label>
-              <select id="pm-ad-ref" style="width:100%; margin-top:4px;">
-                ${refOptionsHtml}
-              </select>
-            </div>
-
-            <div>
-              <label style="font-size:12px; font-weight:700;">6. ${esc(t("pm.billboardTitle"))}</label>
-              <textarea id="pm-ad-msg" rows="3" maxlength="140" placeholder="${esc(t("pm.billboardMsgPh"))}" style="width:100%; margin-top:4px; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.18); border-radius:8px; color:#fff; padding:8px; font-size:13px;">${esc(billboardDraft)}</textarea>
-            </div>
-
-            <div>
-              <strong style="font-size:12px; color:#ffd54f;">👁️ ${esc(t("pm.adPreviewTitle"))}</strong>
-              <div style="margin-top:6px;">${adPreviewHtml}</div>
-            </div>
-
-            <div style="background:rgba(0,0,0,0.3); border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-              <div>
-                <div style="font-size:12px; color:#fff; font-weight:700;">
-                  ${esc(t("pm.adTotalCostBreakdown", { plan: fmtNum(selectedPkg.priceBronze), design: fmtNum(selectedDesign.extraBronze), total: fmtNum(totalBronzeCost) }))}
+            <div class="pm-billboard-layout">
+              <div class="pm-billboard-form">
+                <div class="pm-bb-section">
+                  <label class="pm-bb-label">1. ${esc(t("pm.adChoosePlan"))}</label>
+                  <div class="pm-pkg-grid">
+                    ${pkgCardsHtml}
+                  </div>
                 </div>
-                <div style="font-size:11.5px; color:${canPay ? "#34d399" : "#f87171"}; margin-top:2px;">
-                  💳 ${esc(t("gm.balance"))}: ${fmtNum(bronzeBal)} 🥉
+
+                <div class="pm-bb-section">
+                  <label class="pm-bb-label">2. ${esc(t("pm.adChooseDesign"))}</label>
+                  <div class="pm-design-grid">
+                    ${designCardsHtml}
+                  </div>
+                </div>
+
+                <div class="pm-bb-section">
+                  <label class="pm-bb-label">3. ${esc(t("pm.adChooseTheme"))}</label>
+                  <div class="pm-theme-grid">
+                    ${themeOptsHtml}
+                  </div>
+                </div>
+
+                <div class="pm-bb-section">
+                  <label class="pm-bb-label">4. ${esc(t("pm.adChooseIcon"))}</label>
+                  <div class="pm-icon-grid">
+                    ${iconOptsHtml}
+                  </div>
+                </div>
+
+                <div class="pm-bb-section">
+                  <label class="pm-bb-label" for="pm-ad-ref">5. ${esc(t("pm.adReferenceLabel"))}</label>
+                  <select id="pm-ad-ref" class="pm-ad-select">
+                    ${refOptionsHtml}
+                  </select>
+                </div>
+
+                <div class="pm-bb-section">
+                  <label class="pm-bb-label" for="pm-ad-msg">6. ${esc(t("pm.billboardTitle"))}</label>
+                  <textarea id="pm-ad-msg" class="pm-ad-textarea" rows="3" maxlength="140" placeholder="${esc(t("pm.billboardMsgPh"))}">${esc(billboardDraft)}</textarea>
+                </div>
+
+                <div class="pm-billboard-footer">
+                  <div class="pm-billboard-cost">
+                    <div class="pm-billboard-cost-line">
+                      ${esc(t("pm.adTotalCostBreakdown", { plan: fmtNum(selectedPkg.priceBronze), design: fmtNum(selectedDesign.extraBronze), total: fmtNum(totalBronzeCost) }))}
+                    </div>
+                    <div class="pm-billboard-bal" style="color:${canPay ? "#34d399" : "#f87171"};">
+                      💳 ${esc(t("gm.balance"))}: ${fmtNum(bronzeBal)} 🥉
+                    </div>
+                  </div>
+                  <button class="btn gold pm-billboard-submit" id="pm-publish-ad" type="button" ${canPay && !publishingAd ? "" : "disabled"}>
+                    ${esc(t("pm.billboardBtn"))}
+                  </button>
                 </div>
               </div>
-              <button class="btn gold" id="pm-publish-ad" type="button" ${canPay && !publishingAd ? "" : "disabled"}>
-                ${esc(t("pm.billboardBtn"))}
-              </button>
-            </div>
 
-            <div style="margin-top:6px;">
-              <strong style="font-size:12.5px;">📢 ${esc(t("pm.activeAds"))} (${activeAds.length})</strong>
-              <div style="margin-top:6px;">${adsListHtml}</div>
+              <div class="pm-billboard-side">
+                <div class="pm-bb-section">
+                  <strong class="pm-bb-preview-title">👁️ ${esc(t("pm.adPreviewTitle"))}</strong>
+                  <div class="pm-bb-preview-box">${adPreviewHtml}</div>
+                </div>
+
+                <div class="pm-bb-section">
+                  <strong class="pm-bb-active-title">📢 ${esc(t("pm.activeAds"))} (${activeAds.length})</strong>
+                  <div class="pm-bb-active-list">${adsListHtml}</div>
+                </div>
+              </div>
             </div>
           </div>`;
       }

@@ -12,6 +12,7 @@ import { toast } from "../ui/toast.js";
 import { commit, savePath } from "./db.js";
 import { playCoin } from "./audio.js";
 import { requestCaptchaVerification } from "../ui/modals/captchaModal.js";
+import { reportRewardActivity } from "./rewards.js";
 
 export const BAZAAR_TAX_RATE = 0.05;
 
@@ -98,7 +99,10 @@ export async function createListing({ item, qty, price, currency }) {
     },
     [savePath(S.uid, `inv/${item}`)]: increment(-qty)
   });
-  if (ok) toast(t("msg.listed"), "good");
+  if (ok) {
+    toast(t("msg.listed"), "good");
+    reportRewardActivity("bazaar_sell", { source: "listing", item }).catch(() => {});
+  }
   return ok;
 }
 
@@ -158,7 +162,10 @@ export async function buyListing(id) {
       buyerName: S.profile.username, listingId: id, at: serverTimestamp()
     }
   }, "msg.listingGone");
-  if (ok) toast(t("msg.bought"), "good");
+  if (ok) {
+    toast(t("msg.bought"), "good");
+    reportRewardActivity("bazaar_buy", { source: "buy_listing", item: fresh.item }).catch(() => {});
+  }
   return ok;
 }
 
@@ -179,7 +186,10 @@ export async function createBuyOrder({ item, qty, price, currency }) {
     },
     [savePath(S.uid, `wallet/${currency}`)]: increment(-price)
   });
-  if (ok) toast(t("pm.reqListed"), "good");
+  if (ok) {
+    toast(t("pm.reqListed"), "good");
+    reportRewardActivity("bazaar_buy", { source: "buy_order", item }).catch(() => {});
+  }
   return ok;
 }
 
@@ -212,7 +222,10 @@ export async function fulfillBuyOrder(id) {
       fulfillerName: S.profile.username, orderId: id, at: serverTimestamp()
     }
   }, "msg.listingGone");
-  if (ok) toast(t("pm.reqFulfilled"), "good");
+  if (ok) {
+    toast(t("pm.reqFulfilled"), "good");
+    reportRewardActivity("bazaar_sell", { source: "fulfill_order", item: o.item }).catch(() => {});
+  }
   return ok;
 }
 

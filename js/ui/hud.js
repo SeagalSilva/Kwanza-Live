@@ -16,7 +16,9 @@ import { openWallet } from "./modals/wallet.js";
 import { openPostOffice } from "./modals/postOffice.js";
 import { openSkillTreeModal } from "./modals/skills.js";
 import { openProfileModal } from "./modals/profile.js";
+import { openRewardsModal } from "./modals/rewards.js";
 import { getMailState } from "../systems/mail.js";
+import { getClaimableRewardsCount } from "../systems/rewards.js";
 import { registerSpeechBubble } from "../systems/chat.js";
 import { me } from "../world/player.js";
 import { triggerPlayerAction } from "../world/actionFx.js";
@@ -36,7 +38,7 @@ function formatUtcClock() {
 function setBtnIcon(sel, svg) {
   const btn = $(sel);
   if (!btn) return;
-  const dot = btn.querySelector(".hud-mail-dot, .hud-skills-dot");
+  const dot = btn.querySelector(".hud-mail-dot, .hud-skills-dot, .hud-rewards-dot");
   btn.innerHTML = `<span class="hud-btn-ico">${svg}</span>`;
   if (dot) btn.appendChild(dot);
 }
@@ -144,6 +146,7 @@ function animatePpReceived({ pp = 0 }) {
 export function initHud() {
   initAudio();
   setBtnIcon("#btn-inv", svgUiIcon("inv"));
+  setBtnIcon("#btn-rewards", svgUiIcon("rewards"));
   setBtnIcon("#btn-skills", svgUiIcon("skills"));
   setBtnIcon("#btn-wallet", svgUiIcon("wallet"));
   setBtnIcon("#btn-mail", svgUiIcon("mail"));
@@ -151,6 +154,8 @@ export function initHud() {
   setBtnIcon("#logoutBtn", svgUiIcon("logout"));
 
   $("#btn-inv").onclick = openInventory;
+  const rewardsBtn = $("#btn-rewards");
+  if (rewardsBtn) rewardsBtn.onclick = () => openRewardsModal("daily");
   const skillsBtn = $("#btn-skills");
   if (skillsBtn) skillsBtn.onclick = openSkillTreeModal;
   $("#btn-wallet").onclick = openWallet;
@@ -253,14 +258,26 @@ export function initHud() {
   on("selected", refreshHud);
   on("selectSlot", (i) => selectSeed(CROP_IDS[i]));
   on("mail", updateMailIndicator);
+  on("rewardsUpdated", updateRewardsIndicator);
   refreshHud();
   updateMailIndicator();
+  updateRewardsIndicator();
 }
 
 function updateMailIndicator(mailState = getMailState()) {
   const dot = $("#mail-unread-dot");
   if (!dot) return;
   const count = mailState?.unreadCount || 0;
+  dot.hidden = count <= 0;
+  dot.textContent = count > 9 ? "9+" : (count > 0 ? String(count) : "");
+}
+
+function updateRewardsIndicator(snapshot = null) {
+  const dot = $("#rewards-claim-dot");
+  if (!dot) return;
+  const count = snapshot && typeof snapshot.claimableCount === "number"
+    ? snapshot.claimableCount
+    : getClaimableRewardsCount();
   dot.hidden = count <= 0;
   dot.textContent = count > 9 ? "9+" : (count > 0 ? String(count) : "");
 }

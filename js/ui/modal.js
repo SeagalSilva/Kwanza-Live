@@ -102,12 +102,12 @@ export function closeModal(force = false, immediate = false) {
 /**
  * openModal({ title: () => string, icon?: string | (() => string), render(body, api), events: ['save','lang'], shouldRepaint(evt), onClose, closable })
  */
-export function openModal({ title, icon = null, render, events = ["lang"], shouldRepaint = () => true, onClose = null, closable = true }) {
+export function openModal({ title, icon = null, render, events = ["lang"], shouldRepaint = () => true, onClose = null, closable = true, wide = false }) {
   closeModal(true, true);
   const root = document.createElement("div");
   root.className = `modal-backdrop${closable ? "" : " unclosable"}`;
   root.innerHTML = `
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal${wide ? " modal-wide" : ""}" role="dialog" aria-modal="true">
       <header><h2></h2><button class="x" type="button" aria-label="Close"${closable ? "" : ' style="display:none;"'}>✕</button></header>
       <div class="modal-body"></div>
     </div>`;

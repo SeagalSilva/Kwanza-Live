@@ -6,6 +6,7 @@ import { t } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
+import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 
 export const POSTOFFICE_W = 18;
@@ -21,6 +22,7 @@ export const POSTOFFICE_NPC = {
   approach: { x: 9.0, y: 6.2 },
   dir: "down",
   look: { skin: 1, hairColor: 2, hairStyle: 1, shirt: 1 },
+  emotions: ["love", "happy", "chatty"],
   lines: ["mail.npcBubble1", "mail.npcBubble2", "mail.npcBubble3"]
 };
 
@@ -249,10 +251,12 @@ export function renderPostOfficeRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
   }
 
   // NPC
+  const nowMs = Date.now();
+  const postEmotion = getNpcEmotion(POSTOFFICE_NPC, nowMs);
   entities.push({
     y: POSTOFFICE_NPC.y * TILE,
     draw: () => drawCharacter(ctx, POSTOFFICE_NPC.x * TILE, POSTOFFICE_NPC.y * TILE, POSTOFFICE_NPC.look, {
-      dir: POSTOFFICE_NPC.dir, phase: time * 0.6, moving: false
+      dir: POSTOFFICE_NPC.dir, phase: (time || nowMs / 1000) * 0.7, moving: false, emotion: postEmotion
     })
   });
 
@@ -278,8 +282,11 @@ export function renderPostOfficeRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
   drawActionEffects(ctx, "postOffice", actNowMs);
 
-  // NPC badge & speech bubble
-  const nowMs = Date.now();
+  // NPC badge, emotion & speech bubble
+  drawNpcEmotionBadge(ctx, postEmotion, POSTOFFICE_NPC.x * TILE, POSTOFFICE_NPC.y * TILE, nowMs, {
+    dir: POSTOFFICE_NPC.dir,
+    seed: 1.2
+  });
   drawBadge(
     ctx,
     t(POSTOFFICE_NPC.nameKey),

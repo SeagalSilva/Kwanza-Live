@@ -122,7 +122,14 @@ const UI_SVGS = {
     <path d="M16 4l9.5 3.5v8c0 6.2-4 10.6-9.5 12.5-5.5-1.9-9.5-6.3-9.5-12.5v-8L16 4Z" fill="#2c5c3f" stroke="#f5c518" stroke-width="1.8" stroke-linejoin="round"/>
     <circle cx="16" cy="12.5" r="3.4" fill="#ffe680"/>
     <path d="M10.5 21.5c1.1-2.8 3.1-4 5.5-4s4.4 1.2 5.5 4" stroke="#ffe680" stroke-width="2" stroke-linecap="round"/>
-  `, "gi-ui-profile")
+  `, "gi-ui-profile"),
+  rewards: wrapSvg("0 0 32 32", `
+    <rect x="6" y="13" width="20" height="14" rx="2.5" fill="#e69a1e" stroke="#5e3106" stroke-width="1.6"/>
+    <rect x="4.5" y="10" width="23" height="5" rx="1.6" fill="#ffd13b" stroke="#5e3106" stroke-width="1.6"/>
+    <rect x="13.8" y="10" width="4.4" height="17" fill="#d93829" stroke="#5e1209" stroke-width="1.2"/>
+    <path d="M16 10c-2.6 0-5.4-1.5-5.4-3.7A2.4 2.4 0 0 1 13 4c1.6 0 2.5 1.7 3 6Z" fill="#ff5a4a" stroke="#5e1209" stroke-width="1.3"/>
+    <path d="M16 10c2.6 0 5.4-1.5 5.4-3.7A2.4 2.4 0 0 0 19 4c-1.6 0-2.5 1.7-3 6Z" fill="#ff5a4a" stroke="#5e1209" stroke-width="1.3"/>
+  `, "gi-ui-rewards")
 };
 
 export function svgUiIcon(kind) {
