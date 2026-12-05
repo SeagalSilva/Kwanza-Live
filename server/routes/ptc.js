@@ -1,7 +1,8 @@
 import { Router } from "express";
 import crypto from "crypto";
 import { dbState, saveDb } from "../db.js";
-import { recordRewardEvent, undoRewardEvent } from "../services/rewards.js";
+import { extractBearerToken } from "../services/firebaseGovSync.js";
+import { recordRewardEventWithSync, undoRewardEvent } from "../services/rewards.js";
 
 const router = Router();
 
@@ -798,7 +799,8 @@ router.post("/claim", async (req, res) => {
     jti,
     at: now
   };
-  const rewardUpdate = recordRewardEvent(cleanUid, "ptc", { eventId: `ptc:${jti}` }, now);
+  const idToken = extractBearerToken(req);
+  const rewardUpdate = await recordRewardEventWithSync(cleanUid, "ptc", { eventId: `ptc:${jti}` }, now, { idToken });
   saveDb();
 
   res.json({

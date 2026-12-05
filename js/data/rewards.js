@@ -64,15 +64,15 @@ export const DAILY_MISSIONS = [
   {
     id: "daily_ads",
     metric: "ad_click",
-    target: 2,
+    target: 10,
     priority: false,
     icon: "📢",
     titleKey: "rew.mAdsTitle",
     descKey: "rew.mAdsDesc",
-    bronze: 35,
+    bronze: 60,
     silver: 0,
     gold: 0,
-    boostPts: 20
+    boostPts: 25
   },
   {
     id: "daily_bazaar",
@@ -120,8 +120,8 @@ export const WEEKLY_BOOST_TIERS = [
     ptsRequired: 250,
     buffLabelKey: "rew.weekBuff2",
     buffPct: 25,
-    bronze: 0,
-    silver: 2,
+    bronze: 250,
+    silver: 0,
     gold: 0,
     icon: "🔥"
   },
@@ -131,8 +131,8 @@ export const WEEKLY_BOOST_TIERS = [
     ptsRequired: 500,
     buffLabelKey: "rew.weekBuff3",
     buffPct: 50,
-    bronze: 100,
-    silver: 4,
+    bronze: 600,
+    silver: 0,
     gold: 0,
     icon: "🚀"
   }
@@ -145,8 +145,8 @@ export const MONTHLY_BOOST_TIERS = [
     ptsRequired: 400,
     buffLabelKey: "rew.monthBuff1",
     buffPct: 15,
-    bronze: 0,
-    silver: 3,
+    bronze: 450,
+    silver: 0,
     gold: 0,
     icon: "🌟"
   },
@@ -156,7 +156,7 @@ export const MONTHLY_BOOST_TIERS = [
     ptsRequired: 900,
     buffLabelKey: "rew.monthBuff2",
     buffPct: 35,
-    bronze: 0,
+    bronze: 300,
     silver: 0,
     gold: 1,
     icon: "🏅"
@@ -167,8 +167,8 @@ export const MONTHLY_BOOST_TIERS = [
     ptsRequired: 1600,
     buffLabelKey: "rew.monthBuff3",
     buffPct: 60,
-    bronze: 0,
-    silver: 2,
+    bronze: 800,
+    silver: 0,
     gold: 2,
     icon: "💎"
   },
@@ -178,8 +178,8 @@ export const MONTHLY_BOOST_TIERS = [
     ptsRequired: 2600,
     buffLabelKey: "rew.monthBuff4",
     buffPct: 100,
-    bronze: 0,
-    silver: 5,
+    bronze: 1500,
+    silver: 0,
     gold: 4,
     icon: "👑"
   }

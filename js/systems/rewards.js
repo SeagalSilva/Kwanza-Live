@@ -12,9 +12,11 @@ const CLIENT_COOLDOWNS = {
 };
 
 let currentSnapshot = null;
+let snapshotEpoch = 0;
 let playTimer = null;
 let pollTimer = null;
 let syncInFlight = null;
+const claimInFlight = new Set();
 const lastSentAt = Object.create(null);
 
 export const getRewardsState = () => currentSnapshot;
@@ -22,8 +24,9 @@ export const getRewardsState = () => currentSnapshot;
 export const getClaimableRewardsCount = () =>
   Number(currentSnapshot?.claimableCount) || 0;
 
-function updateSnapshot(snap) {
+function updateSnapshot(snap, { bumpEpoch = true } = {}) {
   if (!snap || typeof snap !== "object") return;
+  if (bumpEpoch) snapshotEpoch += 1;
   currentSnapshot = snap;
   emit("rewardsUpdated", snap);
 }
@@ -41,13 +44,16 @@ function formatGrantedSummary(granted) {
 export async function syncRewardsState() {
   if (!S.uid) return null;
   if (syncInFlight) return syncInFlight;
+  const startedEpoch = snapshotEpoch;
+  const uid = S.uid;
   syncInFlight = (async () => {
     try {
-      const res = await fetch(`/api/rewards/state?uid=${encodeURIComponent(S.uid)}`);
+      const res = await fetch(`/api/rewards/state?uid=${encodeURIComponent(uid)}`);
       if (!res.ok) return currentSnapshot;
       const data = await res.json().catch(() => null);
-      if (data?.ok && data.snapshot) {
-        updateSnapshot(data.snapshot);
+      // Do not overwrite newer state produced by a claim/event while this GET was in flight.
+      if (data?.ok && data.snapshot && S.uid === uid && snapshotEpoch === startedEpoch) {
+        updateSnapshot(data.snapshot, { bumpEpoch: false });
       }
       return currentSnapshot;
     } catch (_) {
@@ -87,6 +93,10 @@ export async function reportRewardActivity(type, meta = {}) {
 
 export async function claimReward(kind, id = "") {
   if (!S.uid || !kind) return null;
+  const lockKey = `${kind}:${id || ""}`;
+  if (claimInFlight.has(lockKey)) return null;
+  claimInFlight.add(lockKey);
+
   try {
     const res = await fetch("/api/rewards/claim", {
       method: "POST",
@@ -95,11 +105,15 @@ export async function claimReward(kind, id = "") {
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.ok) {
+      if (data?.snapshot) {
+        updateSnapshot(data.snapshot);
+      } else {
+        await syncRewardsState();
+      }
       const errMsg = res.status === 502 || /wallet/i.test(String(data?.error || ""))
         ? t("rew.claimWalletError")
         : t("rew.claimUnavailable");
       toast(errMsg, "bad");
-      await syncRewardsState();
       return null;
     }
     if (data.snapshot) {
@@ -113,6 +127,8 @@ export async function claimReward(kind, id = "") {
     console.error("[rewards claim]", err);
     toast(t("msg.error"), "bad");
     return null;
+  } finally {
+    claimInFlight.delete(lockKey);
   }
 }
 
@@ -151,7 +167,6 @@ export async function flushPendingLoginAdClicks() {
   }
   for (let i = 0; i < list.length; i += 1) {
     const item = list[i];
-    // Reset client cooldown guard so each distinct pre-login ad click is evaluated server-side.
     lastSentAt.ad_click = 0;
     await reportRewardActivity("ad_click", {
       source: `login_${item.provider || "ad"}`,
@@ -169,8 +184,10 @@ export function stopRewardsSync() {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+  snapshotEpoch += 1;
   currentSnapshot = null;
   syncInFlight = null;
+  claimInFlight.clear();
   emit("rewardsUpdated", null);
 }
 

@@ -86,7 +86,7 @@ test("Visible animated emotions are defined and wired across character renderer 
   }
 });
 
-test("Rewards catalog prioritizes PTC tasks, never gives gold/silver in daily rewards, scales +80% from 4 bronze, and requires 10 PTC tasks", () => {
+test("Rewards catalog prioritizes PTC tasks, never gives gold/silver in daily rewards, never gives silver in weekly/monthly, scales +80% from 4 bronze, and requires 10 PTC & 10 Ads", () => {
   const ptcWeight = REWARD_ACTIVITY_WEIGHTS.ptc.boostPts;
   assert.equal(REWARD_ACTIVITY_WEIGHTS.ptc.priority, true);
   assert.ok(ptcWeight > REWARD_ACTIVITY_WEIGHTS.bazaar_sell.boostPts);
@@ -96,6 +96,8 @@ test("Rewards catalog prioritizes PTC tasks, never gives gold/silver in daily re
   assert.equal(DAILY_MISSIONS[0].metric, "ptc");
   assert.equal(DAILY_MISSIONS[0].priority, true);
   assert.ok(DAILY_MISSIONS[0].target >= 10, "Daily PTC mission minimum must be at least 10 tasks");
+  const adsMission = DAILY_MISSIONS.find((m) => m.metric === "ad_click");
+  assert.ok(adsMission && adsMission.target >= 10, "Daily ads mission minimum must be at least 10 ads");
   assert.equal(DAILY_STREAK_REWARDS.length, 7);
   assert.deepEqual(
     DAILY_STREAK_REWARDS.map((d) => d.bronze),
@@ -110,7 +112,13 @@ test("Rewards catalog prioritizes PTC tasks, never gives gold/silver in daily re
     assert.equal(m.gold, 0, `Daily mission ${m.id} must not give gold`);
   }
   assert.equal(WEEKLY_BOOST_TIERS.length, 3);
+  for (const w of WEEKLY_BOOST_TIERS) {
+    assert.equal(w.silver, 0, `Weekly tier ${w.id} must not give silver`);
+  }
   assert.equal(MONTHLY_BOOST_TIERS.length, 4);
+  for (const mo of MONTHLY_BOOST_TIERS) {
+    assert.equal(mo.silver, 0, `Monthly tier ${mo.id} must not give silver`);
+  }
 });
 
 test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, and wallet rollback work end-to-end", async () => {
@@ -129,8 +137,11 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
     return { ok: true };
   };
 
-  // Day 1 streak claim -> credits 4 bronze + 10 boostPts (no silver/gold)
-  const streakClaim1 = await claimReward(uid, { kind: "daily_streak", adjustWallet: okAdjust }, day1);
+  // Concurrent double-click on Day 1 streak: only 1 succeeds and credits 4 bronze
+  const [streakClaim1, streakRaceDup] = await Promise.all([
+    claimReward(uid, { kind: "daily_streak", adjustWallet: okAdjust }, day1),
+    claimReward(uid, { kind: "daily_streak", adjustWallet: okAdjust }, day1)
+  ]);
   assert.equal(streakClaim1.ok, true);
   assert.equal(streakClaim1.granted.bronze, 4);
   assert.equal(streakClaim1.granted.silver, 0);
@@ -138,11 +149,8 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
   assert.equal(streakClaim1.snapshot.streakDay, 1);
   assert.equal(streakClaim1.snapshot.streakClaimedToday, true);
   assert.equal(streakClaim1.snapshot.weekly.boostPts, 10);
-
-  // Duplicate streak claim on same day is blocked
-  const dupStreak = await claimReward(uid, { kind: "daily_streak", adjustWallet: okAdjust }, day1 + 1000);
-  assert.equal(dupStreak.ok, false);
-  assert.equal(dupStreak.status, 409);
+  assert.equal(streakRaceDup.ok, false);
+  assert.equal(streakRaceDup.status, 409);
 
   // Recording 9 PTC tasks keeps daily_ptc locked; 10th unlocks daily_ptc and adds +400 boostPts (total 410)
   for (let i = 1; i <= 9; i += 1) {
@@ -161,10 +169,13 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
   assert.equal(ptcMission.progress, 10);
   assert.equal(ptcMission.claimable, true);
 
-  // Claim daily_ptc mission (+80 bronze + 40 boostPts -> total 450 boostPts -> unlocks weekly_1 & monthly_1!)
+  // Claim daily_ptc mission twice -> second must return 409
   const missionClaim = await claimReward(uid, { kind: "daily_mission", id: "daily_ptc", adjustWallet: okAdjust }, day1 + 4000);
+  const missionDup = await claimReward(uid, { kind: "daily_mission", id: "daily_ptc", adjustWallet: okAdjust }, day1 + 4100);
   assert.equal(missionClaim.ok, true);
   assert.equal(missionClaim.granted.bronze, 80);
+  assert.equal(missionDup.ok, false);
+  assert.equal(missionDup.status, 409);
   assert.equal(missionClaim.snapshot.weekly.boostPts, 450);
   assert.equal(missionClaim.snapshot.weekly.tiers[0].claimable, true);
 
@@ -173,39 +184,41 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
   assert.equal(undoRewardEvent(uid, "ptc:temp", day1 + 4600), true);
   assert.equal(buildRewardsSnapshot(uid, day1 + 4700).weekly.boostPts, 450);
 
-  // Ad click rate limiting within 6000ms cooldown
-  const ad1 = recordRewardEvent(uid, "ad_click", { source: "captcha" }, day1 + 5000);
-  assert.equal(ad1.recorded, true);
-  const adFast = recordRewardEvent(uid, "ad_click", { source: "captcha" }, day1 + 7000);
+  // Ad click rate limiting within 6000ms cooldown and minimum 10 ads/day for daily_ads
+  for (let i = 0; i < 9; i += 1) {
+    const adEv = recordRewardEvent(uid, "ad_click", { source: "captcha" }, day1 + 5000 + i * 7000);
+    assert.equal(adEv.recorded, true);
+  }
+  const adFast = recordRewardEvent(uid, "ad_click", { source: "captcha" }, day1 + 5000 + 8 * 7000 + 2000);
   assert.equal(adFast.recorded, false);
   assert.equal(adFast.rateLimited, true);
-  const ad2 = recordRewardEvent(uid, "ad_click", { source: "ad_sign" }, day1 + 12000);
-  assert.equal(ad2.recorded, true);
+  assert.equal(buildRewardsSnapshot(uid, day1 + 70000).missions.find((m) => m.id === "daily_ads").claimable, false);
+  const ad10 = recordRewardEvent(uid, "ad_click", { source: "ad_sign" }, day1 + 75000);
+  assert.equal(ad10.recorded, true);
+  assert.equal(ad10.snapshot.missions.find((m) => m.id === "daily_ads").claimable, true);
 
   // Bazaar sell/buy events contribute +15 each
-  const b1 = recordRewardEvent(uid, "bazaar_sell", {}, day1 + 13000);
-  const b2 = recordRewardEvent(uid, "bazaar_buy", {}, day1 + 14000);
+  const b1 = recordRewardEvent(uid, "bazaar_sell", {}, day1 + 80000);
+  const b2 = recordRewardEvent(uid, "bazaar_buy", {}, day1 + 81000);
   assert.equal(b1.ptsAdded, 15);
   assert.equal(b2.ptsAdded, 15);
 
-  // Failed adjustWallet rolls back multi-currency payouts without marking tier claimed
-  const failAdjustLog = [];
+  // Failed adjustWallet rolls back cleanly without marking tier claimed
   const failingAdjust = async (_uid, _tok, cur, amt) => {
-    failAdjustLog.push({ cur, amt });
-    if (cur === "silver" && amt > 0) return { ok: false, error: "Simulated silver failure" };
+    if (amt > 0) return { ok: false, error: `Simulated ${cur} failure` };
     return { ok: true };
   };
-  const snapPreFail = buildRewardsSnapshot(uid, day1 + 30000);
+  const snapPreFail = buildRewardsSnapshot(uid, day1 + 85000);
   assert.ok(snapPreFail.monthly.boostPts >= 400);
-  const failedMonthly = await claimReward(uid, { kind: "monthly_tier", id: "monthly_1", adjustWallet: failingAdjust }, day1 + 31000);
+  const failedMonthly = await claimReward(uid, { kind: "monthly_tier", id: "monthly_1", adjustWallet: failingAdjust }, day1 + 86000);
   assert.equal(failedMonthly.ok, false);
   assert.equal(failedMonthly.status, 502);
-  assert.equal(buildRewardsSnapshot(uid, day1 + 32000).monthly.tiers[0].claimed, false);
+  assert.equal(buildRewardsSnapshot(uid, day1 + 87000).monthly.tiers[0].claimed, false);
 
-  // Successful weekly_1 claim + HTTP router check
+  // Successful weekly_1 & monthly_1 claims + HTTP router duplicate-claim block
   const router = createRewardsRouter({
     adjustWallet: okAdjust,
-    now: () => day1 + 33000
+    now: () => day1 + 90000
   });
   const srv = await startRouter(router, "/api/rewards");
   try {
@@ -218,7 +231,28 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
     assert.equal(claimRes.status, 200);
     assert.equal(claimBody.ok, true);
     assert.equal(claimBody.granted.bronze, 100);
+    assert.equal(claimBody.granted.silver, 0);
     assert.equal(claimBody.snapshot.weekly.tiers[0].claimed, true);
+
+    const dupWeeklyRes = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-test-uid": uid },
+      body: JSON.stringify({ uid, kind: "weekly_tier", id: "weekly_1" })
+    });
+    assert.equal(dupWeeklyRes.status, 409);
+
+    const mClaimRes = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-test-uid": uid },
+      body: JSON.stringify({ uid, kind: "monthly_tier", id: "monthly_1" })
+    });
+    assert.equal(mClaimRes.status, 200);
+    const dupMonthlyRes = await fetch(`${srv.url}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-test-uid": uid },
+      body: JSON.stringify({ uid, kind: "monthly_tier", id: "monthly_1" })
+    });
+    assert.equal(dupMonthlyRes.status, 409);
   } finally {
     await srv.close();
   }
@@ -229,6 +263,7 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
   assert.equal(day2Snap.nextStreakDay, 2);
   const day2Claim = await claimReward(uid, { kind: "daily_streak", adjustWallet: okAdjust }, day2);
   assert.equal(day2Claim.ok, true);
+  assert.equal(day2Claim.granted.bronze, 7);
   assert.equal(day2Claim.snapshot.streakDay, 2);
 
   const day5Snap = buildRewardsSnapshot(uid, day5);
@@ -243,6 +278,73 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
   const monthRollSnap = buildRewardsSnapshot(uid, nextMonth);
   assert.equal(monthRollSnap.monthKey, getUtcMonthKey(nextMonth));
   assert.equal(monthRollSnap.monthly.boostPts, 0);
+
+  if (dbState.rewardsUsers) delete dbState.rewardsUsers[uid];
+});
+
+test("Firebase RTDB ETag persistence prevents claiming daily, weekly, or monthly rewards again after server restart", async () => {
+  const uid = "test_rtdb_restart_uid";
+  if (dbState.rewardsUsers) delete dbState.rewardsUsers[uid];
+
+  const day1 = Date.UTC(2026, 4, 4, 12, 0, 0);
+  let rtdbValue = null;
+  let rtdbEtag = "etag-0";
+  let etagSeq = 0;
+
+  const mockFetch = async (_url, opts = {}) => {
+    const method = (opts.method || "GET").toUpperCase();
+    if (method === "GET") {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: (k) => (k.toLowerCase() === "etag" ? rtdbEtag : null) },
+        json: async () => (rtdbValue ? JSON.parse(JSON.stringify(rtdbValue)) : null)
+      };
+    }
+    if (method === "PUT") {
+      const ifMatch = opts.headers?.["If-Match"];
+      if (ifMatch && ifMatch !== rtdbEtag) {
+        return { ok: false, status: 412, headers: { get: () => null }, json: async () => null };
+      }
+      rtdbValue = JSON.parse(opts.body);
+      etagSeq += 1;
+      rtdbEtag = `etag-${etagSeq}`;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: (k) => (k.toLowerCase() === "etag" ? rtdbEtag : null) },
+        json: async () => rtdbValue
+      };
+    }
+    return { ok: false, status: 405 };
+  };
+
+  let payouts = 0;
+  const adjustWallet = async () => {
+    payouts += 1;
+    return { ok: true };
+  };
+
+  const c1 = await claimReward(
+    uid,
+    { kind: "daily_streak", idToken: "mock-id-token", adjustWallet, fetchImpl: mockFetch },
+    day1
+  );
+  assert.equal(c1.ok, true);
+  assert.equal(c1.granted.bronze, 4);
+  assert.equal(payouts, 1);
+
+  // Wipe local server DB to simulate a cold server restart / second Cloud Run instance
+  delete dbState.rewardsUsers[uid];
+
+  const c2 = await claimReward(
+    uid,
+    { kind: "daily_streak", idToken: "mock-id-token", adjustWallet, fetchImpl: mockFetch },
+    day1 + 5000
+  );
+  assert.equal(c2.ok, false);
+  assert.equal(c2.status, 409);
+  assert.equal(payouts, 1, "Wallet must NOT be credited a second time after restart");
 
   if (dbState.rewardsUsers) delete dbState.rewardsUsers[uid];
 });

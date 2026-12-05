@@ -1171,7 +1171,7 @@ export default {
   "rew.dailyMissionsSub": "Prioriza tarefas PTC para acelerar os teus impulsos!",
   "rew.mPtcTitle": "Concluir 10 Tarefas PTC",
   "rew.mPtcDesc": "Prioridade máxima: completa tarefas no Muro PTC do Posto de Trabalho.",
-  "rew.mAdsTitle": "Clicar em 2 Anúncios",
+  "rew.mAdsTitle": "Clicar em 10 Anúncios",
   "rew.mAdsDesc": "Clica em placas de publicidade no jogo, login ou verificação.",
   "rew.mBazaarTitle": "Negociar 1× no Bazar",
   "rew.mBazaarDesc": "Compra, vende ou cria um pedido/listagem no Bazar dos Jogadores.",

@@ -1171,7 +1171,7 @@ export default {
   "rew.dailyMissionsSub": "Prioritize PTC tasks to power up your boosts faster!",
   "rew.mPtcTitle": "Complete 10 PTC Tasks",
   "rew.mPtcDesc": "Top priority: verify tasks on the Job Center PTC Wall.",
-  "rew.mAdsTitle": "Click 2 Ads",
+  "rew.mAdsTitle": "Click 10 Ads",
   "rew.mAdsDesc": "Click ad banners in-game, on login, or during verification.",
   "rew.mBazaarTitle": "Trade 1× at the Bazaar",
   "rew.mBazaarDesc": "Buy, sell, or post a listing/order in the Player Bazaar.",
