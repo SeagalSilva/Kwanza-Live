@@ -220,29 +220,142 @@
   font-size: 10.5px; color: var(--mut);
 }
 .cas-slot-head {
-  display: flex; justify-content: space-between; align-items: center; gap: 6px;
-  border-left: 4px solid var(--gold); padding-left: 8px;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 10px;
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-left: 3px solid var(--theme-accent, var(--gold));
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+.cas-slot-head-left {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.cas-theme-marquee {
+  font-size: 10.5px; font-weight: 800; letter-spacing: .04em;
+  color: var(--theme-accent-light, #fef08a);
+  text-transform: uppercase;
 }
 .cas-slot-badge {
-  color: #fff; font-weight: 800; font-size: 12.5px; padding: 3px 9px; border-radius: 99px; white-space: nowrap;
+  color: #fff; font-weight: 800; font-size: 12px; padding: 3px 9px; border-radius: 99px; white-space: nowrap;
 }
+.cas-slot-odds { font-size: 11px; white-space: nowrap; }
+
+/* Fixed-Height Cabinet Status Deck (Sets 1 & 2: 54px; Set 3: 72px) */
+.cas-cabinet-deck {
+  height: 54px; min-height: 54px; max-height: 54px;
+  overflow: hidden;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, .1);
+  background: rgba(18, 12, 16, .78);
+  display: flex; flex-direction: column; justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  transition: border-color .3s, background .3s;
+}
+.cas-deck-idle {
+  height: 100%; display: flex; flex-direction: column; justify-content: center;
+  padding: 6px 10px; gap: 2px; box-sizing: border-box;
+}
+.cas-deck-row {
+  display: flex; align-items: center; gap: 7px;
+}
+.cas-deck-pill {
+  font-size: 9.5px; font-weight: 900; letter-spacing: .03em;
+  padding: 1px 6px; border-radius: 6px;
+  background: var(--theme-accent, var(--gold)); color: #150f00;
+  white-space: nowrap;
+}
+.cas-deck-motto {
+  font-size: 11.5px; font-weight: 800; color: #f8fafc;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cas-deck-sub {
+  font-size: 10.5px; color: var(--mut); line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Free Spin Deck Plate (Animated smoothly without expanding modal) */
+.cas-deck-fs {
+  height: 100%; display: flex; flex-direction: column; justify-content: center;
+  padding: 6px 10px; gap: 3px; box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(245, 197, 24, .16), rgba(30, 20, 8, .85));
+  border: 1px solid rgba(245, 197, 24, .5);
+  border-radius: 11px;
+  animation: cas-fs-deck-enter .32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.cas-deck-fs.set-1 {
+  background: linear-gradient(180deg, rgba(239, 68, 68, .2), rgba(30, 10, 14, .85));
+  border-color: rgba(239, 68, 68, .6);
+}
+.cas-deck-fs.set-2 {
+  background: linear-gradient(180deg, rgba(34, 197, 94, .2), rgba(8, 28, 16, .85));
+  border-color: rgba(34, 197, 94, .6);
+}
+.cas-deck-fs-main {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.cas-deck-fs-tag {
+  font-size: 10.5px; font-weight: 900; color: var(--theme-accent-light, #fef08a);
+  letter-spacing: .04em;
+}
+.cas-deck-fs-counter {
+  font-size: 12.5px; font-weight: 800; color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.cas-deck-fs-warn {
+  font-size: 10px; color: var(--mut); text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@keyframes cas-fs-deck-enter {
+  0% { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 .cas-stage { position: relative; }
 .cas-grid {
   display: grid; gap: 6px; overflow: hidden;
   background: linear-gradient(180deg, #1b1118 0%, #100b0f 100%);
-  border: 2px solid var(--gold); border-radius: 14px; padding: 9px;
+  border: 2px solid var(--theme-accent, var(--gold)); border-radius: 14px; padding: 9px;
   box-shadow: inset 0 0 22px rgba(0, 0, 0, .75), 0 6px 18px rgba(0, 0, 0, .35);
+  transition: border-color .3s, box-shadow .3s;
 }
 .cas-grid.c3 { grid-template-columns: repeat(3, 1fr); }
 .cas-grid.c5 { grid-template-columns: repeat(5, 1fr); gap: 5px; padding: 7px; }
+
+/* Custom Slot Icon Art & Cells */
 .cas-cell {
   position: relative; height: 50px; display: flex; align-items: center; justify-content: center;
   background: linear-gradient(180deg, #2b1f28 0%, #1c1319 100%);
   border: 1px solid rgba(255,255,255,.12); border-radius: 9px;
-  font-size: 27px; box-shadow: inset 0 2px 4px rgba(255,255,255,.06);
+  box-shadow: inset 0 2px 4px rgba(255,255,255,.06);
   transition: transform .15s, border-color .18s, box-shadow .18s;
+  overflow: hidden;
 }
-.cas-grid.c5 .cas-cell { height: 44px; font-size: 22px; }
+.cas-grid.c5 .cas-cell { height: 44px; }
+.cas-icon-art {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.cas-icon-svg {
+  width: 32px; height: 32px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .45));
+  transition: transform .15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cas-grid.c5 .cas-icon-svg {
+  width: 27px; height: 27px;
+}
+.cas-raw-emoji {
+  font-size: 26px; line-height: 1;
+}
+.cas-grid.c5 .cas-raw-emoji {
+  font-size: 21px;
+}
+
+.cas-cell.spinning .cas-icon-art {
+  filter: blur(1.5px);
+  transform: translateY(-2px) scaleY(1.08);
+}
 .cas-cell.spinning {
   animation: cas-reel-spin .16s linear infinite;
   border-color: rgba(245, 197, 24, .35);
@@ -250,11 +363,29 @@
 .cas-cell.landed {
   animation: cas-reel-land .26s cubic-bezier(.22, 1.35, .36, 1);
 }
+.cas-cell.landed .cas-icon-art {
+  animation: cas-icon-bounce .28s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+@keyframes cas-icon-bounce {
+  0% { transform: translateY(-8px) scale(0.9); }
+  60% { transform: translateY(3px) scale(1.05); }
+  100% { transform: translateY(0) scale(1); }
+}
+
 .cas-cell.win-line {
   background: linear-gradient(180deg, rgba(245, 197, 24, .34), rgba(212, 172, 13, .2));
   border-color: #ffe066;
+  box-shadow: 0 0 12px var(--theme-glow, rgba(245, 197, 24, .5));
   animation: cas-win-glow .85s ease-in-out infinite alternate;
 }
+.cas-cell.win-line .cas-icon-art {
+  animation: cas-win-pulse .85s ease-in-out infinite alternate;
+}
+@keyframes cas-win-pulse {
+  0% { transform: scale(1); filter: drop-shadow(0 0 3px var(--theme-accent, var(--gold))); }
+  100% { transform: scale(1.14); filter: drop-shadow(0 0 10px var(--theme-accent, var(--gold))); }
+}
+
 .cas-cell.bonus { background: rgba(142, 68, 173, 0.28); border-color: #bb8fce; }
 .cas-cell.wild { background: rgba(245, 197, 24, 0.24); border-color: var(--gold); }
 .cas-cell.scatter { background: rgba(52, 152, 219, 0.28); border-color: #5dade2; }
@@ -351,26 +482,31 @@
   box-shadow: 0 4px 18px rgba(56, 189, 248, .42);
 }
 
-/* Set 3 VIP Feature Strip & Active Bonus/Scatter Free Spin Panel */
-.cas-wrap.vip-set3 .cas-slot-head {
-  border-left: 0;
-  padding: 6px 10px;
-  border: 1px solid rgba(245, 197, 24, .28);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .025);
+/* Set 3 VIP Fixed-Height Cabinet Status Deck & Telemetry */
+.cas-cabinet-deck.vip-deck {
+  height: 72px; min-height: 72px; max-height: 72px;
+  background: transparent;
+  border: none;
+  overflow: hidden;
 }
 .cas-vip-features {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 7px;
+  height: 72px; min-height: 72px; max-height: 72px;
+  box-sizing: border-box;
 }
 .cas-vip-feat {
   background: rgba(20, 14, 19, .78);
   border: 1px solid rgba(255, 255, 255, .1);
   border-radius: 10px;
-  padding: 7px 9px;
-  display: grid;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   gap: 2px;
+  height: 72px; min-height: 72px; max-height: 72px;
+  box-sizing: border-box;
 }
 .cas-vip-feat.bonus {
   border-color: rgba(245, 197, 24, .34);
@@ -404,11 +540,17 @@
 
 .cas-vip-fs-panel {
   border-radius: 11px;
-  padding: 8px 10px;
-  display: grid;
-  gap: 6px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 72px; min-height: 72px; max-height: 72px;
+  box-sizing: border-box;
+  overflow: hidden;
   border: 1px solid rgba(245, 197, 24, .55);
   background: linear-gradient(180deg, rgba(245, 197, 24, .16), rgba(32, 21, 8, .85));
+  animation: cas-fs-deck-enter .32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .cas-vip-fs-panel.mode-scatter {
   border-color: rgba(56, 189, 248, .65);
@@ -424,7 +566,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   letter-spacing: .02em;
   color: #fff6cf;
 }
@@ -442,7 +584,7 @@
   color: #7dd3fc;
 }
 .cas-vip-progress-track {
-  height: 6px;
+  height: 5px;
   border-radius: 99px;
   background: rgba(0, 0, 0, .42);
   overflow: hidden;
@@ -462,37 +604,38 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 4px 6px;
-  font-size: 11px;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
   color: #e2e8f0;
   font-variant-numeric: tabular-nums;
 }
 .cas-vip-won-amt {
   color: var(--ok);
 }
-.cas-vip-fs-warn {
-  text-align: center;
-  font-size: 10.5px;
-  color: var(--mut);
-}
 
 .cas-vip-summary {
   border-radius: 11px;
-  padding: 8px 10px;
+  padding: 6px 10px;
   text-align: center;
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   gap: 2px;
+  height: 72px; min-height: 72px; max-height: 72px;
+  box-sizing: border-box;
+  overflow: hidden;
   border: 1px solid rgba(89, 209, 122, .58);
   background: rgba(16, 185, 129, .14);
+  animation: cas-fs-deck-enter .32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .cas-vip-summary-title {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   color: #a7f3d0;
 }
 .cas-vip-summary-body {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #ecfdf5;
   font-variant-numeric: tabular-nums;
@@ -513,17 +656,41 @@
 .cas-cell.vip-special-hit {
   animation: cas-vip-hit .36s cubic-bezier(0.22, 1.35, 0.36, 1);
 }
+
+/* Reserved Telemetry Slot (Height locked to 24px so stage never jumps) */
+.cas-vip-telemetry-slot {
+  height: 24px; min-height: 24px; max-height: 24px;
+  margin-top: 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .cas-vip-telemetry {
-  margin-top: 5px;
-  padding: 5px 9px;
-  border-radius: 8px;
+  width: 100%;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 2px 8px;
+  border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, .1);
   background: rgba(16, 12, 16, .75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: #e2e8f0;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color .2s, background .2s, color .2s;
+}
+.cas-vip-telemetry.idle {
+  border-color: rgba(255, 255, 255, .06);
+  color: var(--mut);
+  font-weight: 600;
 }
 .cas-vip-telemetry.teaser-bonus,
 .cas-vip-telemetry.highlight.bonus {
@@ -584,10 +751,91 @@
   100% { transform: scale(1); }
 }
 
-@media (max-width: 420px) {
-  .cas-vip-features {
-    grid-template-columns: 1fr;
-  }
+/* ── Modal Cabinet Size Stability & Machine-Specific Themes ── */
+.modal.modal-slot-cabinet {
+  width: min(520px, 100%);
+  border: 2px solid var(--theme-accent, var(--gold));
+  box-shadow: 0 18px 60px rgba(0, 0, 0, .75), 0 0 24px var(--theme-glow, rgba(245, 197, 24, .25));
+  transition: border-color .3s ease, box-shadow .3s ease;
+}
+.modal.modal-slot-cabinet.is-freespins {
+  animation: cas-cabinet-ambient 2.4s ease-in-out infinite alternate;
+}
+@keyframes cas-cabinet-ambient {
+  0%   { box-shadow: 0 18px 60px rgba(0, 0, 0, .75), 0 0 16px var(--theme-glow, rgba(245, 197, 24, .3)); }
+  100% { box-shadow: 0 18px 60px rgba(0, 0, 0, .75), 0 0 34px var(--theme-glow, rgba(245, 197, 24, .65)); }
+}
+
+/* Machine Themed Cabinets */
+.modal-slot-cabinet.theme-slot_1 .cas-grid {
+  border-color: #ef4444;
+  background: radial-gradient(circle at center, #260d12 0%, #100508 100%);
+  box-shadow: inset 0 0 24px rgba(239, 68, 68, .2), 0 0 20px rgba(239, 68, 68, .25);
+}
+.modal-slot-cabinet.theme-slot_2 .cas-grid {
+  border-color: #f59e0b;
+  background: radial-gradient(circle at center, #261c07 0%, #110c02 100%);
+  box-shadow: inset 0 0 24px rgba(245, 158, 11, .2), 0 0 20px rgba(245, 158, 11, .25);
+}
+.modal-slot-cabinet.theme-slot_3 .cas-grid {
+  border-color: #10b981;
+  background: radial-gradient(circle at center, #0a261a 0%, #03110b 100%);
+  box-shadow: inset 0 0 24px rgba(16, 185, 129, .2), 0 0 20px rgba(16, 185, 129, .25);
+}
+.modal-slot-cabinet.theme-slot_4 .cas-grid {
+  border-color: #f97316;
+  background: radial-gradient(circle at center, #2b1406 0%, #120702 100%);
+  box-shadow: inset 0 0 24px rgba(249, 115, 22, .2), 0 0 20px rgba(249, 115, 22, .25);
+}
+.modal-slot-cabinet.theme-slot_5 .cas-grid {
+  border-color: #22c55e;
+  background: radial-gradient(circle at center, #0c2617 0%, #04120a 100%);
+  box-shadow: inset 0 0 24px rgba(34, 197, 94, .2), 0 0 20px rgba(34, 197, 94, .25);
+}
+.modal-slot-cabinet.theme-slot_6 .cas-grid {
+  border-color: #a855f7;
+  background: radial-gradient(circle at center, #230c33 0%, #0d0414 100%);
+  box-shadow: inset 0 0 24px rgba(168, 85, 247, .2), 0 0 20px rgba(168, 85, 247, .25);
+}
+.modal-slot-cabinet.theme-slot_7 .cas-grid {
+  border-color: #eab308;
+  background: radial-gradient(circle at center, #261f06 0%, #120e02 100%);
+  box-shadow: inset 0 0 24px rgba(234, 179, 8, .2), 0 0 20px rgba(234, 179, 8, .25);
+}
+.modal-slot-cabinet.theme-slot_8 .cas-grid {
+  border-color: #84cc16;
+  background: radial-gradient(circle at center, #182608 0%, #0a1203 100%);
+  box-shadow: inset 0 0 24px rgba(132, 204, 22, .2), 0 0 20px rgba(132, 204, 22, .25);
+}
+.modal-slot-cabinet.theme-slot_9 .cas-grid {
+  border-color: #0ea5e9;
+  background: radial-gradient(circle at center, #092238 0%, #030e18 100%);
+  box-shadow: inset 0 0 24px rgba(14, 165, 233, .22), 0 0 20px rgba(14, 165, 233, .28);
+}
+.modal-slot-cabinet.theme-slot_10 .cas-grid {
+  border-color: #dc2626;
+  background: radial-gradient(circle at center, #300c0c 0%, #140404 100%);
+  box-shadow: inset 0 0 24px rgba(220, 38, 38, .22), 0 0 20px rgba(220, 38, 38, .28);
+}
+
+.cas-spin-primary {
+  min-height: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cas-outcome {
+  min-height: 34px;
+  height: 34px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2025,4 +2273,29 @@
   padding: 6px 8px;
   font-size: 12px;
 }
+
+/* Bazaar Stalls & Billboard Designs */
+.pm-ref-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1.2px solid var(--gold);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.pm-stepper-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+.pm-stepper-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
 

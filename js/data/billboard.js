@@ -22,6 +22,57 @@ export function getBillboardPackage(packageId) {
   return BILLBOARD_PACKAGE_MAP[String(packageId || "")] || null;
 }
 
+// ── Selectable Billboard Ad Designs with Tiered Additional Costs ─
+export const BILLBOARD_DESIGNS = [
+  {
+    id: "bronze_classic",
+    nameKey: "pm.designBronze",
+    extraBronze: 10,
+    border: "#c8773f",
+    badge: "🥉 +10",
+    color: "#e09e6f",
+    accent: "#ffbe8a"
+  },
+  {
+    id: "silver_neon",
+    nameKey: "pm.designSilver",
+    extraBronze: 20,
+    border: "#38bdf8",
+    badge: "🥈 +20",
+    color: "#7dd3fc",
+    accent: "#bae6fd"
+  },
+  {
+    id: "gold_imperial",
+    nameKey: "pm.designGold",
+    extraBronze: 30,
+    border: "#f5c518",
+    badge: "🥇 +30",
+    color: "#ffd84d",
+    accent: "#fff3a8"
+  }
+];
+
+export const BILLBOARD_DESIGN_MAP = Object.fromEntries(
+  BILLBOARD_DESIGNS.map((d) => [d.id, d])
+);
+
+export function getBillboardDesign(designId) {
+  return BILLBOARD_DESIGN_MAP[String(designId || "")] || BILLBOARD_DESIGNS[0];
+}
+
+export function formatBillboardReference(ref) {
+  if (!ref || typeof ref !== "object" || !ref.item) return null;
+  return {
+    type: ref.type === "order" ? "order" : "listing",
+    id: String(ref.id || "").slice(0, 64),
+    item: String(ref.item || "").slice(0, 64),
+    qty: Math.max(1, Math.min(1000, Number(ref.qty) || 1)),
+    price: Math.max(1, Math.min(10_000_000, Number(ref.price) || 1)),
+    currency: ["bronze", "silver", "gold"].includes(ref.currency) ? ref.currency : "bronze"
+  };
+}
+
 // ── Pre-prepared Ad Styles & Banner Themes ──────────────────────
 export const BILLBOARD_THEMES = [
   {

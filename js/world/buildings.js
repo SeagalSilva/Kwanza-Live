@@ -3,7 +3,8 @@
 import { TILE } from "../config.js";
 import { S } from "../state.js";
 import { t } from "../i18n.js";
-import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji } from "../data/billboard.js";
+import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji, getBillboardDesign } from "../data/billboard.js";
+import { itemIcon, itemName } from "../data/items.js";
 
 const UI_FONT = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
 
@@ -848,9 +849,10 @@ export function drawBuilding(ctx, b, time = 0) {
       ctx.fillStyle = isPriority ? "rgba(255, 213, 79, 0.2)" : "rgba(89, 209, 122, 0.14)";
       ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
 
+      const adDesign = activeAd ? getBillboardDesign(activeAd.design) : null;
       ctx.fillStyle = isPriority ? "#1f1606" : "#0b1e16";
       ctx.fillRect(mx, my, mw, mh);
-      ctx.strokeStyle = isPriority ? "#ffd54f" : "#f5c518";
+      ctx.strokeStyle = isPriority ? "#ffd54f" : (adDesign?.border || "#f5c518");
       ctx.lineWidth = 1.6;
       ctx.strokeRect(mx, my, mw, mh);
 
@@ -875,11 +877,17 @@ export function drawBuilding(ctx, b, time = 0) {
         const rem = formatRemainingAdDuration(activeAd.expiresAt, nowMs);
         const adTheme = getBillboardTheme(activeAd.theme);
         const adEmoji = getBillboardAdEmoji(activeAd.icon || adTheme?.defaultIcon);
-        ctx.fillStyle = isPriority ? "#fff2a8" : (adTheme.accent || "#f5c518");
+        ctx.fillStyle = isPriority ? "#fff2a8" : (adTheme.accent || adDesign?.color || "#f5c518");
         ctx.font = `800 8.5px ${UI_FONT}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const msg = `${isPriority ? "⭐ 2× " : ""}${adTheme.tag} ${adEmoji} ${activeAd.text} · 👤 ${activeAd.sellerName || "?"} · ⏱️ ${rem}`;
+
+        const curSymbolStr = (c) => c === "gold" ? "🥇" : (c === "silver" ? "🥈" : "🥉");
+        const refText = activeAd.reference
+          ? ` · 📦 ${itemIcon(activeAd.reference.item)} ${itemName(activeAd.reference.item)} ×${activeAd.reference.qty} (${activeAd.reference.price} ${curSymbolStr(activeAd.reference.currency)})`
+          : "";
+
+        const msg = `${isPriority ? "⭐ 2× " : ""}${adDesign?.badge || ""} ${adTheme.tag} ${adEmoji} ${activeAd.text}${refText} · 👤 ${activeAd.sellerName || "?"} · ⏱️ ${rem}`;
         const tw = ctx.measureText(msg).width;
         const tx = mx + mw - 4 - ((time * 32) % Math.max(30, tw + mw));
         ctx.fillText(msg, tx, my + mh / 2 + 0.5);

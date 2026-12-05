@@ -20,7 +20,8 @@ import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisua
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
 import { drawActionEffects, getActivePlayerAction } from "./actionFx.js";
-import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBillboardAds, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji } from "../data/billboard.js";
+import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBillboardAds, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji, getBillboardDesign } from "../data/billboard.js";
+import { itemIcon, itemName } from "../data/items.js";
 import { hash2 } from "../utils.js";
 
 export const view = { cw: 0, ch: 0, zoom: 1, dpr: 1, camX: 0, camY: 0 };
@@ -353,7 +354,8 @@ function drawCentralBillboardOverhead(ctx, sign, time, focused) {
   else ctx.rect(bx, by, bw, bh);
   ctx.fill();
 
-  ctx.strokeStyle = focused ? "#ffffff" : (isPriority ? "#ffd54f" : "#f5c518");
+  const adDesign = activeAd ? getBillboardDesign(activeAd.design) : null;
+  ctx.strokeStyle = focused ? "#ffffff" : (isPriority ? "#ffd54f" : (adDesign?.border || "#f5c518"));
   ctx.lineWidth = focused ? 2.6 : 2;
   ctx.stroke();
 
@@ -407,7 +409,7 @@ function drawCentralBillboardOverhead(ctx, sign, time, focused) {
     ctx.font = `800 7.5px ${UI_FONT}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(adTheme.tag, sx + 5, sy + 7.5);
+    ctx.fillText(`${adDesign?.badge || ""} ${adTheme.tag}`, sx + 3, sy + 7.5);
 
     ctx.textAlign = "right";
     ctx.fillStyle = isPriority ? "#ffd54f" : "#cde8d6";
@@ -417,11 +419,15 @@ function drawCentralBillboardOverhead(ctx, sign, time, focused) {
       sy + 7.5
     );
 
-    // Main scrolling bold headline with custom item/theme icon and text
-    const msg = `${isPriority ? "🌟 " : ""}${adEmoji} ${activeAd.text}`;
+    // Main scrolling bold headline with custom item/theme icon, text and referenced item
+    const curSymbolStr = (c) => c === "gold" ? "🥇" : (c === "silver" ? "🥈" : "🥉");
+    const refSnippet = activeAd.reference
+      ? ` · 📦 ${itemIcon(activeAd.reference.item)} ${itemName(activeAd.reference.item)} ×${activeAd.reference.qty} (${activeAd.reference.price} ${curSymbolStr(activeAd.reference.currency)})`
+      : "";
+    const msg = `${isPriority ? "🌟 " : ""}${adEmoji} ${activeAd.text}${refSnippet}`;
     ctx.font = `800 12px ${UI_FONT}`;
     ctx.textAlign = "left";
-    ctx.fillStyle = isPriority ? "#fff2a8" : (adTheme.accent || "#f5c518");
+    ctx.fillStyle = isPriority ? "#fff2a8" : (adTheme.accent || adDesign?.color || "#f5c518");
     const tw = ctx.measureText(msg).width;
     const span = tw + sw + 20;
     const scrollX = sx + sw - ((time * 38) % Math.max(40, span));

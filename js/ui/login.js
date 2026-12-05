@@ -1,4 +1,4 @@
-import { loginWithGoogle, loginAnonymously } from "../systems/auth.js";
+import { loginWithGoogle } from "../systems/auth.js";
 import { t } from "../i18n.js";
 import { $ } from "../utils.js";
 
@@ -91,7 +91,6 @@ function wireLoginAdBoxes() {
 
 export function initLogin() {
   const btn = $("#btn-google");
-  const guestBtn = $("#btn-guest");
   const msg = $("#login-msg");
 
   const slots = [
@@ -122,19 +121,5 @@ export function initLogin() {
       btn.disabled = false;
     }
   };
-
-  if (guestBtn) {
-    guestBtn.onclick = async () => {
-      msg.textContent = "";
-      guestBtn.disabled = true;
-      try {
-        await loginAnonymously();
-      } catch (e) {
-        msg.textContent = t("login.err.generic", { msg: e.message || e.code || e });
-      } finally {
-        guestBtn.disabled = false;
-      }
-    };
-  }
 }
 

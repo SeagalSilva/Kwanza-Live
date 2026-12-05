@@ -18,6 +18,8 @@ import {
   playMegaWin
 } from "../../systems/audio.js";
 import { playSlotCelebration } from "./casinoFx.js";
+import { renderSlotSymbolArt } from "./casinoIcons.js";
+import { getMachineTheme } from "./casinoThemes.js";
 import { openModal } from "../modal.js";
 import { toast } from "../toast.js";
 
@@ -129,32 +131,63 @@ function cellClassFor(sym, isWin, wildMult = 1) {
   return cls;
 }
 
-function renderSet3TopPanel({ sess, freeSpins, lockedBet, betLocked, fsRound }) {
+// Fixed-height (54px) Cabinet Status Deck for Sets 1 and 2
+function renderSet12CabinetDeck({ machine, theme, freeSpins, lockedBet, betLocked, info, sess }) {
+  if (betLocked) {
+    const isSet1 = machine.set === 1;
+    return `
+      <div class="cas-cabinet-deck set-${machine.set}">
+        <div class="cas-deck-fs set-${machine.set} is-active">
+          <div class="cas-deck-fs-main">
+            <span class="cas-deck-fs-tag">${esc(theme.freeSpinLabel)}</span>
+            <span class="cas-deck-fs-counter">${esc(t(isSet1 ? "cas.fsBannerSet1" : "cas.fsBannerSet2", { n: freeSpins, bet: lockedBet }))}</span>
+          </div>
+          <div class="cas-deck-fs-warn">${esc(t("cas.freeSpinsWarn"))}</div>
+        </div>
+      </div>
+    `;
+  }
+  return `
+    <div class="cas-cabinet-deck set-${machine.set}">
+      <div class="cas-deck-idle set-${machine.set}">
+        <div class="cas-deck-row">
+          <span class="cas-deck-pill">${machine.set === 1 ? "JACKPOT 8×" : "5 LINHAS"}</span>
+          <span class="cas-deck-motto">${esc(t(theme.taglineKey, {}, theme.defaultTagline))}</span>
+        </div>
+        <div class="cas-deck-sub">${esc(info.desc)}</div>
+      </div>
+    </div>
+  `;
+}
+
+// Fixed-height (72px) VIP Cabinet Status Deck for Set 3
+function renderSet3CabinetDeck({ sess, freeSpins, lockedBet, betLocked, fsRound }) {
   if (betLocked) {
     const activeMode = sess?.mode === "scatter" ? "scatter" : "bonus";
     const total = Math.max(freeSpins, fsRound.totalGranted || freeSpins);
     const ratio = total > 0 ? Math.max(0.06, Math.min(1, freeSpins / total)) : 0;
     const isScatter = activeMode === "scatter";
     return `
-      <div class="cas-vip-fs-panel mode-${activeMode}">
-        <div class="cas-vip-fs-head">
-          <div class="cas-vip-fs-title">
-            <span>${isScatter ? "💠" : "🎁"}</span>
-            <strong>${esc(t(isScatter ? "cas.set3ModeScatterTitle" : "cas.set3ModeBonusTitle"))}</strong>
+      <div class="cas-cabinet-deck vip-deck">
+        <div class="cas-vip-fs-panel mode-${activeMode}">
+          <div class="cas-vip-fs-head">
+            <div class="cas-vip-fs-title">
+              <span>${isScatter ? "💠" : "🎁"}</span>
+              <strong>${esc(t(isScatter ? "cas.set3ModeScatterTitle" : "cas.set3ModeBonusTitle"))}</strong>
+            </div>
+            <span class="cas-vip-fs-counter">${esc(t("cas.set3SpinsProgress", { left: freeSpins, total }))}</span>
           </div>
-          <span class="cas-vip-fs-counter">${esc(t("cas.set3SpinsProgress", { left: freeSpins, total }))}</span>
+          <div class="cas-vip-progress-track" aria-hidden="true">
+            <div class="cas-vip-progress-fill" style="transform: scaleX(${ratio.toFixed(3)});"></div>
+          </div>
+          <div class="cas-vip-fs-meta">
+            <span>${esc(t(isScatter ? "cas.fxVipScatterSub" : "cas.fxVipBonusSub"))}</span>
+            <span aria-hidden="true">·</span>
+            <strong class="cas-vip-won-amt">${esc(t("cas.set3RoundWon", { amount: fmtNum(fsRound.totalWon || 0) }))}</strong>
+            <span aria-hidden="true">·</span>
+            <span>${esc(t("cas.set3LockedBetShort", { bet: lockedBet }))}</span>
+          </div>
         </div>
-        <div class="cas-vip-progress-track" aria-hidden="true">
-          <div class="cas-vip-progress-fill" style="transform: scaleX(${ratio.toFixed(3)});"></div>
-        </div>
-        <div class="cas-vip-fs-meta">
-          <span>${esc(t(isScatter ? "cas.fxVipScatterSub" : "cas.fxVipBonusSub"))}</span>
-          <span aria-hidden="true">·</span>
-          <strong class="cas-vip-won-amt">${esc(t("cas.set3RoundWon", { amount: fmtNum(fsRound.totalWon || 0) }))}</strong>
-          <span aria-hidden="true">·</span>
-          <span>${esc(t("cas.set3LockedBetShort", { bet: lockedBet }))}</span>
-        </div>
-        <small class="cas-vip-fs-warn">${esc(t("cas.freeSpinsWarn"))}</small>
       </div>
     `;
   }
@@ -163,40 +196,54 @@ function renderSet3TopPanel({ sess, freeSpins, lockedBet, betLocked, fsRound }) 
     const sum = fsRound.finishedSummary;
     const isScatter = sum.mode === "scatter";
     return `
-      <div class="cas-vip-summary mode-${isScatter ? "scatter" : "bonus"}">
-        <div class="cas-vip-summary-title">🏁 ${esc(t("cas.set3SummaryTitle", { mode: modeLabel(sum.mode) }))}</div>
-        <div class="cas-vip-summary-body">${esc(t("cas.set3SummaryBody", { spins: sum.totalSpins, amount: fmtNum(sum.totalWon) }))}</div>
+      <div class="cas-cabinet-deck vip-deck">
+        <div class="cas-vip-summary mode-${isScatter ? "scatter" : "bonus"}">
+          <div class="cas-vip-summary-title">🏁 ${esc(t("cas.set3SummaryTitle", { mode: modeLabel(sum.mode) }))}</div>
+          <div class="cas-vip-summary-body">${esc(t("cas.set3SummaryBody", { spins: sum.totalSpins, amount: fmtNum(sum.totalWon) }))}</div>
+        </div>
       </div>
     `;
   }
 
   return `
-    <div class="cas-vip-features">
-      <div class="cas-vip-feat bonus">
-        <div class="cas-vip-feat-top">
-          <span>🎁 ${esc(t("cas.set3FeatBonusTitle"))}</span>
-          <strong>${esc(t("cas.set3FeatBonusTiers"))}</strong>
+    <div class="cas-cabinet-deck vip-deck">
+      <div class="cas-vip-features">
+        <div class="cas-vip-feat bonus">
+          <div class="cas-vip-feat-top">
+            <span>🎁 ${esc(t("cas.set3FeatBonusTitle"))}</span>
+            <strong>${esc(t("cas.set3FeatBonusTiers"))}</strong>
+          </div>
+          <div class="cas-vip-feat-sub">${esc(t("cas.set3FeatBonusPerk"))}</div>
         </div>
-        <div class="cas-vip-feat-sub">${esc(t("cas.set3FeatBonusPerk"))}</div>
-      </div>
-      <div class="cas-vip-feat scatter">
-        <div class="cas-vip-feat-top">
-          <span>💠 ${esc(t("cas.set3FeatScatterTitle"))}</span>
-          <strong>${esc(t("cas.set3FeatScatterTiers"))}</strong>
+        <div class="cas-vip-feat scatter">
+          <div class="cas-vip-feat-top">
+            <span>💠 ${esc(t("cas.set3FeatScatterTitle"))}</span>
+            <strong>${esc(t("cas.set3FeatScatterTiers"))}</strong>
+          </div>
+          <div class="cas-vip-feat-sub">${esc(t("cas.set3FeatScatterPerk"))}</div>
         </div>
-        <div class="cas-vip-feat-sub">${esc(t("cas.set3FeatScatterPerk"))}</div>
       </div>
     </div>
   `;
 }
 
-function renderSet3Telemetry({ lastSpinMeta, betLocked, activeMode }) {
+// Fixed-height (24px) Reserved Telemetry Strip for Set 3
+function renderSet3Telemetry({ lastSpinMeta, betLocked, activeMode, theme }) {
   if (!lastSpinMeta) {
-    if (!betLocked) return "";
-    const isScatter = activeMode === "scatter";
+    if (betLocked) {
+      const isScatter = activeMode === "scatter";
+      return `
+        <div class="cas-vip-telemetry mode-${isScatter ? "scatter" : "bonus"}">
+          <span>${isScatter ? "💠" : "🎁"} ${esc(t(isScatter ? "cas.fxVipScatterSub" : "cas.fxVipBonusSub"))}</span>
+        </div>
+      `;
+    }
+    const defaultTag = theme.id === "slot_10"
+      ? "🐉 20 Linhas VIP · Dinastia do Dragão"
+      : "💎 20 Linhas VIP · Cofre Real de Safiras";
     return `
-      <div class="cas-vip-telemetry mode-${isScatter ? "scatter" : "bonus"}">
-        <span>${isScatter ? "💠" : "🎁"} ${esc(t(isScatter ? "cas.fxVipScatterSub" : "cas.fxVipBonusSub"))}</span>
+      <div class="cas-vip-telemetry idle">
+        <span>${esc(defaultTag)}</span>
       </div>
     `;
   }
@@ -227,7 +274,13 @@ function renderSet3Telemetry({ lastSpinMeta, betLocked, activeMode }) {
       parts.push(t("cas.set3WildMultStat", { mult: lastSpinMeta.maxWildMult }));
     }
   }
-  if (!parts.length) return "";
+  if (!parts.length) {
+    return `
+      <div class="cas-vip-telemetry idle">
+        <span>${esc(t(theme.taglineKey, {}, theme.defaultTagline))}</span>
+      </div>
+    `;
+  }
 
   return `
     <div class="cas-vip-telemetry ${tone}">
@@ -305,8 +358,23 @@ export function openCasinoSlot(machineId) {
       const activeBet = betLocked ? lockedBet : betAmount;
       const myBronze = bal("bronze");
       const info = setBadgeInfo(machine);
+      const theme = getMachineTheme(machine.id);
       const maxMult = machine.set === 1 ? 8 : machine.set === 2 ? 3 : 5;
       const isSet3 = machine.set === 3;
+
+      // Apply stability & theme classes to the outer modal box
+      const modalEl = body.closest(".modal");
+      if (modalEl) {
+        modalEl.classList.add("modal-slot-cabinet", `theme-${machine.id}`, `theme-set-${machine.set}`);
+        modalEl.classList.toggle("is-freespins", betLocked);
+        modalEl.classList.toggle("is-spinning", spinning);
+        modalEl.classList.toggle("mode-bonus", betLocked && activeMode === "bonus");
+        modalEl.classList.toggle("mode-scatter", betLocked && activeMode === "scatter");
+        modalEl.classList.toggle("mode-extra", betLocked && activeMode === "extra");
+        modalEl.style.setProperty("--theme-accent", theme.accent);
+        modalEl.style.setProperty("--theme-accent-light", theme.accentLight);
+        modalEl.style.setProperty("--theme-glow", theme.glowColor);
+      }
 
       const spinPool = [...machine.symbols];
       if (machine.set === 1) spinPool.push(EXTRA_SPIN_SYM);
@@ -314,23 +382,18 @@ export function openCasinoSlot(machineId) {
       if (isSet3) spinPool.push(WILD_SYM, SCATTER_SYM);
 
       body.innerHTML = `
-        <div class="cas-wrap${isSet3 ? " vip-set3" : ""}">
-          <div class="cas-slot-head" style="border-color: ${machine.color};">
-            <span class="cas-slot-badge" style="background: ${machine.color};">🎰 ${esc(machine.name)}</span>
-            <span class="muted" style="font-size: 11px;">${esc(info.odds)}</span>
+        <div class="cas-wrap ${theme.themeClass}${isSet3 ? " vip-set3" : ""}${betLocked ? " is-freespins" : ""}">
+          <div class="cas-slot-head theme-head">
+            <div class="cas-slot-head-left">
+              <span class="cas-slot-badge" style="background: ${machine.color};">🎰 ${esc(machine.name)}</span>
+              <span class="cas-theme-marquee">${esc(theme.marqueeLabel)}</span>
+            </div>
+            <span class="cas-slot-odds muted">${esc(info.odds)}</span>
           </div>
 
           ${isSet3
-            ? renderSet3TopPanel({ sess, freeSpins, lockedBet, betLocked, fsRound })
-            : `
-              <div class="cas-set-info">${esc(info.desc)}</div>
-              ${betLocked ? `
-                <div class="cas-fs-banner">
-                  <strong>🎟️ ${esc(t("cas.slotFreeSpinsActive", { n: freeSpins, bet: lockedBet, mode: modeLabel(sess.mode) }))}</strong>
-                  <small>${esc(t("cas.freeSpinsWarn"))}</small>
-                </div>
-              ` : ""}
-            `}
+            ? renderSet3CabinetDeck({ sess, freeSpins, lockedBet, betLocked, fsRound })
+            : renderSet12CabinetDeck({ machine, theme, freeSpins, lockedBet, betLocked, info, sess })}
 
           <div class="cas-stage${isSet3 ? " vip-stage" : ""}${isSet3 && betLocked ? ` mode-${activeMode}` : ""}">
             <div class="cas-grid c${machine.cols}">
@@ -338,21 +401,30 @@ export function openCasinoSlot(machineId) {
                 row.map((sym, c) => {
                   const wMult = wildMults?.[r]?.[c] || 1;
                   const badge = sym === WILD_SYM && wMult > 1 ? `<span class="cas-wild-mult">×${wMult}</span>` : "";
-                  return `<div class="cas-cell${cellClassFor(sym, winCells.has(`${r},${c}`), wMult)}" data-r="${r}" data-c="${c}">${sym}${badge}</div>`;
+                  return `
+                    <div class="cas-cell${cellClassFor(sym, winCells.has(`${r},${c}`), wMult)} theme-${machine.id}" data-r="${r}" data-c="${c}" data-sym="${sym}">
+                      <div class="cas-icon-art">${renderSlotSymbolArt(sym, machine.id)}</div>
+                      ${badge}
+                    </div>
+                  `;
                 }).join("")
               ).join("")}
             </div>
-            ${isSet3 ? renderSet3Telemetry({ lastSpinMeta, betLocked, activeMode }) : ""}
+            ${isSet3 ? `
+              <div class="cas-vip-telemetry-slot">
+                ${renderSet3Telemetry({ lastSpinMeta, betLocked, activeMode, theme })}
+              </div>
+            ` : ""}
           </div>
 
-          <button id="cas-slot-spin" class="btn gold big cas-spin-primary${isSet3 && betLocked ? ` mode-${activeMode}` : ""}" type="button" ${spinning || (!betLocked && myBronze < activeBet) ? "disabled" : ""}>
+          <button id="cas-slot-spin" class="btn gold big cas-spin-primary${isSet3 && betLocked ? ` mode-${activeMode}` : ""}${betLocked ? " is-freespin-btn" : ""}" type="button" ${spinning || (!betLocked && myBronze < activeBet) ? "disabled" : ""}>
             ${betLocked
-              ? `🎟️ ${esc(t("cas.slotBtnFree", { n: freeSpins }))}`
-              : `🎰 ${esc(t("cas.btnSpin"))} (${activeBet} 🥉 · ${machine.lines === 1 ? "8×" : `${machine.lines}L · ${maxMult}×`})`}
+              ? `<span>🎟️ ${esc(t("cas.slotBtnFree", { n: freeSpins }))}</span>`
+              : `<span>🎰 ${esc(t("cas.btnSpin"))} (${activeBet} 🥉 · ${machine.lines === 1 ? "8×" : `${machine.lines}L · ${maxMult}×`})</span>`}
           </button>
 
           <div id="cas-slot-msg" class="cas-outcome ${lastMsg ? lastMsg.kind : ""}">
-            ${lastMsg ? esc(lastMsg.text) : esc(t("cas.slotHint"))}
+            <span>${lastMsg ? esc(lastMsg.text) : esc(t("cas.slotHint"))}</span>
           </div>
 
           <div class="cas-bet-card">
@@ -382,7 +454,7 @@ export function openCasinoSlot(machineId) {
         betAmount = Math.max(1, Math.min(10000, Math.floor(Number(betInput.value) || 1)));
         if (spinBtn) {
           spinBtn.disabled = spinning || bal("bronze") < betAmount;
-          spinBtn.textContent = `🎰 ${t("cas.btnSpin")} (${betAmount} 🥉 · ${machine.lines === 1 ? "8×" : `${machine.lines}L · ${maxMult}×`})`;
+          spinBtn.innerHTML = `<span>🎰 ${esc(t("cas.btnSpin"))} (${betAmount} 🥉 · ${machine.lines === 1 ? "8×" : `${machine.lines}L · ${maxMult}×`})</span>`;
         }
       };
       if (betInput && !betLocked) betInput.oninput = syncBet;
@@ -416,7 +488,10 @@ export function openCasinoSlot(machineId) {
           spinBtn.disabled = true;
           if (betInput) betInput.disabled = true;
           body.querySelectorAll("[data-sbet]").forEach((x) => { x.disabled = true; });
-          if (msgEl) { msgEl.className = "cas-outcome"; msgEl.textContent = t("cas.spinning"); }
+          if (msgEl) {
+            msgEl.className = "cas-outcome";
+            msgEl.innerHTML = `<span>${esc(t("cas.spinning"))}</span>`;
+          }
           playSlotLever();
 
           const cells = Array.from(body.querySelectorAll(".cas-cell"));
@@ -430,7 +505,9 @@ export function openCasinoSlot(machineId) {
             if (!body.isConnected) { clearInterval(cycleTimer); cycleTimer = null; return; }
             cells.forEach((el) => {
               if (el.classList.contains("spinning")) {
-                el.textContent = spinPool[Math.floor(Math.random() * spinPool.length)];
+                const sym = spinPool[Math.floor(Math.random() * spinPool.length)];
+                el.dataset.sym = sym;
+                el.innerHTML = `<div class="cas-icon-art spinning-art">${renderSlotSymbolArt(sym, machine.id)}</div>`;
               }
             });
           }, 65);
@@ -463,7 +540,8 @@ export function openCasinoSlot(machineId) {
                   if (isSet3 && (sym === BONUS_SYM || sym === SCATTER_SYM || sym === WILD_SYM)) {
                     el.classList.add("vip-special-hit");
                   }
-                  el.innerHTML = sym + (sym === WILD_SYM && wMult > 1 ? `<span class="cas-wild-mult">×${wMult}</span>` : "");
+                  el.dataset.sym = sym;
+                  el.innerHTML = `<div class="cas-icon-art landed-art">${renderSlotSymbolArt(sym, machine.id)}</div>${sym === WILD_SYM && wMult > 1 ? `<span class="cas-wild-mult">×${wMult}</span>` : ""}`;
                 }
                 resolve();
               }, delayMs)

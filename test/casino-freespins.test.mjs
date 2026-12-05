@@ -387,3 +387,37 @@ test("Set 3 VIP free spins persist across re-occupy and decrement cleanly to zer
     await srv.close();
   }
 });
+
+test("Custom slot vector icons and machine themes resolve with valid SVG and theme classes across all 10 machines", async () => {
+  const { renderSlotSymbolArt } = await import("../js/ui/modals/casinoIcons.js");
+  const { getMachineTheme, MACHINE_THEMES } = await import("../js/ui/modals/casinoThemes.js");
+
+  // Verify all 10 machines have dedicated themes
+  for (let i = 1; i <= 10; i++) {
+    const id = `slot_${i}`;
+    const theme = getMachineTheme(id);
+    assert.ok(theme);
+    assert.equal(theme.id, id);
+    assert.ok(theme.themeClass.startsWith("cas-theme-"));
+    assert.ok(theme.accent.startsWith("#"));
+    assert.ok(theme.marqueeLabel.length > 0);
+    assert.ok(theme.spinClass.startsWith("cas-spin-"));
+  }
+
+  // Verify symbols across Sets 1, 2, 3 render valid SVGs
+  const testSymbols = ["🍒", "🍋", "🍇", "🍉", "🥇", "💰", "👑", "🪙", "🍀", "🎲", "🎯", "🃏", "🔥", "🌶️", "🧨", "💥",
+                       "🦁", "🐘", "🌴", "🦒", "⭐", "🌟", "🌙", "☄️", "⚡", "🔔", "🏆", "🎖️", "🍍", "🍌", "🌽", "🥜",
+                       "💎", "✨", "💍", "🔮", "🧿", "🐉", "🏮", "🎴", "🥠", "🥢", "🎁", "💠", "🎟️"];
+
+  for (const sym of testSymbols) {
+    const svg = renderSlotSymbolArt(sym);
+    assert.ok(svg.includes("<svg"), `Symbol ${sym} must render an SVG element`);
+    assert.ok(svg.includes("</svg>"), `Symbol ${sym} must close SVG tag`);
+    assert.ok(svg.includes('class="cas-icon-svg'), `Symbol ${sym} must have cas-icon-svg class`);
+    assert.ok(svg.includes('viewBox="0 0 36 36"'), `Symbol ${sym} must have standard 36x36 viewBox`);
+  }
+
+  // Untracked fallback
+  const fallback = renderSlotSymbolArt("❓");
+  assert.ok(fallback.includes("cas-raw-emoji"));
+});

@@ -277,7 +277,7 @@ export async function syncBillboardAdsFromServer() {
   return false;
 }
 
-export async function publishBillboardAd({ packageId, text, theme, icon }) {
+export async function publishBillboardAd({ packageId, text, theme, icon, designId, reference }) {
   const cleanText = String(text || "").replace(/\s+/g, " ").trim();
   if (cleanText.length < 3) {
     toast(t("pm.badAdMsg"), "bad");
@@ -293,7 +293,9 @@ export async function publishBillboardAd({ packageId, text, theme, icon }) {
         text: cleanText,
         sellerName: S.profile?.username || "",
         theme: theme || "general",
-        icon: icon || "star"
+        icon: icon || "star",
+        designId: designId || "bronze_classic",
+        reference: reference || null
       })
     });
     const data = await res.json().catch(() => ({}));

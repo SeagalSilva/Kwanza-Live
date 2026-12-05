@@ -1,12 +1,14 @@
-// Walkable interior room for the Players' Bazaar ("Mercado do Jogador") with separate Buy, Sell, Manage/Orders, and Billboard counters.
 import { TILE } from "../config.js";
 import { S } from "../state.js";
-import { t } from "../i18n.js";
+import { t, fmtNum } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { openPlayerMarket } from "../ui/modals/playerMarket.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
 import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
+import { itemIcon, itemName } from "../data/items.js";
+import { isListingExpired } from "../systems/market.js";
+import { getActiveBillboardAds, formatRemainingAdDuration, getBillboardAdEmoji } from "../data/billboard.js";
 
 export const MARKET_ROOM_W = 20;
 export const MARKET_ROOM_H = 14;
@@ -27,14 +29,20 @@ export const MARKET_NPCS = [
 ];
 
 const STALLS = [
-  { id: "buy",       tab: "browse",    x: 3,  y: 6, w: 3, h: 2, labelKey: "market.stallBuy",       color: "#2ecc71", approach: { x: 6.7, y: 7.0 } },
+  { id: "buy",       tab: "buy",       x: 3,  y: 6, w: 3, h: 2, labelKey: "market.stallBuy",       color: "#2ecc71", approach: { x: 6.7, y: 7.0 } },
   { id: "sell",      tab: "sell",      x: 14, y: 6, w: 3, h: 2, labelKey: "market.stallSell",      color: "#e67e22", approach: { x: 13.3, y: 7.0 } },
-  { id: "manage",    tab: "orders",    x: 3,  y: 3, w: 3, h: 1.5, labelKey: "market.stallManage",  color: "#3498db", approach: { x: 4.5, y: 5.1 } },
+  { id: "manage",    tab: "manage",    x: 3,  y: 3, w: 3, h: 1.5, labelKey: "market.stallManage",  color: "#3498db", approach: { x: 4.5, y: 5.1 } },
   { id: "billboard", tab: "billboard", x: 14, y: 3, w: 3, h: 1.5, labelKey: "market.stallBillboard", color: "#f5c518", approach: { x: 15.5, y: 5.1 } }
 ];
 
 const NPC_CYCLE_MS = 22000;
 const NPC_SHOW_MS = 5500;
+
+function curSymbol(c) {
+  if (c === "gold") return "🥇";
+  if (c === "silver") return "🥈";
+  return "🥉";
+}
 
 function getNpcBubble(npc, nowMs) {
   const shifted = nowMs + npc.offsetMs;
@@ -63,6 +71,207 @@ function drawBadge(ctx, text, x, y, bg, fg, border = "#f5c518") {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
+function drawStallStructure(ctx, st) {
+  const sx = st.x * TILE, sy = st.y * TILE, sw = st.w * TILE, sh = st.h * TILE;
+  // Wooden counter drop shadow
+  ctx.fillStyle = "rgba(0,0,0,0.26)";
+  ctx.fillRect(sx + 3, sy + 5, sw, sh);
+
+  // Counter body (rich wood planks)
+  ctx.fillStyle = "#4a2d18";
+  ctx.fillRect(sx, sy + 6, sw, sh - 6);
+  ctx.fillStyle = "#693f21";
+  ctx.fillRect(sx + 3, sy + 9, sw - 6, sh - 12);
+
+  // Countertop polished wooden slab with accent trim
+  ctx.fillStyle = "#8a5732";
+  ctx.fillRect(sx - 2, sy + 4, sw + 4, 8);
+  ctx.fillStyle = st.color;
+  ctx.fillRect(sx + 4, sy + sh - 6, sw - 8, 4);
+
+  // Canopy support poles
+  ctx.fillStyle = "#361f10";
+  ctx.fillRect(sx + 2, sy - 18, 3, 24);
+  ctx.fillRect(sx + sw - 5, sy - 18, 3, 24);
+
+  // Striped fabric canopy awning
+  const canopyH = 12;
+  const canopyY = sy - 22;
+  const stripes = 6;
+  const stripeW = (sw + 8) / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? st.color : "#f8eed1";
+    ctx.fillRect(sx - 4 + i * stripeW, canopyY, stripeW, canopyH);
+  }
+}
+
+function drawCounterBoard(ctx, st, nowMs) {
+  const centerX = (st.x + st.w / 2) * TILE;
+  const boardW = 128;
+  const boardH = 50;
+  const bx = centerX - boardW / 2;
+  const by = st.y * TILE - boardH - 10;
+
+  ctx.save();
+  // Frame shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+  if (ctx.roundRect) {
+    ctx.beginPath();
+    ctx.roundRect(bx + 2, by + 3, boardW, boardH, 5);
+    ctx.fill();
+  }
+
+  // Board background
+  ctx.fillStyle = "rgba(14, 21, 24, 0.94)";
+  ctx.strokeStyle = st.color;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx, by, boardW, boardH, 5);
+  else ctx.rect(bx, by, boardW, boardH);
+  ctx.fill();
+  ctx.stroke();
+
+  // Header band
+  ctx.fillStyle = st.color;
+  ctx.globalAlpha = 0.22;
+  ctx.fillRect(bx, by, boardW, 13);
+  ctx.globalAlpha = 1.0;
+
+  ctx.font = '800 8px system-ui,-apple-system,sans-serif';
+  ctx.fillStyle = st.color;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  const rowFont = '700 7.5px system-ui,-apple-system,sans-serif';
+  const mutedFont = 'italic 7px system-ui,-apple-system,sans-serif';
+
+  if (st.id === "buy") {
+    ctx.fillText(`🛒 ${t("market.stallBuy")} (${t("market.boardAvail")})`, bx + 5, by + 6.5);
+    const openListings = Object.entries(S.listings || {})
+      .map(([id, l]) => ({ id, ...l }))
+      .filter((l) => l && !l.soldTo && !isListingExpired(l))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 3);
+
+    if (openListings.length === 0) {
+      ctx.font = mutedFont;
+      ctx.fillStyle = "#94a3b8";
+      ctx.textAlign = "center";
+      ctx.fillText(t("market.boardNoListings"), centerX, by + 28);
+    } else {
+      ctx.font = rowFont;
+      openListings.forEach((l, idx) => {
+        const ry = by + 20 + idx * 10;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#ffffff";
+        const nameStr = `${itemIcon(l.item)} ${itemName(l.item).slice(0, 9)} ×${fmtNum(l.qty)}`;
+        ctx.fillText(nameStr, bx + 5, ry);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = l.currency === "gold" ? "#ffd54f" : (l.currency === "silver" ? "#cbd5e1" : "#e09e6f");
+        ctx.fillText(`${fmtNum(l.price)} ${curSymbol(l.currency)}`, bx + boardW - 5, ry);
+      });
+    }
+  } else if (st.id === "sell") {
+    ctx.fillText(`🤝 ${t("market.stallSell")} (${t("market.boardNeeds")})`, bx + 5, by + 6.5);
+    const openOrders = Object.entries(S.buyOrders || {})
+      .map(([id, o]) => ({ id, ...o }))
+      .filter((o) => o && !o.fulfilledBy && !isListingExpired(o))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 3);
+
+    if (openOrders.length === 0) {
+      ctx.font = mutedFont;
+      ctx.fillStyle = "#94a3b8";
+      ctx.textAlign = "center";
+      ctx.fillText(t("market.boardNoOrders"), centerX, by + 28);
+    } else {
+      ctx.font = rowFont;
+      openOrders.forEach((o, idx) => {
+        const ry = by + 20 + idx * 10;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#ffffff";
+        const nameStr = `${itemIcon(o.item)} ${itemName(o.item).slice(0, 9)} ×${fmtNum(o.qty)}`;
+        ctx.fillText(nameStr, bx + 5, ry);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = o.currency === "gold" ? "#ffd54f" : (o.currency === "silver" ? "#cbd5e1" : "#e09e6f");
+        ctx.fillText(`${fmtNum(o.price)} ${curSymbol(o.currency)}`, bx + boardW - 5, ry);
+      });
+    }
+  } else if (st.id === "manage") {
+    const inboxEntries = Object.values(S.save?.inbox || {});
+    const pendingCoins = inboxEntries.reduce((sum, e) => sum + (Number(e?.amount) || 0), 0);
+    const pendingItems = inboxEntries.reduce((sum, e) => sum + (e?.giveItem ? (Number(e?.qty) || 1) : 0), 0);
+
+    ctx.fillText(`📋 ${t("market.stallManage")}: +${fmtNum(pendingCoins)} 🥉 | ${pendingItems} 📦`, bx + 5, by + 6.5);
+
+    const soldList = [];
+    for (const [k, v] of Object.entries(S.save?.inbox || {})) {
+      if (v && v.item && (v.amount > 0 || v.buyerName)) {
+        soldList.push({ item: v.item, qty: v.qty || 1, price: v.amount || 0, currency: v.currency || "bronze", at: v.at || 0 });
+      }
+    }
+    for (const [id, l] of Object.entries(S.listings || {})) {
+      if (l && l.seller === S.uid && l.soldTo) {
+        soldList.push({ item: l.item, qty: l.qty || 1, price: l.price || 0, currency: l.currency || "bronze", at: l.createdAt || 0 });
+      }
+    }
+    soldList.sort((a, b) => (b.at || 0) - (a.at || 0));
+    const last3Sold = soldList.slice(0, 3);
+
+    if (last3Sold.length === 0) {
+      ctx.font = mutedFont;
+      ctx.fillStyle = "#94a3b8";
+      ctx.textAlign = "center";
+      ctx.fillText(t("market.boardNoSales"), centerX, by + 28);
+    } else {
+      ctx.font = rowFont;
+      last3Sold.forEach((s, idx) => {
+        const ry = by + 20 + idx * 10;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#ffffff";
+        const nameStr = `✔ ${itemIcon(s.item)} ${itemName(s.item).slice(0, 8)} ×${fmtNum(s.qty)}`;
+        ctx.fillText(nameStr, bx + 5, ry);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#34d399";
+        ctx.fillText(`+${fmtNum(s.price)} ${curSymbol(s.currency)}`, bx + boardW - 5, ry);
+      });
+    }
+  } else if (st.id === "billboard") {
+    const myAds = getActiveBillboardAds(S.billboardAds, nowMs)
+      .filter((a) => a.seller === S.uid)
+      .slice(0, 3);
+
+    ctx.fillText(`🪧 ${t("market.stallBillboard")} (${myAds.length}/3)`, bx + 5, by + 6.5);
+
+    if (myAds.length === 0) {
+      ctx.font = mutedFont;
+      ctx.fillStyle = "#94a3b8";
+      ctx.textAlign = "center";
+      ctx.fillText(t("market.boardNoMyAds"), centerX, by + 28);
+    } else {
+      ctx.font = rowFont;
+      myAds.forEach((ad, idx) => {
+        const ry = by + 20 + idx * 10;
+        const rem = formatRemainingAdDuration(ad.expiresAt, nowMs);
+        const iconEmoji = getBillboardAdEmoji(ad.icon);
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#ffffff";
+        const textSnippet = `${iconEmoji} ${ad.text.slice(0, 11)}...`;
+        ctx.fillText(textSnippet, bx + 5, ry);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#ffd54f";
+        ctx.fillText(`⏱️ ${rem}`, bx + boardW - 5, ry);
+      });
+    }
+  }
+
   ctx.restore();
 }
 
@@ -135,12 +344,12 @@ export function performMarketAction(f, handleLeave) {
   }
   if (f.kind === "stall") {
     playEnterBuilding();
-    openPlayerMarket(f.stall.tab);
+    openPlayerMarket(f.stall.id);
     return;
   }
   if (f.kind === "npc") {
     playEnterBuilding();
-    openPlayerMarket("browse");
+    openPlayerMarket("buy");
   }
 }
 
@@ -178,16 +387,16 @@ export function tickMarketPending(me, handleLeave) {
     return;
   }
   if (p.kind === "stall" && Math.hypot(me.x - p.stall.approach.x, me.y - p.stall.approach.y) <= 1.1) {
-    const tab = p.stall.tab;
+    const stallId = p.stall.id;
     me.pending = null; me.target = null;
     playEnterBuilding();
-    openPlayerMarket(tab);
+    openPlayerMarket(stallId);
     return;
   }
   if (p.kind === "npc" && Math.hypot(me.x - p.npc.x, me.y - (p.npc.y + 1.5)) <= 1.2) {
     me.pending = null; me.target = null; me.dir = "up";
     playEnterBuilding();
-    openPlayerMarket("browse");
+    openPlayerMarket("buy");
   }
 }
 
@@ -235,21 +444,12 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
   // Exit badge
   drawBadge(ctx, `🚪 ${t("cas.exitRoom")}`, 10 * TILE, (MARKET_ROOM_H - 0.55) * TILE, "rgba(14,23,18,0.88)", "#f5c518", "#f5c518");
 
+  const nowMs = Date.now();
   const entities = [];
   for (const st of STALLS) {
     entities.push({
       y: (st.y + st.h) * TILE,
-      draw: () => {
-        const sx = st.x * TILE, sy = st.y * TILE, sw = st.w * TILE, sh = st.h * TILE;
-        ctx.fillStyle = "rgba(0,0,0,0.22)";
-        ctx.fillRect(sx + 4, sy + 6, sw, sh);
-        ctx.fillStyle = "#5c3a21";
-        ctx.fillRect(sx, sy, sw, sh);
-        ctx.fillStyle = "#8a5732";
-        ctx.fillRect(sx + 2, sy + 2, sw - 4, 8);
-        ctx.fillStyle = st.color;
-        ctx.fillRect(sx + 4, sy + sh - 7, sw - 8, 5);
-      }
+      draw: () => drawStallStructure(ctx, st)
     });
   }
 
@@ -282,10 +482,10 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
   drawActionEffects(ctx, "marketRoom", actNowMs);
 
   for (const st of STALLS) {
-    drawBadge(ctx, t(st.labelKey), (st.x + st.w / 2) * TILE, (st.y - 0.35) * TILE, "rgba(18,14,12,0.88)", "#ffffff", st.color);
+    drawCounterBoard(ctx, st, nowMs);
+    drawBadge(ctx, t(st.labelKey), (st.x + st.w / 2) * TILE, (st.y * TILE) - 66, "rgba(18,14,12,0.92)", "#ffffff", st.color);
   }
 
-  const nowMs = Date.now();
   for (const npc of MARKET_NPCS) {
     drawBadge(ctx, npc.name, npc.x * TILE, npc.y * TILE - 52, "rgba(18,14,12,0.88)", "#ffffff", "#f5c518");
     const bubble = getNpcBubble(npc, nowMs);

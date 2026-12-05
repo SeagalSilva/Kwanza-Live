@@ -31,7 +31,10 @@ import {
   getBillboardPackage,
   isBillboardAdActive,
   getBillboardTheme,
-  getBillboardIcon
+  getBillboardIcon,
+  BILLBOARD_DESIGNS,
+  getBillboardDesign,
+  formatBillboardReference
 } from "../../js/data/billboard.js";
 import {
   atomicAdjustUserCurrency,
@@ -852,12 +855,13 @@ router.get("/billboard-ads", async (req, res) => {
     success: true,
     ads: active,
     packages: BILLBOARD_PACKAGES,
+    designs: BILLBOARD_DESIGNS,
     serverNow: nowMs
   });
 });
 
 router.post("/billboard-ads/publish", async (req, res) => {
-  const { uid: rawUid, packageId, text, sellerName, theme, icon } = req.body || {};
+  const { uid: rawUid, packageId, text, sellerName, theme, icon, designId, reference } = req.body || {};
   const pkg = getBillboardPackage(packageId);
   const cleanText = typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
 
@@ -875,20 +879,24 @@ router.post("/billboard-ads/publish", async (req, res) => {
     });
   }
 
+  const selectedDesign = getBillboardDesign(designId);
+  const designCost = Number(selectedDesign?.extraBronze) || 10;
+  const totalBronzeCost = pkg.priceBronze + designCost;
+
   const auth = await resolveOptionalFirebaseUid(req, rawUid);
   if (!auth.verified || !auth.idToken) {
     return res.status(401).json({ success: false, error: "Authentication required", errorCode: "AUTH_REQUIRED" });
   }
   const uid = auth.uid;
 
-  const debit = await atomicAdjustUserCurrency(uid, auth.idToken, "bronze", -pkg.priceBronze);
+  const debit = await atomicAdjustUserCurrency(uid, auth.idToken, "bronze", -totalBronzeCost);
   if (!debit.ok) {
     if (debit.errorCode === "INSUFFICIENT_FUNDS") {
       return res.status(400).json({
         success: false,
         error: "Insufficient bronze coins",
         errorCode: "INSUFFICIENT_BRONZE",
-        needed: pkg.priceBronze,
+        needed: totalBronzeCost,
         currentBronze: debit.current
       });
     }
@@ -911,6 +919,7 @@ router.post("/billboard-ads/publish", async (req, res) => {
   const adId = `ad_${nowMs}_${crypto.randomUUID().slice(0, 8)}`;
   const selectedTheme = getBillboardTheme(theme);
   const selectedIcon = getBillboardIcon(icon || selectedTheme?.defaultIcon);
+  const cleanRef = formatBillboardReference(reference);
 
   const ad = {
     id: adId,
@@ -920,19 +929,26 @@ router.post("/billboard-ads/publish", async (req, res) => {
     packageId: pkg.id,
     days: pkg.days,
     priority: Boolean(pkg.priority),
-    priceBronze: pkg.priceBronze,
+    priceBronze: totalBronzeCost,
+    basePriceBronze: pkg.priceBronze,
+    extraBronze: designCost,
+    design: selectedDesign.id,
     theme: selectedTheme.id,
     icon: selectedIcon.id,
     createdAt: nowMs,
     expiresAt
   };
 
+  if (cleanRef) {
+    ad.reference = cleanRef;
+  }
+
   try {
     pruneExpiredBillboardAds(nowMs);
     dbState.billboardAds[adId] = ad;
     saveDb();
   } catch (err) {
-    await atomicAdjustUserCurrency(uid, auth.idToken, "bronze", pkg.priceBronze).catch(() => {});
+    await atomicAdjustUserCurrency(uid, auth.idToken, "bronze", totalBronzeCost).catch(() => {});
     return res.status(500).json({ success: false, error: err?.message || "Failed to save ad" });
   }
 
