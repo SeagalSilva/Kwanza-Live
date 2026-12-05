@@ -35,6 +35,12 @@ const CONFIRM_BANNER_SRCDOC = `<!doctype html>
 
 let activeCaptchaPromise = null;
 
+export function extractFirstHttpLinkFromHtml(html) {
+  if (typeof html !== "string" || !html) return "";
+  const match = html.match(/href\s*=\s*["'](https?:\/\/[^"'\s>]+)["']/i);
+  return match ? match[1] : "";
+}
+
 function openExternalVerificationTab(url) {
   try {
     const link = document.createElement("a");
@@ -422,6 +428,26 @@ export function requestCaptchaVerification(options = {}) {
     let activeProviderHover = null;
     let lastAdInteractionAt = 0;
     let blurCheckTimer = null;
+    let zerAdsResolvedHref = "";
+
+    const resolveBoxAdUrl = (provider) => {
+      if (provider === "zerads") {
+        const directHref = zerAdsSlot?.querySelector?.("a[href^='http']")?.href;
+        if (directHref) return directHref;
+        try {
+          const zFrame = zerAdsSlot?.querySelector?.("iframe");
+          const frameHref = zFrame?.contentDocument?.querySelector?.("a[href^='http']")?.href;
+          if (frameHref) return frameHref;
+        } catch (_) {}
+        if (zerAdsResolvedHref) return zerAdsResolvedHref;
+        return "https://zerads.com/index.php?view=site&id=12580";
+      }
+      try {
+        const bHref = bannerFrame?.contentDocument?.querySelector?.("a[href^='http']")?.href;
+        if (bHref) return bHref;
+      } catch (_) {}
+      return VERIFICATION_LINKS[0] || "https://asiafilm.org/4/e05a39d8360ea9cb129d5b8799df08c9";
+    };
 
     const markAdClicked = (provider = null) => {
       if (closed) return;
@@ -532,6 +558,7 @@ export function requestCaptchaVerification(options = {}) {
         zerAdsSlot.style.display = "flex";
         if (cleanRaw.length > 0 && cleanRaw.includes("*BLANK*") === false) {
           const clean = cleanRaw.replace('<meta http-equiv="refresh" content="280">', "");
+          zerAdsResolvedHref = extractFirstHttpLinkFromHtml(clean);
           zerAdsSlot.innerHTML = "<iframe style='border:none;display:block;' width='468' height='60'></iframe>";
           const iframe = zerAdsSlot.querySelector("iframe");
           if (iframe) {
@@ -540,10 +567,12 @@ export function requestCaptchaVerification(options = {}) {
           }
           fitZerAdsSlot();
         } else {
+          zerAdsResolvedHref = "";
           renderZerAdsFallbackLink();
         }
       })
       .catch(() => {
+        zerAdsResolvedHref = "";
         renderZerAdsFallbackLink();
       });
 
@@ -555,16 +584,19 @@ export function requestCaptchaVerification(options = {}) {
     }
 
     if (zerAdsSlot) {
-      zerAdsSlot.addEventListener("click", () => markAdClicked("zerads"));
-      zerAdsSlot.addEventListener("pointerdown", () => {
-        noteAdInteraction("zerads");
-        markAdClicked("zerads");
-      });
-      zerAdsSlot.addEventListener("touchstart", () => {
-        noteAdInteraction("zerads");
-        markAdClicked("zerads");
-      }, { passive: true });
+      zerAdsSlot.addEventListener("pointerdown", () => noteAdInteraction("zerads"));
+      zerAdsSlot.addEventListener("touchstart", () => noteAdInteraction("zerads"), { passive: true });
     }
+
+    const openSurroundAd = (boxProvider, targetEl = null) => {
+      if (closed) return;
+      noteAdInteraction(boxProvider);
+      const clickedAnchor = targetEl && typeof targetEl.closest === "function" ? targetEl.closest("a[href]") : null;
+      if (!clickedAnchor) {
+        openExternalVerificationTab(resolveBoxAdUrl(boxProvider));
+      }
+      markAdClicked(boxProvider);
+    };
 
     for (const box of adSpotBoxes) {
       const boxProvider = box.dataset.adProvider || null;
@@ -574,7 +606,13 @@ export function requestCaptchaVerification(options = {}) {
       box.addEventListener("touchstart", () => noteAdInteraction(boxProvider), { passive: true });
       box.addEventListener("click", (e) => {
         if (e.target && e.target.tagName !== "IFRAME") {
-          markAdClicked(boxProvider);
+          openSurroundAd(boxProvider, e.target);
+        }
+      });
+      box.addEventListener("keydown", (e) => {
+        if (e.code === "Enter" || e.code === "Space") {
+          e.preventDefault();
+          openSurroundAd(boxProvider, null);
         }
       });
       box.addEventListener("pointerleave", () => {

@@ -69,25 +69,74 @@ export const SUPER_ROULETTE_SLICES = [
 
 let casinoSyncTimer = null;
 let casinoAnimDepth = 0;
+let casinoOpsInFlight = 0;
+let casinoEpoch = 0;
+let casinoSessionQueue = Promise.resolve();
+let casinoFetchImpl = (...args) => fetch(...args);
+let casinoCommitImpl = commit;
+
+export function __setCasinoTestDeps({ fetchImpl, commitImpl } = {}) {
+  casinoFetchImpl = typeof fetchImpl === "function" ? fetchImpl : (...args) => fetch(...args);
+  casinoCommitImpl = typeof commitImpl === "function" ? commitImpl : commit;
+}
+
+export function __resetCasinoSyncStateForTests() {
+  casinoAnimDepth = 0;
+  casinoOpsInFlight = 0;
+  casinoEpoch = 0;
+  casinoSessionQueue = Promise.resolve();
+}
+
+function beginCasinoMutation() {
+  casinoOpsInFlight++;
+  casinoEpoch++;
+}
+
+function endCasinoMutation() {
+  casinoOpsInFlight = Math.max(0, casinoOpsInFlight - 1);
+  casinoEpoch++;
+}
+
+function enqueueSessionOp(fn) {
+  const run = casinoSessionQueue.then(() => fn(), () => fn());
+  casinoSessionQueue = run.catch(() => {});
+  return run;
+}
 
 export async function syncCasinoState() {
   if (!S.uid) return S.casino;
+  if (casinoOpsInFlight > 0 || casinoAnimDepth > 0) return S.casino;
+  const startEpoch = casinoEpoch;
   try {
-    const res = await fetch(`/api/casino/state?uid=${encodeURIComponent(S.uid)}`);
+    const res = await casinoFetchImpl(`/api/casino/state?uid=${encodeURIComponent(S.uid)}`);
     if (!res.ok) return S.casino;
     const data = await res.json();
-    // Always keep machine occupancy fresh; pause session/win state updates while an animation is playing
-    if (casinoAnimDepth > 0) {
-      S.casino.machines = data.machines || S.casino.machines || {};
+    // Ignore stale poll snapshots whenever any spin/occupy/release/forfeit happened or is active
+    if (casinoOpsInFlight > 0 || casinoAnimDepth > 0 || casinoEpoch !== startEpoch) {
+      if (data.machines && casinoOpsInFlight === 0) {
+        S.casino.machines = data.machines;
+      }
       return S.casino;
     }
+    const nextMachines = data.machines || {};
+    const nextRoulette = data.roulette || { freeSpins: 0, lockedBet: 0 };
+    const nextSlotSession = data.slotSession || { machineId: null, freeSpins: 0, lockedBet: 0, mode: null };
+    const nextRecentWins = Array.isArray(data.recentWins) ? data.recentWins : [];
+
+    const prev = S.casino || {};
+    const changed =
+      JSON.stringify(prev.machines || {}) !== JSON.stringify(nextMachines) ||
+      JSON.stringify(prev.roulette || {}) !== JSON.stringify(nextRoulette) ||
+      JSON.stringify(prev.slotSession || {}) !== JSON.stringify(nextSlotSession) ||
+      JSON.stringify(prev.recentWins || []) !== JSON.stringify(nextRecentWins);
+
     S.casino = {
-      machines: data.machines || {},
-      roulette: data.roulette || { freeSpins: 0, lockedBet: 0 },
-      slotSession: data.slotSession || { machineId: null, freeSpins: 0, lockedBet: 0, mode: null },
-      recentWins: Array.isArray(data.recentWins) ? data.recentWins : []
+      machines: nextMachines,
+      roulette: nextRoulette,
+      slotSession: nextSlotSession,
+      recentWins: nextRecentWins
     };
-    emit("casino");
+    if (changed) emit("casino");
   } catch (_) {}
   return S.casino;
 }
@@ -107,62 +156,84 @@ export function stopCasinoSync() {
   }
 }
 
-export async function occupySlotMachine(machineId) {
-  if (!S.uid) return false;
-  try {
-    const res = await fetch("/api/casino/slot/occupy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        uid: S.uid,
-        name: S.profile?.username || "Jogador",
-        machineId
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.allowed) {
-      toast(t("cas.machineOccupied", { name: data.occupiedBy || "?" }), "bad");
-      await syncCasinoState();
+export function occupySlotMachine(machineId) {
+  if (!S.uid) return Promise.resolve(false);
+  return enqueueSessionOp(async () => {
+    let shouldSyncAfter = false;
+    beginCasinoMutation();
+    try {
+      const res = await casinoFetchImpl("/api/casino/slot/occupy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uid: S.uid,
+          name: S.profile?.username || "Jogador",
+          machineId
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.allowed) {
+        toast(t("cas.machineOccupied", { name: data.occupiedBy || "?" }), "bad");
+        shouldSyncAfter = true;
+        return false;
+      }
+      S.casino.machines = data.machines || S.casino.machines;
+      S.casino.slotSession = data.slotSession && data.slotSession.machineId === machineId
+        ? data.slotSession
+        : { machineId, freeSpins: 0, lockedBet: 0, mode: null };
+      emit("casino");
+      return true;
+    } catch (_) {
+      toast(t("msg.error"), "bad");
       return false;
+    } finally {
+      endCasinoMutation();
+      if (shouldSyncAfter) {
+        await syncCasinoState();
+      }
     }
-    S.casino.machines = data.machines || S.casino.machines;
-    S.casino.slotSession = { machineId, freeSpins: 0, lockedBet: 0, mode: null };
-    emit("casino");
-    return true;
-  } catch (_) {
-    toast(t("msg.error"), "bad");
-    return false;
-  }
+  });
 }
 
 export async function heartbeatSlotMachine(machineId) {
   if (!S.uid || !machineId) return;
-  fetch("/api/casino/slot/heartbeat", {
+  casinoFetchImpl("/api/casino/slot/heartbeat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ uid: S.uid, machineId })
   }).catch(() => {});
 }
 
-export async function releaseSlotMachine() {
-  if (!S.uid) return;
-  S.casino.slotSession = { machineId: null, freeSpins: 0, lockedBet: 0, mode: null };
-  try {
-    const res = await fetch("/api/casino/slot/release", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid: S.uid })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      S.casino.machines = data.machines || {};
-      emit("casino");
+export function releaseSlotMachine(machineId = null) {
+  if (!S.uid) return Promise.resolve();
+  const prevSess = S.casino.slotSession;
+  if (!machineId || prevSess?.machineId === machineId) {
+    S.casino.slotSession = { machineId: null, freeSpins: 0, lockedBet: 0, mode: null };
+  }
+  return enqueueSessionOp(async () => {
+    beginCasinoMutation();
+    try {
+      const res = await casinoFetchImpl("/api/casino/slot/release", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uid: S.uid, ...(machineId ? { machineId } : {}) })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        S.casino.machines = data.machines || {};
+        emit("casino");
+      }
+    } catch (_) {
+    } finally {
+      endCasinoMutation();
     }
-  } catch (_) {}
+  });
 }
 
 export async function spinSlotMachine(machineId, bet) {
   if (!S.uid) return null;
+  await casinoSessionQueue;
+
   const activeFs = S.casino.slotSession?.machineId === machineId ? (S.casino.slotSession?.freeSpins || 0) : 0;
   const amt = Math.floor(Number(bet));
   if (activeFs <= 0 && (isNaN(amt) || amt < 1)) {
@@ -170,9 +241,10 @@ export async function spinSlotMachine(machineId, bet) {
     return null;
   }
 
+  beginCasinoMutation();
   let valData = null;
   try {
-    const valRes = await fetch("/api/casino/slot/validate-spin", {
+    const valRes = await casinoFetchImpl("/api/casino/slot/validate-spin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, machineId, bet: amt, bronzeBalance: bal("bronze") })
@@ -180,20 +252,25 @@ export async function spinSlotMachine(machineId, bet) {
     valData = await valRes.json();
     if (!valRes.ok || !valData.allowed) {
       toast(valRes.status === 409 ? t("cas.machineOccupied", { name: "?" }) : t("msg.notEnough"), "bad");
+      endCasinoMutation();
       return null;
     }
   } catch (_) {
     toast(t("msg.error"), "bad");
+    endCasinoMutation();
     return null;
   }
 
   if (valData.cost > 0) {
-    const paid = await commit({ [savePath(S.uid, "wallet/bronze")]: increment(-valData.cost) });
-    if (!paid) return null;
+    const paid = await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(-valData.cost) });
+    if (!paid) {
+      endCasinoMutation();
+      return null;
+    }
   }
 
   try {
-    const spinRes = await fetch("/api/casino/slot/spin", {
+    const spinRes = await casinoFetchImpl("/api/casino/slot/spin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, name: S.profile?.username || "Jogador", txId: valData.txId })
@@ -210,9 +287,9 @@ export async function spinSlotMachine(machineId, bet) {
         S.casino.slotSession = result.session || { machineId, freeSpins: 0, lockedBet: 0, mode: null };
         if (result.payout > 0) {
           S._casinoHudSuppressUntil = Date.now() + 2500;
-          const wonOk = await commit({ [savePath(S.uid, "wallet/bronze")]: increment(result.payout) });
+          const wonOk = await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(result.payout) });
           if (wonOk && result.payoutId) {
-            fetch("/api/casino/payout-confirm", {
+            casinoFetchImpl("/api/casino/payout-confirm", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ uid: S.uid, payoutId: result.payoutId })
@@ -221,14 +298,16 @@ export async function spinSlotMachine(machineId, bet) {
         }
       } finally {
         casinoAnimDepth = Math.max(0, casinoAnimDepth - 1);
+        endCasinoMutation();
         emit("casino");
       }
     };
     return result;
   } catch (_) {
     if (valData.cost > 0) {
-      await commit({ [savePath(S.uid, "wallet/bronze")]: increment(valData.cost) });
+      await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(valData.cost) });
     }
+    endCasinoMutation();
     toast(t("msg.error"), "bad");
     return null;
   }
@@ -236,15 +315,18 @@ export async function spinSlotMachine(machineId, bet) {
 
 export async function spinRoulette(bet) {
   if (!S.uid) return null;
+  await casinoSessionQueue;
+
   const requestedBet = Math.floor(Number(bet));
   if ((S.casino.roulette?.freeSpins || 0) <= 0 && (isNaN(requestedBet) || requestedBet < 1)) {
     toast(t("cas.errBet"), "bad");
     return null;
   }
 
+  beginCasinoMutation();
   let valData = null;
   try {
-    const valRes = await fetch("/api/casino/roulette/validate-spin", {
+    const valRes = await casinoFetchImpl("/api/casino/roulette/validate-spin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, bet: requestedBet, bronzeBalance: bal("bronze") })
@@ -252,20 +334,25 @@ export async function spinRoulette(bet) {
     valData = await valRes.json();
     if (!valRes.ok || !valData.allowed) {
       toast(t("msg.notEnough"), "bad");
+      endCasinoMutation();
       return null;
     }
   } catch (_) {
     toast(t("msg.error"), "bad");
+    endCasinoMutation();
     return null;
   }
 
   if (valData.cost > 0) {
-    const paid = await commit({ [savePath(S.uid, "wallet/bronze")]: increment(-valData.cost) });
-    if (!paid) return null;
+    const paid = await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(-valData.cost) });
+    if (!paid) {
+      endCasinoMutation();
+      return null;
+    }
   }
 
   try {
-    const spinRes = await fetch("/api/casino/roulette/spin", {
+    const spinRes = await casinoFetchImpl("/api/casino/roulette/spin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, name: S.profile?.username || "Jogador", txId: valData.txId })
@@ -282,9 +369,9 @@ export async function spinRoulette(bet) {
         S.casino.roulette = result.session || { freeSpins: 0, lockedBet: 0 };
         if (result.payout > 0) {
           S._casinoHudSuppressUntil = Date.now() + 2500;
-          const wonOk = await commit({ [savePath(S.uid, "wallet/bronze")]: increment(result.payout) });
+          const wonOk = await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(result.payout) });
           if (wonOk && result.payoutId) {
-            fetch("/api/casino/payout-confirm", {
+            casinoFetchImpl("/api/casino/payout-confirm", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ uid: S.uid, payoutId: result.payoutId })
@@ -293,28 +380,36 @@ export async function spinRoulette(bet) {
         }
       } finally {
         casinoAnimDepth = Math.max(0, casinoAnimDepth - 1);
+        endCasinoMutation();
         emit("casino");
       }
     };
     return result;
   } catch (_) {
     if (valData.cost > 0) {
-      await commit({ [savePath(S.uid, "wallet/bronze")]: increment(valData.cost) });
+      await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(valData.cost) });
     }
+    endCasinoMutation();
     toast(t("msg.error"), "bad");
     return null;
   }
 }
 
-export async function forfeitRouletteFreeSpins() {
-  if (!S.uid) return;
+export function forfeitRouletteFreeSpins() {
+  if (!S.uid) return Promise.resolve();
   S.casino.roulette = { freeSpins: 0, lockedBet: 0 };
   emit("casino");
-  try {
-    await fetch("/api/casino/roulette/forfeit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid: S.uid })
-    });
-  } catch (_) {}
+  return enqueueSessionOp(async () => {
+    beginCasinoMutation();
+    try {
+      await casinoFetchImpl("/api/casino/roulette/forfeit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uid: S.uid })
+      });
+    } catch (_) {
+    } finally {
+      endCasinoMutation();
+    }
+  });
 }

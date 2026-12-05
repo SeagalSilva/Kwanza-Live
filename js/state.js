@@ -29,7 +29,7 @@ export const S = {
   mapEditMode: false,    // admin drag-and-drop map editing active
   currentCity: "kwanza_central",
   room: "world",         // "world" | "casino" | "mines" | "dungeon"
-  casino: { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, recentWins: [] },
+  casino: { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, slotSession: { machineId: null, freeSpins: 0, lockedBet: 0, mode: null }, recentWins: [] },
   mines: { rocks: {}, activeHits: {} },
   dungeon: { phases: [], activeRun: null, progress: null, floorDrops: [] },
   lastAdAt: 0
@@ -60,6 +60,6 @@ export function resetState() {
   S.mapEditMode = false;
   S.currentCity = "kwanza_central";
   S.room = "world";
-  S.casino = { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, recentWins: [] };
+  S.casino = { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, slotSession: { machineId: null, freeSpins: 0, lockedBet: 0, mode: null }, recentWins: [] };
   S.dungeon = { phases: [], activeRun: null, progress: null, floorDrops: [] };
 }

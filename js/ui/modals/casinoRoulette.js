@@ -185,19 +185,19 @@ export function openCasinoRoulette() {
 
   openModal({
     title: () => `🎡 ${t("cas.rouletteTitle")}`,
-    events: ["save", "lang"],
-    shouldRepaint: (evt) => !spinning && (evt !== "save" || Date.now() >= celebratingUntil),
+    events: ["save", "lang", "casino"],
+    shouldRepaint: (evt) => !spinning && ((evt !== "save" && evt !== "casino") || Date.now() >= celebratingUntil),
     onClose() {
       if (idleRaf) { cancelAnimationFrame(idleRaf); idleRaf = null; }
       const earlyRes = pendingResult;
-      if (earlyRes?.settle) {
-        pendingResult = null;
-        earlyRes.settle();
-      }
-      if ((S.casino.roulette?.freeSpins || 0) > 0 || (earlyRes?.session?.freeSpins || 0) > 0) {
-        forfeitRouletteFreeSpins();
-        toast(t("cas.freeSpinsLost"), "bad");
-      }
+      pendingResult = null;
+      const hadFree = (S.casino.roulette?.freeSpins || 0) > 0 || (earlyRes?.session?.freeSpins || 0) > 0;
+      Promise.resolve(earlyRes?.settle ? earlyRes.settle() : null).finally(() => {
+        if (hadFree) {
+          forfeitRouletteFreeSpins();
+          toast(t("cas.freeSpinsLost"), "bad");
+        }
+      });
     },
     render(body, api) {
       const freeSpins = S.casino.roulette?.freeSpins || 0;

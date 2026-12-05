@@ -33,23 +33,34 @@ function spawnParticle(overlay, { icon = "✨", dx = 0, dy = -60, rot = 180, del
   overlay.appendChild(el);
 }
 
-function makeOverlay(host) {
+function makeOverlay(host, durationMs = 2100) {
   if (!host) return null;
   host.querySelectorAll(".cas-fx-overlay").forEach((n) => n.remove());
   const ov = document.createElement("div");
   ov.className = "cas-fx-overlay";
   host.appendChild(ov);
-  setTimeout(() => { if (ov.isConnected) ov.remove(); }, 2100);
+  setTimeout(() => { if (ov.isConnected) ov.remove(); }, durationMs);
   return ov;
 }
 
-export function playSlotCelebration(stageEl, { set, payout = 0, bet = 1, freeSpinsAdded = 0, freeSpinType = null }) {
-  const ov = makeOverlay(stageEl);
+export function playSlotCelebration(stageEl, {
+  set,
+  payout = 0,
+  bet = 1,
+  freeSpinsAdded = 0,
+  freeSpinType = null,
+  bonusCount = 0,
+  scatterCount = 0,
+  bonusSummary = null
+}) {
+  const isSet3Special = set === 3 && (freeSpinsAdded > 0 || Boolean(bonusSummary));
+  const ov = makeOverlay(stageEl, isSet3Special ? 2550 : 2100);
   if (!ov) return;
 
   const isMega = payout > 0 && bet > 0 && payout >= bet * 10;
   const isScatter = freeSpinType === "scatter";
   const isBonus = freeSpinType === "bonus" || freeSpinType === "extra";
+  let hasCrest = false;
 
   // 1. 10x+ Mega Win Sunburst & Trophy
   if (isMega) {
@@ -84,10 +95,22 @@ export function playSlotCelebration(stageEl, { set, payout = 0, bet = 1, freeSpi
     prism.className = "cas-fx-prism";
     ov.appendChild(prism);
 
-    const b = document.createElement("div");
-    b.className = "cas-banner-fx scatter";
-    b.textContent = `💠 ${t("cas.fxScatter", { n: freeSpinsAdded })}`;
-    ov.appendChild(b);
+    if (set === 3) {
+      hasCrest = true;
+      const crest = document.createElement("div");
+      crest.className = "cas-vip-crest scatter";
+      const countTxt = scatterCount >= 3 ? `${scatterCount}× ` : "";
+      crest.innerHTML = `
+        <div class="cas-vip-crest-title">💠 ${countTxt}${t("cas.fxScatter", { n: freeSpinsAdded })}</div>
+        <div class="cas-vip-crest-sub">${t("cas.fxVipScatterSub")}</div>
+      `;
+      ov.appendChild(crest);
+    } else {
+      const b = document.createElement("div");
+      b.className = "cas-banner-fx scatter";
+      b.textContent = `💠 ${t("cas.fxScatter", { n: freeSpinsAdded })}`;
+      ov.appendChild(b);
+    }
 
     for (let i = 0; i < 12; i++) {
       const a = (i * Math.PI * 2) / 12;
@@ -106,10 +129,22 @@ export function playSlotCelebration(stageEl, { set, payout = 0, bet = 1, freeSpi
     ring.className = "cas-fx-ring";
     ov.appendChild(ring);
 
-    const b = document.createElement("div");
-    b.className = "cas-banner-fx bonus";
-    b.textContent = `${freeSpinType === "extra" ? "🎟️" : "🎁"} ${t("cas.fxBonus", { n: freeSpinsAdded })}`;
-    ov.appendChild(b);
+    if (set === 3) {
+      hasCrest = true;
+      const crest = document.createElement("div");
+      crest.className = "cas-vip-crest bonus";
+      const countTxt = bonusCount >= 3 ? `${bonusCount}× ` : "";
+      crest.innerHTML = `
+        <div class="cas-vip-crest-title">🎁 ${countTxt}${t("cas.fxBonus", { n: freeSpinsAdded })}</div>
+        <div class="cas-vip-crest-sub">${t("cas.fxVipBonusSub")}</div>
+      `;
+      ov.appendChild(crest);
+    } else {
+      const b = document.createElement("div");
+      b.className = "cas-banner-fx bonus";
+      b.textContent = `${freeSpinType === "extra" ? "🎟️" : "🎁"} ${t("cas.fxBonus", { n: freeSpinsAdded })}`;
+      ov.appendChild(b);
+    }
 
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI * 2) / 10;
@@ -122,12 +157,21 @@ export function playSlotCelebration(stageEl, { set, payout = 0, bet = 1, freeSpi
         dur: 1100
       });
     }
+  } else if (set === 3 && bonusSummary && bonusSummary.totalWon > 0) {
+    hasCrest = true;
+    const crest = document.createElement("div");
+    crest.className = `cas-vip-crest summary ${bonusSummary.mode === "scatter" ? "scatter" : "bonus"}`;
+    crest.innerHTML = `
+      <div class="cas-vip-crest-title">🏁 ${t("cas.fxVipRoundFinish")}</div>
+      <div class="cas-vip-crest-sub">${t("cas.set3SummaryBody", { spins: bonusSummary.totalSpins, amount: fmtNum(bonusSummary.totalWon) })}</div>
+    `;
+    ov.appendChild(crest);
   }
 
   // 4. Per-Set Distinct Payout Count-Up Animation
   if (payout > 0) {
     const tag = document.createElement("div");
-    tag.className = `cas-win-tag set${set}`;
+    tag.className = `cas-win-tag set${set}${hasCrest ? " with-crest" : ""}`;
     const prefix = set === 1 ? "🎰 +" : set === 2 ? "⚡ +" : "👑 +";
     tag.textContent = `${prefix}0 🥉`;
     ov.appendChild(tag);

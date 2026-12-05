@@ -32,6 +32,63 @@ function fitLoginBanners() {
   fitLoginBannerSlot(document.getElementById("ZerAds468"));
 }
 
+function openExternalAdTab(url) {
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function resolveLoginBoxAdUrl(box, provider) {
+  const directHref = box?.querySelector?.("a[href^='http']")?.href;
+  if (directHref) return directHref;
+  try {
+    const frame = box?.querySelector?.("iframe");
+    const frameHref = frame?.contentDocument?.querySelector?.("a[href^='http']")?.href;
+    if (frameHref) return frameHref;
+  } catch (_) {}
+  if (provider === "zerads") {
+    return "https://zerads.com/index.php?view=site&id=12580";
+  }
+  return "https://asiafilm.org/4/e05a39d8360ea9cb129d5b8799df08c9";
+}
+
+function wireLoginAdBoxes() {
+  const boxes = [...document.querySelectorAll(".login-banner-wrap .ad-spot-box")];
+  for (const box of boxes) {
+    const provider = box.dataset?.adProvider || "bauval";
+    const activate = (targetEl = null) => {
+      const clickedAnchor = targetEl && typeof targetEl.closest === "function" ? targetEl.closest("a[href]") : null;
+      if (!clickedAnchor) {
+        openExternalAdTab(resolveLoginBoxAdUrl(box, provider));
+      }
+      box.classList.add("is-clicked");
+      const actionLbl = box.querySelector(".ad-spot-action");
+      if (actionLbl) actionLbl.textContent = t("captcha.adBoxClickedTag");
+    };
+    box.addEventListener("click", (e) => {
+      if (e.target && e.target.tagName !== "IFRAME") {
+        activate(e.target);
+      }
+    });
+    box.addEventListener("keydown", (e) => {
+      if (e.code === "Enter" || e.code === "Space") {
+        e.preventDefault();
+        activate(null);
+      }
+    });
+  }
+}
+
 export function initLogin() {
   const btn = $("#btn-google");
   const guestBtn = $("#btn-guest");
@@ -49,6 +106,7 @@ export function initLogin() {
     window.addEventListener("resize", fitLoginBanners, { passive: true });
     fitLoginBanners();
   }
+  wireLoginAdBoxes();
 
   btn.onclick = async () => {
     msg.textContent = "";

@@ -400,9 +400,10 @@ test("Verification oscillates 3-to-4 cadence silently, shows both ad providers, 
   }
 });
 
-test("Ads are separated into interactive Publicidade boxes and menus use MacBook-style Genie animations", () => {
+test("Ads are separated into interactive Publicidade boxes and menus use MacBook-style Genie animations", async () => {
   const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
   const modalUiSrc = fs.readFileSync(path.resolve("js/ui/modal.js"), "utf8");
+  const loginSrc = fs.readFileSync(path.resolve("js/ui/login.js"), "utf8");
   const baseCss = fs.readFileSync(path.resolve("css/base.css"), "utf8");
   const modalCss = fs.readFileSync(path.resolve("css/modal.css"), "utf8");
   const html = fs.readFileSync(path.resolve("index.html"), "utf8");
@@ -410,8 +411,11 @@ test("Ads are separated into interactive Publicidade boxes and menus use MacBook
   assert.equal(pt["captcha.adBoxLabel"], "Publicidade");
   assert.ok(en["captcha.adBoxLabel"]);
   assert.match(modalSrc, /class="ad-spot-box[\s\S]*t\("captcha\.adBoxLabel"\)/);
-  assert.match(html, /class="ad-spot-box" data-ad-provider="bauval"/);
-  assert.match(html, /class="ad-spot-box ad-spot-box--second" data-ad-provider="zerads"/);
+  assert.match(modalSrc, /openSurroundAd\(boxProvider,\s*e\.target\)/);
+  assert.match(modalSrc, /openExternalVerificationTab\(resolveBoxAdUrl\(boxProvider\)\)/);
+  assert.match(loginSrc, /wireLoginAdBoxes/);
+  assert.match(html, /class="ad-spot-box" data-ad-provider="bauval" tabindex="0"/);
+  assert.match(html, /class="ad-spot-box ad-spot-box--second" data-ad-provider="zerads" tabindex="0"/);
   assert.match(baseCss, /@keyframes adBoxSpotlightIn/);
   assert.match(baseCss, /@keyframes adBoxSweep/);
   assert.match(baseCss, /@keyframes adBoxPulse/);
@@ -422,6 +426,13 @@ test("Ads are separated into interactive Publicidade boxes and menus use MacBook
   assert.match(modalUiSrc, /closeModalWithMacAnimation/);
   assert.match(modalSrc, /applyMacModalOrigin/);
   assert.match(modalSrc, /closeModalWithMacAnimation/);
+
+  const { extractFirstHttpLinkFromHtml } = await import("../js/ui/modals/captchaModal.js");
+  assert.equal(
+    extractFirstHttpLinkFromHtml('<div><a href="https://zerads.com/ad/click.php?id=99">Go</a></div>'),
+    "https://zerads.com/ad/click.php?id=99"
+  );
+  assert.equal(extractFirstHttpLinkFromHtml('<a href="javascript:alert(1)">bad</a>'), "");
 });
 
 test("Confirmation screens prefetch and trigger ZerAds pop script once on confirmation", async () => {

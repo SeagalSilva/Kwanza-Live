@@ -157,9 +157,12 @@ router.post("/slot/occupy", (req, res) => {
     name: String(name || "Jogador").slice(0, 24),
     occupiedAt: Date.now()
   };
+  const slotSession = c.slotSessions[uidStr] && c.slotSessions[uidStr].machineId === m.id
+    ? { ...c.slotSessions[uidStr] }
+    : { machineId: m.id, freeSpins: 0, lockedBet: 0, mode: null };
   saveDb();
 
-  res.json({ allowed: true, machine: c.machines[m.id], machines: c.machines });
+  res.json({ allowed: true, machine: c.machines[m.id], machines: c.machines, slotSession });
 });
 
 router.post("/slot/heartbeat", (req, res) => {
@@ -175,9 +178,25 @@ router.post("/slot/heartbeat", (req, res) => {
 });
 
 router.post("/slot/release", (req, res) => {
-  const { uid } = req.body || {};
+  const { uid, machineId } = req.body || {};
   if (!uid) return res.status(400).json({ error: "UID required" });
-  releaseUserMachines(String(uid));
+  const uidStr = String(uid);
+  if (machineId) {
+    const c = ensureCasinoState();
+    const midStr = String(machineId);
+    let changed = false;
+    if (c.machines[midStr]?.uid === uidStr) {
+      delete c.machines[midStr];
+      changed = true;
+    }
+    if (c.slotSessions[uidStr]?.machineId === midStr) {
+      delete c.slotSessions[uidStr];
+      changed = true;
+    }
+    if (changed) saveDb();
+  } else {
+    releaseUserMachines(uidStr);
+  }
   res.json({ success: true, machines: ensureCasinoState().machines });
 });
 

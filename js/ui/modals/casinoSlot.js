@@ -1,5 +1,5 @@
 import { S, bal } from "../../state.js";
-import { t } from "../../i18n.js";
+import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { money } from "../../data/currencies.js";
 import {
@@ -41,20 +41,31 @@ const PAYLINES_20 = [
   [1, 1, 0, 1, 1], [1, 1, 2, 1, 1], [0, 2, 0, 2, 0], [2, 0, 2, 0, 2], [0, 0, 2, 0, 0]
 ];
 
-function computeWinCellSet(machine, winningLines) {
+function computeWinCellSet(machine, winningLines, res = null) {
   const set = new Set();
-  if (!Array.isArray(winningLines) || !winningLines.length) return set;
-  for (const w of winningLines) {
-    if (machine.set === 1) {
-      for (let c = 0; c < 3; c++) set.add(`0,${c}`);
-    } else if (machine.set === 2) {
-      const pattern = PAYLINES_5[(w.line || 1) - 1];
-      if (pattern) pattern.forEach((r, c) => set.add(`${r},${c}`));
-    } else {
-      const pattern = PAYLINES_20[(w.line || 1) - 1];
-      const len = w.matchLen || 5;
-      if (pattern) {
-        for (let c = 0; c < len; c++) set.add(`${pattern[c]},${c}`);
+  if (Array.isArray(winningLines) && winningLines.length) {
+    for (const w of winningLines) {
+      if (machine.set === 1) {
+        for (let c = 0; c < 3; c++) set.add(`0,${c}`);
+      } else if (machine.set === 2) {
+        const pattern = PAYLINES_5[(w.line || 1) - 1];
+        if (pattern) pattern.forEach((r, c) => set.add(`${r},${c}`));
+      } else {
+        const pattern = PAYLINES_20[(w.line || 1) - 1];
+        const len = w.matchLen || 5;
+        if (pattern) {
+          for (let c = 0; c < len; c++) set.add(`${pattern[c]},${c}`);
+        }
+      }
+    }
+  }
+  if (res?.freeSpinsAdded > 0 && Array.isArray(res.grid)) {
+    const targetSym = res.freeSpinType === "scatter" ? SCATTER_SYM : res.freeSpinType === "bonus" ? BONUS_SYM : null;
+    if (targetSym) {
+      for (let r = 0; r < res.grid.length; r++) {
+        for (let c = 0; c < res.grid[r].length; c++) {
+          if (res.grid[r][c] === targetSym) set.add(`${r},${c}`);
+        }
       }
     }
   }
@@ -66,6 +77,33 @@ function buildInitialGrid(machine) {
   return Array.from({ length: machine.rows }, (_, r) =>
     Array.from({ length: machine.cols }, (__, c) => syms[(r + c) % syms.length])
   );
+}
+
+function analyzeSet3Grid(grid, wildMults, res = null) {
+  let bonusCount = 0;
+  let scatterCount = 0;
+  let wildCount = 0;
+  let maxWildMult = 1;
+  for (let r = 0; r < grid.length; r++) {
+    for (let c = 0; c < grid[r].length; c++) {
+      const sym = grid[r][c];
+      if (sym === BONUS_SYM) bonusCount++;
+      else if (sym === SCATTER_SYM) scatterCount++;
+      else if (sym === WILD_SYM) {
+        wildCount++;
+        const wm = wildMults?.[r]?.[c] || 1;
+        if (wm > maxWildMult) maxWildMult = wm;
+      }
+    }
+  }
+  return {
+    bonusCount: res?.bonusCount ?? bonusCount,
+    scatterCount: res?.scatterCount ?? scatterCount,
+    wildCount,
+    maxWildMult,
+    freeSpinsAdded: res?.freeSpinsAdded || 0,
+    freeSpinType: res?.freeSpinType || null
+  };
 }
 
 function setBadgeInfo(machine) {
@@ -80,28 +118,156 @@ function modeLabel(mode) {
   return t("cas.slotModeBonus");
 }
 
-function cellClassFor(sym, isWin) {
+function cellClassFor(sym, isWin, wildMult = 1) {
   let cls = "";
   if (sym === BONUS_SYM) cls += " bonus";
-  else if (sym === WILD_SYM) cls += " wild";
-  else if (sym === SCATTER_SYM || sym === EXTRA_SPIN_SYM) cls += " scatter";
+  else if (sym === WILD_SYM) {
+    cls += " wild";
+    if (wildMult > 1) cls += " wild-boosted";
+  } else if (sym === SCATTER_SYM || sym === EXTRA_SPIN_SYM) cls += " scatter";
   if (isWin) cls += " win-line";
   return cls;
+}
+
+function renderSet3TopPanel({ sess, freeSpins, lockedBet, betLocked, fsRound }) {
+  if (betLocked) {
+    const activeMode = sess?.mode === "scatter" ? "scatter" : "bonus";
+    const total = Math.max(freeSpins, fsRound.totalGranted || freeSpins);
+    const ratio = total > 0 ? Math.max(0.06, Math.min(1, freeSpins / total)) : 0;
+    const isScatter = activeMode === "scatter";
+    return `
+      <div class="cas-vip-fs-panel mode-${activeMode}">
+        <div class="cas-vip-fs-head">
+          <div class="cas-vip-fs-title">
+            <span>${isScatter ? "💠" : "🎁"}</span>
+            <strong>${esc(t(isScatter ? "cas.set3ModeScatterTitle" : "cas.set3ModeBonusTitle"))}</strong>
+          </div>
+          <span class="cas-vip-fs-counter">${esc(t("cas.set3SpinsProgress", { left: freeSpins, total }))}</span>
+        </div>
+        <div class="cas-vip-progress-track" aria-hidden="true">
+          <div class="cas-vip-progress-fill" style="transform: scaleX(${ratio.toFixed(3)});"></div>
+        </div>
+        <div class="cas-vip-fs-meta">
+          <span>${esc(t(isScatter ? "cas.fxVipScatterSub" : "cas.fxVipBonusSub"))}</span>
+          <span aria-hidden="true">·</span>
+          <strong class="cas-vip-won-amt">${esc(t("cas.set3RoundWon", { amount: fmtNum(fsRound.totalWon || 0) }))}</strong>
+          <span aria-hidden="true">·</span>
+          <span>${esc(t("cas.set3LockedBetShort", { bet: lockedBet }))}</span>
+        </div>
+        <small class="cas-vip-fs-warn">${esc(t("cas.freeSpinsWarn"))}</small>
+      </div>
+    `;
+  }
+
+  if (fsRound.finishedSummary) {
+    const sum = fsRound.finishedSummary;
+    const isScatter = sum.mode === "scatter";
+    return `
+      <div class="cas-vip-summary mode-${isScatter ? "scatter" : "bonus"}">
+        <div class="cas-vip-summary-title">🏁 ${esc(t("cas.set3SummaryTitle", { mode: modeLabel(sum.mode) }))}</div>
+        <div class="cas-vip-summary-body">${esc(t("cas.set3SummaryBody", { spins: sum.totalSpins, amount: fmtNum(sum.totalWon) }))}</div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="cas-vip-features">
+      <div class="cas-vip-feat bonus">
+        <div class="cas-vip-feat-top">
+          <span>🎁 ${esc(t("cas.set3FeatBonusTitle"))}</span>
+          <strong>${esc(t("cas.set3FeatBonusTiers"))}</strong>
+        </div>
+        <div class="cas-vip-feat-sub">${esc(t("cas.set3FeatBonusPerk"))}</div>
+      </div>
+      <div class="cas-vip-feat scatter">
+        <div class="cas-vip-feat-top">
+          <span>💠 ${esc(t("cas.set3FeatScatterTitle"))}</span>
+          <strong>${esc(t("cas.set3FeatScatterTiers"))}</strong>
+        </div>
+        <div class="cas-vip-feat-sub">${esc(t("cas.set3FeatScatterPerk"))}</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderSet3Telemetry({ lastSpinMeta, betLocked, activeMode }) {
+  if (!lastSpinMeta) {
+    if (!betLocked) return "";
+    const isScatter = activeMode === "scatter";
+    return `
+      <div class="cas-vip-telemetry mode-${isScatter ? "scatter" : "bonus"}">
+        <span>${isScatter ? "💠" : "🎁"} ${esc(t(isScatter ? "cas.fxVipScatterSub" : "cas.fxVipBonusSub"))}</span>
+      </div>
+    `;
+  }
+
+  if (lastSpinMeta.freeSpinsAdded > 0) {
+    const isScatter = lastSpinMeta.freeSpinType === "scatter";
+    const key = isScatter ? "cas.set3TriggerTelemetryScatter" : "cas.set3TriggerTelemetryBonus";
+    const cnt = isScatter ? lastSpinMeta.scatterCount : lastSpinMeta.bonusCount;
+    return `
+      <div class="cas-vip-telemetry highlight ${isScatter ? "scatter" : "bonus"}">
+        <span>${isScatter ? "💠" : "🎁"} ${esc(t(key, { count: cnt || 3, n: lastSpinMeta.freeSpinsAdded }))}</span>
+      </div>
+    `;
+  }
+
+  const parts = [];
+  let tone = "";
+  if (!betLocked && lastSpinMeta.scatterCount === 2) {
+    parts.push(`💠 ${t("cas.set3TeaserScatter")}`);
+    tone = "teaser-scatter";
+  } else if (!betLocked && lastSpinMeta.bonusCount === 2) {
+    parts.push(`🎁 ${t("cas.set3TeaserBonus")}`);
+    tone = "teaser-bonus";
+  }
+  if (lastSpinMeta.wildCount > 0) {
+    parts.push(t("cas.set3WildStats", { count: lastSpinMeta.wildCount }));
+    if (lastSpinMeta.maxWildMult > 1) {
+      parts.push(t("cas.set3WildMultStat", { mult: lastSpinMeta.maxWildMult }));
+    }
+  }
+  if (!parts.length) return "";
+
+  return `
+    <div class="cas-vip-telemetry ${tone}">
+      <span>${esc(parts.join(" · "))}</span>
+    </div>
+  `;
 }
 
 export function openCasinoSlot(machineId) {
   const machine = SLOT_MACHINES.find((m) => m.id === machineId);
   if (!machine) return;
 
+  const initSess = S.casino.slotSession?.machineId === machine.id ? S.casino.slotSession : null;
   let betAmount = 1;
   let spinning = false;
   let grid = buildInitialGrid(machine);
   let wildMults = null;
   let winCells = new Set();
   let lastMsg = null;
+  let lastSpinMeta = null;
   let cycleTimer = null;
   let pendingResult = null;
   let celebratingUntil = 0;
+  let fsRound = initSess && initSess.freeSpins > 0
+    ? {
+        active: true,
+        mode: initSess.mode || "bonus",
+        totalGranted: initSess.freeSpins,
+        spinsPlayed: 0,
+        totalWon: 0,
+        finishedSummary: null
+      }
+    : {
+        active: false,
+        mode: null,
+        totalGranted: 0,
+        spinsPlayed: 0,
+        totalWon: 0,
+        finishedSummary: null
+      };
 
   const hbTimer = setInterval(() => {
     heartbeatSlotMachine(machine.id);
@@ -114,57 +280,72 @@ export function openCasinoSlot(machineId) {
     onClose() {
       clearInterval(hbTimer);
       if (cycleTimer) { clearInterval(cycleTimer); cycleTimer = null; }
-      if (pendingResult?.settle) {
-        const p = pendingResult;
-        pendingResult = null;
-        p.settle();
-      }
-      releaseSlotMachine();
+      const p = pendingResult;
+      pendingResult = null;
+      Promise.resolve(p?.settle ? p.settle() : null).finally(() => {
+        releaseSlotMachine(machine.id);
+      });
     },
     render(body, api) {
       const sess = S.casino.slotSession?.machineId === machine.id ? S.casino.slotSession : null;
       const freeSpins = sess?.freeSpins || 0;
       const lockedBet = sess?.lockedBet || 0;
       const betLocked = freeSpins > 0 && lockedBet > 0;
+      if (betLocked && !fsRound.active) {
+        fsRound = {
+          active: true,
+          mode: sess.mode || "bonus",
+          totalGranted: freeSpins,
+          spinsPlayed: 0,
+          totalWon: 0,
+          finishedSummary: null
+        };
+      }
+      const activeMode = sess?.mode || fsRound.mode || "bonus";
       const activeBet = betLocked ? lockedBet : betAmount;
       const myBronze = bal("bronze");
       const info = setBadgeInfo(machine);
       const maxMult = machine.set === 1 ? 8 : machine.set === 2 ? 3 : 5;
+      const isSet3 = machine.set === 3;
 
       const spinPool = [...machine.symbols];
       if (machine.set === 1) spinPool.push(EXTRA_SPIN_SYM);
       if (machine.set >= 2) spinPool.push(BONUS_SYM);
-      if (machine.set === 3) spinPool.push(WILD_SYM, SCATTER_SYM);
+      if (isSet3) spinPool.push(WILD_SYM, SCATTER_SYM);
 
       body.innerHTML = `
-        <div class="cas-wrap">
+        <div class="cas-wrap${isSet3 ? " vip-set3" : ""}">
           <div class="cas-slot-head" style="border-color: ${machine.color};">
             <span class="cas-slot-badge" style="background: ${machine.color};">🎰 ${esc(machine.name)}</span>
             <span class="muted" style="font-size: 11px;">${esc(info.odds)}</span>
           </div>
 
-          <div class="cas-set-info">${esc(info.desc)}</div>
+          ${isSet3
+            ? renderSet3TopPanel({ sess, freeSpins, lockedBet, betLocked, fsRound })
+            : `
+              <div class="cas-set-info">${esc(info.desc)}</div>
+              ${betLocked ? `
+                <div class="cas-fs-banner">
+                  <strong>🎟️ ${esc(t("cas.slotFreeSpinsActive", { n: freeSpins, bet: lockedBet, mode: modeLabel(sess.mode) }))}</strong>
+                  <small>${esc(t("cas.freeSpinsWarn"))}</small>
+                </div>
+              ` : ""}
+            `}
 
-          ${betLocked ? `
-            <div class="cas-fs-banner">
-              <strong>🎟️ ${esc(t("cas.slotFreeSpinsActive", { n: freeSpins, bet: lockedBet, mode: modeLabel(sess.mode) }))}</strong>
-              <small>${esc(t("cas.freeSpinsWarn"))}</small>
-            </div>
-          ` : ""}
-
-          <div class="cas-stage">
+          <div class="cas-stage${isSet3 ? " vip-stage" : ""}${isSet3 && betLocked ? ` mode-${activeMode}` : ""}">
             <div class="cas-grid c${machine.cols}">
               ${grid.map((row, r) =>
                 row.map((sym, c) => {
                   const wMult = wildMults?.[r]?.[c] || 1;
                   const badge = sym === WILD_SYM && wMult > 1 ? `<span class="cas-wild-mult">×${wMult}</span>` : "";
-                  return `<div class="cas-cell${cellClassFor(sym, winCells.has(`${r},${c}`))}" data-r="${r}" data-c="${c}">${sym}${badge}</div>`;
+                  return `<div class="cas-cell${cellClassFor(sym, winCells.has(`${r},${c}`), wMult)}" data-r="${r}" data-c="${c}">${sym}${badge}</div>`;
                 }).join("")
               ).join("")}
             </div>
+            ${isSet3 ? renderSet3Telemetry({ lastSpinMeta, betLocked, activeMode }) : ""}
           </div>
 
-          <button id="cas-slot-spin" class="btn gold big cas-spin-primary" type="button" ${spinning || (!betLocked && myBronze < activeBet) ? "disabled" : ""}>
+          <button id="cas-slot-spin" class="btn gold big cas-spin-primary${isSet3 && betLocked ? ` mode-${activeMode}` : ""}" type="button" ${spinning || (!betLocked && myBronze < activeBet) ? "disabled" : ""}>
             ${betLocked
               ? `🎟️ ${esc(t("cas.slotBtnFree", { n: freeSpins }))}`
               : `🎰 ${esc(t("cas.btnSpin"))} (${activeBet} 🥉 · ${machine.lines === 1 ? "8×" : `${machine.lines}L · ${maxMult}×`})`}
@@ -225,6 +406,10 @@ export function openCasinoSlot(machineId) {
             return;
           }
 
+          if (!betLocked) {
+            fsRound.finishedSummary = null;
+          }
+
           spinning = true;
           winCells = new Set();
           celebratingUntil = 0;
@@ -236,7 +421,7 @@ export function openCasinoSlot(machineId) {
 
           const cells = Array.from(body.querySelectorAll(".cas-cell"));
           cells.forEach((el) => {
-            el.classList.remove("bonus", "wild", "scatter", "win-line", "landed");
+            el.classList.remove("bonus", "wild", "wild-boosted", "scatter", "win-line", "landed", "vip-special-hit");
             el.classList.add("spinning");
           });
 
@@ -272,9 +457,12 @@ export function openCasinoSlot(machineId) {
                   el.classList.remove("spinning");
                   el.classList.add("landed");
                   const sym = res.grid[r][colIdx];
-                  const cls = cellClassFor(sym, false).trim();
-                  if (cls) cls.split(" ").forEach((c) => el.classList.add(c));
                   const wMult = res.wildMults?.[r]?.[colIdx] || 1;
+                  const cls = cellClassFor(sym, false, wMult).trim();
+                  if (cls) cls.split(" ").forEach((c) => el.classList.add(c));
+                  if (isSet3 && (sym === BONUS_SYM || sym === SCATTER_SYM || sym === WILD_SYM)) {
+                    el.classList.add("vip-special-hit");
+                  }
                   el.innerHTML = sym + (sym === WILD_SYM && wMult > 1 ? `<span class="cas-wild-mult">×${wMult}</span>` : "");
                 }
                 resolve();
@@ -293,7 +481,34 @@ export function openCasinoSlot(machineId) {
 
           grid = res.grid;
           wildMults = res.wildMults || null;
-          winCells = computeWinCellSet(machine, res.winningLines);
+          winCells = computeWinCellSet(machine, res.winningLines, res);
+          lastSpinMeta = isSet3 ? analyzeSet3Grid(res.grid, res.wildMults, res) : null;
+
+          if (res.wasFreeSpin) {
+            fsRound.spinsPlayed += 1;
+            fsRound.totalWon += (res.payout || 0);
+            if (res.freeSpinsAdded > 0) {
+              fsRound.totalGranted += res.freeSpinsAdded;
+            }
+            const rem = res.session?.freeSpins || 0;
+            if (rem <= 0) {
+              fsRound.finishedSummary = {
+                mode: fsRound.mode || res.freeSpinType || "bonus",
+                totalSpins: fsRound.spinsPlayed || fsRound.totalGranted || 1,
+                totalWon: fsRound.totalWon
+              };
+              fsRound.active = false;
+            }
+          } else if (res.freeSpinsAdded > 0) {
+            fsRound = {
+              active: true,
+              mode: res.freeSpinType || "bonus",
+              totalGranted: res.session?.freeSpins || res.freeSpinsAdded,
+              spinsPlayed: 0,
+              totalWon: res.payout || 0,
+              finishedSummary: null
+            };
+          }
 
           const isMega = res.payout > 0 && res.bet > 0 && res.payout >= res.bet * 10;
           const isScatter = res.freeSpinType === "scatter";
@@ -317,7 +532,17 @@ export function openCasinoSlot(machineId) {
               parts.push(t("cas.slotFreeTriggered", { n: res.freeSpinsAdded, mode: modeLabel(res.freeSpinType) }));
             }
             lastMsg = { kind: "win", text: parts.join(" · ") };
-            celebratingUntil = Date.now() + 1900;
+            celebratingUntil = Date.now() + (isSet3 && res.freeSpinsAdded > 0 ? 2450 : 1900);
+          } else if (isSet3 && fsRound.finishedSummary) {
+            playCasinoLoss();
+            lastMsg = {
+              kind: fsRound.finishedSummary.totalWon > 0 ? "win" : "lose",
+              text: t("cas.set3SummaryBody", {
+                spins: fsRound.finishedSummary.totalSpins,
+                amount: fmtNum(fsRound.finishedSummary.totalWon)
+              })
+            };
+            celebratingUntil = Date.now() + 2100;
           } else {
             playCasinoLoss();
             lastMsg = { kind: "lose", text: t("cas.slotLose") };
@@ -326,13 +551,16 @@ export function openCasinoSlot(machineId) {
           spinning = false;
           if (body.isConnected) {
             api.repaint();
-            if (res.payout > 0 || res.freeSpinsAdded > 0) {
+            if (res.payout > 0 || res.freeSpinsAdded > 0 || (isSet3 && fsRound.finishedSummary && fsRound.finishedSummary.totalWon > 0)) {
               playSlotCelebration(body.querySelector(".cas-stage"), {
                 set: machine.set,
                 payout: res.payout,
                 bet: res.bet,
                 freeSpinsAdded: res.freeSpinsAdded,
-                freeSpinType: res.freeSpinType
+                freeSpinType: res.freeSpinType,
+                bonusCount: lastSpinMeta?.bonusCount || 0,
+                scatterCount: lastSpinMeta?.scatterCount || 0,
+                bonusSummary: isSet3 ? fsRound.finishedSummary : null
               });
             }
           }
