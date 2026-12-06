@@ -1,19 +1,21 @@
 // Game Market (NPC) and coin exchange.
 // All actions validate with the server first; free seed visits are timed server-side.
-import { S, inv, bal } from "../state.js";
+import { S, inv, storedInv, bal, equippedTool } from "../state.js";
 import { emit } from "../bus.js";
 import { db, ref, get, set, update, increment } from "../firebase.js";
 import { FREE_SEED_STAY_MS } from "../config.js";
 import { CROPS, MIN_SEED_PACK, applyMarketConfig } from "../data/crops.js";
 import { applyAnimalMarketConfig } from "../data/animals.js";
 import { applyBlacksmithConfig } from "../data/tools.js";
+import { getBackpackSpec } from "../data/weight.js";
 import { EXCHANGES, curName } from "../data/currencies.js";
 import { RESOURCES } from "../data/resources.js";
-import { seedId, cropItemId, itemName } from "../data/items.js";
+import { seedId, cropItemId, itemName, parseItem } from "../data/items.js";
 import { t, fmtNum } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 import { commit, savePath } from "./db.js";
-import { playHarvest } from "./audio.js";
+import { playHarvest, playCoin } from "./audio.js";
+import { equipTool } from "./blacksmith.js";
 import { requestCaptchaVerification } from "../ui/modals/captchaModal.js";
 
 let pendingSeedVisit = null;
@@ -568,6 +570,126 @@ export async function exchange(from, to) {
   });
   if (ok) toast(t("msg.exchanged"), "good");
   return ok;
+}
+
+export async function buyBackpack(backpackId) {
+  const bp = getBackpackSpec(backpackId);
+  if (!S.uid || !bp) return false;
+  if (bal("silver") < bp.priceSilver) {
+    toast(t("gm.backpackNeedSilver", { price: bp.priceSilver }), "bad");
+    return false;
+  }
+
+  try {
+    const headers = await getAuthHeaders(true);
+    const res = await fetch("/api/economy/buy-backpack", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        uid: S.uid,
+        backpackId: bp.id,
+        currency: "silver"
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.allowed) {
+      toast(data.error || t("msg.notEnough"), "bad");
+      return false;
+    }
+
+    if (!S.save.wallet) S.save.wallet = {};
+    if (!S.save.inv) S.save.inv = {};
+    S.save.wallet.silver = Number.isFinite(Number(data.newSilver))
+      ? Number(data.newSilver)
+      : Math.max(0, bal("silver") - bp.priceSilver);
+    S.save.inv[bp.id] = Number.isFinite(Number(data.newQty))
+      ? Number(data.newQty)
+      : inv(bp.id) + 1;
+
+    playCoin();
+    emit("save");
+    toast(t("gm.backpackBought", { name: t(bp.i18nKey), bonus: bp.bonusKg }), "good", 4000);
+
+    // Auto-equip if player has no backpack equipped or bought a larger tier
+    const currentBp = getBackpackSpec(equippedTool("backpack"));
+    if (!currentBp || bp.bonusKg > currentBp.bonusKg) {
+      await equipTool(bp.id);
+    }
+    return true;
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
+  }
+}
+
+export async function depositMarketStorageItem(itemId, qty = 1) {
+  if (!S.uid) return false;
+  const parsed = parseItem(itemId);
+  if (!parsed) return false;
+  const have = inv(itemId);
+  const take = Math.min(Math.floor(Number(qty) || 0), have);
+  if (take < 1) {
+    toast(t("msg.notEnough"), "bad");
+    return false;
+  }
+
+  const updates = {
+    [savePath(S.uid, `inv/${itemId}`)]: increment(-take),
+    [savePath(S.uid, `marketStorage/${itemId}`)]: increment(take)
+  };
+  let unequipCategory = null;
+  if ((have - take) < 1 && parsed.category && S.save?.tools?.[parsed.category] === itemId) {
+    unequipCategory = parsed.category;
+    updates[savePath(S.uid, `tools/${unequipCategory}`)] = null;
+  }
+
+  const ok = await commit(updates);
+  if (!ok) return false;
+
+  if (!S.save.inv) S.save.inv = {};
+  if (!S.save.marketStorage) S.save.marketStorage = {};
+  const leftInv = Math.max(0, have - take);
+  if (leftInv > 0) S.save.inv[itemId] = leftInv;
+  else delete S.save.inv[itemId];
+
+  S.save.marketStorage[itemId] = storedInv(itemId) + take;
+  if (unequipCategory && S.save.tools) {
+    S.save.tools[unequipCategory] = null;
+  }
+  emit("save");
+  playHarvest();
+  toast(t("gm.storageDepositedToast", { n: take, item: itemName(itemId) }), "good");
+  return true;
+}
+
+export async function withdrawMarketStorageItem(itemId, qty = 1) {
+  if (!S.uid) return false;
+  const parsed = parseItem(itemId);
+  if (!parsed) return false;
+  const stored = storedInv(itemId);
+  const take = Math.min(Math.floor(Number(qty) || 0), stored);
+  if (take < 1) {
+    toast(t("msg.notEnough"), "bad");
+    return false;
+  }
+
+  const ok = await commit({
+    [savePath(S.uid, `marketStorage/${itemId}`)]: increment(-take),
+    [savePath(S.uid, `inv/${itemId}`)]: increment(take)
+  });
+  if (!ok) return false;
+
+  if (!S.save.inv) S.save.inv = {};
+  if (!S.save.marketStorage) S.save.marketStorage = {};
+  const leftStored = Math.max(0, stored - take);
+  if (leftStored > 0) S.save.marketStorage[itemId] = leftStored;
+  else delete S.save.marketStorage[itemId];
+
+  S.save.inv[itemId] = inv(itemId) + take;
+  emit("save");
+  playHarvest();
+  toast(t("gm.storageWithdrawnToast", { n: take, item: itemName(itemId) }), "good");
+  return true;
 }
 
 async function getAuthHeaders(includeJson = true) {

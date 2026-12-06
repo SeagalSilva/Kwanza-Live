@@ -73,6 +73,7 @@ test("Visible animated emotions are defined and wired across character renderer 
 
   const interiorRooms = [
     "js/world/marketRoom.js",
+    "js/world/gameMarketRoom.js",
     "js/world/casinoRoom.js",
     "js/world/workstationRoom.js",
     "js/world/blacksmithRoom.js",
@@ -212,8 +213,12 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
     if (amt > 0) return { ok: false, error: `Simulated ${cur} failure` };
     return { ok: true };
   };
+  // Record more PTC events to reach 650 boostPts for monthly_1 (ptsRequired: 650)
+  for (let i = 11; i <= 15; i += 1) {
+    recordRewardEvent(uid, "ptc", { eventId: `ptc:${i}` }, day1 + 82000 + i * 100);
+  }
   const snapPreFail = buildRewardsSnapshot(uid, day1 + 85000);
-  assert.ok(snapPreFail.monthly.boostPts >= 400);
+  assert.ok(snapPreFail.monthly.boostPts >= 650);
   const failedMonthly = await claimReward(uid, { kind: "monthly_tier", id: "monthly_1", adjustWallet: failingAdjust }, day1 + 86000);
   assert.equal(failedMonthly.ok, false);
   assert.equal(failedMonthly.status, 502);
@@ -234,7 +239,7 @@ test("Daily streak, PTC mission priority, weekly/monthly boosts, rate limits, an
     const claimBody = await claimRes.json();
     assert.equal(claimRes.status, 200);
     assert.equal(claimBody.ok, true);
-    assert.equal(claimBody.granted.bronze, 100);
+    assert.equal(claimBody.granted.bronze, 80);
     assert.equal(claimBody.granted.silver, 0);
     assert.equal(claimBody.snapshot.weekly.tiers[0].claimed, true);
 

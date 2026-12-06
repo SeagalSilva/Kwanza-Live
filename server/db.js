@@ -277,6 +277,7 @@ function createDefaultData() {
     },
     usedCaptchaTokens: {},
     rewardsUsers: {},
+    groundDrops: {},
     withdrawals: []
   };
 }
@@ -418,6 +419,7 @@ function mergeDefaults(loaded) {
     restaurant: loaded.restaurant && typeof loaded.restaurant === "object" ? loaded.restaurant : { playerBreadClaims: {}, playerStock: {} },
     usedCaptchaTokens: loaded.usedCaptchaTokens && typeof loaded.usedCaptchaTokens === "object" ? loaded.usedCaptchaTokens : {},
     rewardsUsers: loaded.rewardsUsers && typeof loaded.rewardsUsers === "object" ? loaded.rewardsUsers : {},
+    groundDrops: loaded.groundDrops && typeof loaded.groundDrops === "object" ? loaded.groundDrops : {},
     withdrawals: Array.isArray(loaded.withdrawals) ? loaded.withdrawals : []
   };
 }

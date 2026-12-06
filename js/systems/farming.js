@@ -9,7 +9,7 @@ import { toast } from "../ui/toast.js";
 import { fmtTime } from "../utils.js";
 import { commit, savePath } from "./db.js";
 import { playPlant, playHarvest } from "./audio.js";
-import { grantSkillXp } from "./skills.js";
+import { grantSkillXp, getPlayerSkillSummary } from "./skills.js";
 import { triggerPlayerAction, spawnPlantFx, spawnHarvestFx, spawnClearFx } from "../world/actionFx.js";
 
 export { getCropPhase };
@@ -101,13 +101,14 @@ async function plant(scope, key, actor = null) {
 
 async function harvest(scope, key, tile, actor = null) {
   const c = CROPS[tile.crop];
+  const yieldQty = Math.max(1, c.yield + (getPlayerSkillSummary().cropYieldBonus || 0));
   const { tx, ty } = parseTileCoords(key);
   if (actor) triggerPlayerAction(actor, "harvest", { tx, ty, cropId: tile.crop });
 
   await guarded(key, async () => {
     const ok = await commit({
       [tilePath(scope, key)]: null,
-      [savePath(S.uid, `inv/${cropItemId(tile.crop)}`)]: increment(c.yield)
+      [savePath(S.uid, `inv/${cropItemId(tile.crop)}`)]: increment(yieldQty)
     });
     if (ok) {
       playHarvest();
@@ -117,11 +118,11 @@ async function harvest(scope, key, tile, actor = null) {
         tx,
         ty,
         cropId: tile.crop,
-        yieldQty: c.yield,
+        yieldQty,
         toX: actor?.x,
         toY: actor?.y
       });
-      toast(t("msg.harvested", { n: c.yield, crop: t(`crop.${tile.crop}`), icon: c.emoji }), "good");
+      toast(t("msg.harvested", { n: yieldQty, crop: t(`crop.${tile.crop}`), icon: c.emoji }), "good");
       await grantSkillXp(7);
     }
   });

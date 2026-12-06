@@ -4,7 +4,8 @@ import { emit } from "./bus.js";
 const blankSave = () => ({
   wallet: { pp: 0, bronze: 0, silver: 0, gold: 0 },
   inv: {},
-  tools: { pickaxe: null, axe: null, rod: null, sword: null, armor: null },
+  marketStorage: {},
+  tools: { pickaxe: null, axe: null, rod: null, sword: null, armor: null, backpack: null },
   skills: { xp: 0, level: 1, points: 1, unlocked: {} },
   energy: { current: 100, max: 100, lastRegen: Date.now() },
   adExemptUntil: 0,
@@ -25,10 +26,11 @@ export const S = {
   listings: {},          // player-market listings
   buyOrders: {},         // player-market buy orders
   billboardAds: {},      // player-paid town billboard announcements
+  groundDrops: {},       // active server-authoritative ground item drops
   offset: 0,             // server time offset (ms)
   mapEditMode: false,    // admin drag-and-drop map editing active
   currentCity: "kwanza_central",
-  room: "world",         // "world" | "casino" | "mines" | "dungeon"
+  room: "world",         // "world" | "casino" | "mines" | "forest" | "dungeon" | "marketRoom" | "gameMarket" | "tavern" | "workstation" | "guild" | "blacksmith" | "animalMarket"
   casino: { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, slotSession: { machineId: null, freeSpins: 0, lockedBet: 0, mode: null }, recentWins: [] },
   mines: { rocks: {}, activeHits: {} },
   dungeon: { phases: [], activeRun: null, progress: null, floorDrops: [] },
@@ -38,6 +40,7 @@ export const S = {
 /** Server-corrected current time (ms). */
 export const now = () => Date.now() + S.offset;
 export const inv = (id) => (S.save.inv && S.save.inv[id]) || 0;
+export const storedInv = (id) => (S.save.marketStorage && S.save.marketStorage[id]) || 0;
 export const bal = (cur) => (S.save.wallet && S.save.wallet[cur]) || 0;
 export const energy = () => S.save.energy || { current: 100, max: 100, lastRegen: Date.now() };
 export const isAdExempt = () => (S.save?.adExemptUntil || 0) > Date.now();
@@ -46,6 +49,14 @@ export const equippedTool = (category) => {
   if (!id || inv(id) < 1) return null;
   return id;
 };
+export const getLocalEquippedGear = () => ({
+  pickaxe: equippedTool("pickaxe"),
+  axe: equippedTool("axe"),
+  rod: equippedTool("rod"),
+  sword: equippedTool("sword"),
+  armor: equippedTool("armor"),
+  backpack: equippedTool("backpack")
+});
 
 export function selectSeed(cropId) {
   S.selectedSeed = cropId;
@@ -56,7 +67,7 @@ export function resetState() {
   S.uid = null; S.user = null; S.profile = null;
   S.save = blankSave();
   S.players = {}; S.farm = {}; S.lands = {}; S.landOps = {}; S.landTiles = {}; S.listings = {};
-  S.buyOrders = {}; S.billboardAds = {};
+  S.buyOrders = {}; S.billboardAds = {}; S.groundDrops = {};
   S.mapEditMode = false;
   S.currentCity = "kwanza_central";
   S.room = "world";

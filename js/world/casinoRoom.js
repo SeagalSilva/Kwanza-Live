@@ -1,7 +1,7 @@
 // Walkable interior room for the Casa de Apostas (Betting House).
 // Contains 4 NPCs with overhead speech bubbles, 12+4 Roulette table, 10 grouped Slot Machines (4 + 4 + 2), and Exit Door.
 import { TILE } from "../config.js";
-import { S } from "../state.js";
+import { S, getLocalEquippedGear } from "../state.js";
 import { t } from "../i18n.js";
 import { SLOT_MACHINES, occupySlotMachine, startCasinoSync, stopCasinoSync } from "../systems/casino.js";
 import { playEnterBuilding } from "../systems/audio.js";
@@ -11,6 +11,7 @@ import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawSpeechBubble } from "./renderer.js";
+import { drawGroundDrops } from "./groundDropVisuals.js";
 
 export const CASINO_W = 24;
 export const CASINO_H = 16;
@@ -533,7 +534,8 @@ export function renderCasinoRoom(ctx, view, g, drawOtherHelpers) {
       draw: () => drawCharacter(ctx, n.x * TILE, n.y * TILE, n.look, {
         dir: n.dir,
         phase: (g.time || 0) * 0.7 + i * 1.3,
-        emotion: emo
+        emotion: emo,
+        npcRole: "dealer"
       })
     });
   }
@@ -542,7 +544,7 @@ export function renderCasinoRoom(ctx, view, g, drawOtherHelpers) {
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, drawOtherHelpers.sanitizeLook(o.p.look), {
-        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, equipped: o.p.eq
       })
     });
   }
@@ -550,11 +552,12 @@ export function renderCasinoRoom(ctx, view, g, drawOtherHelpers) {
   entities.push({
     y: g.me.y * TILE,
     draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, drawOtherHelpers.myLook, {
-      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving
+      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, equipped: getLocalEquippedGear()
     })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawGroundDrops(ctx, "casino", TILE, nowTime, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
 
   // Labels & Zone Headers
   pill(ctx, `🎡 ${t("cas.rouletteTable")}`, (ROULETTE_TABLE.x + ROULETTE_TABLE.w / 2) * TILE, (ROULETTE_TABLE.y - 0.35) * TILE, {

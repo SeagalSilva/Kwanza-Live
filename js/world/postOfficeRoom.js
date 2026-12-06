@@ -1,13 +1,14 @@
 // Walkable interior room for the Post Office ("Correios").
 // Features postal clerk NPC, mailboxes, parcel desk, and gift-mailing station.
 import { TILE } from "../config.js";
-import { S } from "../state.js";
+import { S, getLocalEquippedGear } from "../state.js";
 import { t } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
+import { drawGroundDrops } from "./groundDropVisuals.js";
 
 export const POSTOFFICE_W = 18;
 export const POSTOFFICE_H = 14;
@@ -256,7 +257,7 @@ export function renderPostOfficeRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
   entities.push({
     y: POSTOFFICE_NPC.y * TILE,
     draw: () => drawCharacter(ctx, POSTOFFICE_NPC.x * TILE, POSTOFFICE_NPC.y * TILE, POSTOFFICE_NPC.look, {
-      dir: POSTOFFICE_NPC.dir, phase: (time || nowMs / 1000) * 0.7, moving: false, emotion: postEmotion
+      dir: POSTOFFICE_NPC.dir, phase: (time || nowMs / 1000) * 0.7, moving: false, emotion: postEmotion, npcRole: "post"
     })
   });
 
@@ -268,18 +269,19 @@ export function renderPostOfficeRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
-        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, actNowMs)
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, actNowMs), equipped: o.p.eq
       })
     });
   }
   entities.push({
     y: g.me.y * TILE,
     draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
-      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, actNowMs)
+      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, actNowMs), equipped: getLocalEquippedGear()
     })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawGroundDrops(ctx, "postOffice", TILE, actNowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
   drawActionEffects(ctx, "postOffice", actNowMs);
 
   // NPC badge, emotion & speech bubble

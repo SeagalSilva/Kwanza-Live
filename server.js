@@ -17,9 +17,11 @@ import captchaRoutes, { handleFaucetReturn } from "./server/routes/captcha.js";
 import restaurantRoutes from "./server/routes/restaurant.js";
 import durabilityRoutes from "./server/routes/durabilityRoutes.js";
 import rewardsRoutes from "./server/routes/rewards.js";
+import dropsRoutes from "./server/routes/drops.js";
 import { requireMatchingIdentity } from "./server/middleware/auth.js";
 import { settleAllExpiredWorkstationShifts } from "./server/services/workstationShift.js";
 import { settlePastDailyPools } from "./server/services/dailyPool.js";
+import { pruneExpiredDrops } from "./server/services/groundDrops.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,6 +49,7 @@ app.use("/api/captcha", captchaRoutes);
 app.use("/api/restaurant", restaurantRoutes);
 app.use("/api/durability", durabilityRoutes);
 app.use("/api/rewards", rewardsRoutes);
+app.use("/api/drops", dropsRoutes);
 
 // Lightweight AdsLab captcha return page (avoids reloading full game)
 app.get(["/faucet", "/faucet/"], handleFaucetReturn);
@@ -87,6 +90,7 @@ if (process.env.VERCEL !== "1") {
       const now = Date.now();
       settleAllExpiredWorkstationShifts(now);
       settlePastDailyPools(now);
+      pruneExpiredDrops(now);
     } catch (err) {
       console.warn("[pools] Scheduled settlement error:", err?.message || err);
     }

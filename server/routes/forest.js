@@ -17,11 +17,11 @@ import { getToolDurability, consumeToolDurability } from "../services/durability
 
 const router = Router();
 
-// Tree tiers configuration for the Forest woodcutting area:
-// - pine:     cost 3 energy, 2-3 hits. Drops 1-2 Madeira de Pinheiro + 3-9 PP
-// - oak:      cost 5 energy, 2-4 hits. Drops 1-2 Madeira de Carvalho + 8-20 PP
-// - mahogany: cost 8 energy, 3-5 hits. Drops 1-2 Madeira de Mogno + 22-48 PP (+25% random seed)
-// - elder:    cost 12 energy, 4-5 hits. Drops 1-2 Madeira Anciã + 60-130 PP (+1-2 random seeds)
+// Tree tiers configuration for the Forest woodcutting area (bare-hand baseline = 10 energy for pine):
+// - pine:     cost 10 energy, 2-3 hits. Drops 1-2 Madeira de Pinheiro + 3-9 PP
+// - oak:      cost 14 energy, 2-4 hits. Drops 1-2 Madeira de Carvalho + 8-20 PP
+// - mahogany: cost 19 energy, 3-5 hits. Drops 1-2 Madeira de Mogno + 22-48 PP (+25% random seed)
+// - elder:    cost 25 energy, 4-5 hits. Drops 1-2 Madeira Anciã + 60-130 PP (+1-2 random seeds)
 
 const CROP_IDS = ["corn", "beans", "peanut", "cassava", "banana", "pineapple"];
 const SEED_MAP = {
@@ -34,10 +34,10 @@ const SEED_MAP = {
 };
 
 export const TREE_CONFIGS = {
-  pine:     { name: "Pinheiro",      cost: 3,  minHits: 2, maxHits: 3, respawnMs: 35_000, woodId: "wood_pine" },
-  oak:      { name: "Carvalho",      cost: 5,  minHits: 2, maxHits: 4, respawnMs: 45_000, woodId: "wood_oak" },
-  mahogany: { name: "Mogno",         cost: 8,  minHits: 3, maxHits: 5, respawnMs: 65_000, woodId: "wood_mahogany" },
-  elder:    { name: "Árvore Anciã",  cost: 12, minHits: 4, maxHits: 5, respawnMs: 90_000, woodId: "wood_elder" }
+  pine:     { name: "Pinheiro",      cost: 10, minHits: 2, maxHits: 3, respawnMs: 35_000, woodId: "wood_pine" },
+  oak:      { name: "Carvalho",      cost: 14, minHits: 2, maxHits: 4, respawnMs: 45_000, woodId: "wood_oak" },
+  mahogany: { name: "Mogno",         cost: 19, minHits: 3, maxHits: 5, respawnMs: 65_000, woodId: "wood_mahogany" },
+  elder:    { name: "Árvore Anciã",  cost: 25, minHits: 4, maxHits: 5, respawnMs: 90_000, woodId: "wood_elder" }
 };
 
 export const INITIAL_TREES_COUNT = 16;
@@ -263,8 +263,9 @@ router.post("/chop", async (req, res) => {
   const cfg = TREE_CONFIGS[tree.tier] || TREE_CONFIGS.pine;
   const boundedSkill = skillBonuses && typeof skillBonuses === "object"
     ? {
-        extraToolLootPct: Math.max(0, Math.min(30, Number(skillBonuses.extraToolLootPct) || 0)),
-        extraToolPower: Math.max(0, Math.min(2, Number(skillBonuses.extraToolPower) || 0))
+        extraToolLootPct: Math.max(0, Math.min(45, Number(skillBonuses.extraToolLootPct) || 0)),
+        extraToolPower: Math.max(0, Math.min(4, Number(skillBonuses.extraToolPower) || 0)),
+        gatherEnergySave: Math.max(0, Math.min(4, Math.floor(Number(skillBonuses.gatherEnergySave) || 0)))
       }
     : null;
   const toolStats = getEffectiveActionStats("axe", cfg.cost, toolId, boundedSkill);

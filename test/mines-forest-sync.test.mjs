@@ -56,6 +56,10 @@ test("quality rock spawns and precious ores are harder and rarer", () => {
   assert.ok((counts.rare + counts.epic + counts.legendary) / N <= 0.12, "high-tier rocks should be <= 12%");
   assert.ok(counts.legendary / N <= 0.015, `legendary ratio too high: ${counts.legendary / N}`);
 
+  assert.equal(ROCK_CONFIGS.common.cost, 10, "Common stone bare-handed energy cost must be 10");
+  assert.equal(TREE_CONFIGS.pine.cost, 10, "Common wood bare-handed energy cost must be 10");
+  assert.ok(ROCK_CONFIGS.legendary.cost > ROCK_CONFIGS.epic.cost && ROCK_CONFIGS.epic.cost > ROCK_CONFIGS.common.cost);
+  assert.ok(TREE_CONFIGS.elder.cost > TREE_CONFIGS.mahogany.cost && TREE_CONFIGS.mahogany.cost > TREE_CONFIGS.pine.cost);
   assert.ok(ROCK_CONFIGS.legendary.minHits > ROCK_CONFIGS.common.minHits);
   assert.ok(ROCK_CONFIGS.epic.respawnMs > ROCK_CONFIGS.common.respawnMs);
 

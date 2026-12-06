@@ -1,5 +1,5 @@
 // Always-on heads-up display: character portrait, wallet, seed hotbar, UTC clock, sound toggle, coin FX, buttons.
-import { S, now, inv, bal, selectSeed } from "../state.js";
+import { S, now, inv, bal, selectSeed, getLocalEquippedGear } from "../state.js";
 import { on, emit } from "../bus.js";
 import { t, fmtNum } from "../i18n.js";
 import { $, esc, isTouch } from "../utils.js";
@@ -333,5 +333,10 @@ export function drawPortrait(time) {
   const c = $("#hud-portrait");
   const ctx = c.getContext("2d");
   ctx.clearRect(0, 0, c.width, c.height);
-  drawCharacter(ctx, c.width / 2, c.height - 8, sanitizeLook(S.profile.look), { dir: "down", phase: time * 2, scale: 2.4 });
+  drawCharacter(ctx, c.width / 2, c.height - 8, sanitizeLook(S.profile.look), {
+    dir: "down",
+    phase: time * 2,
+    scale: 2.4,
+    equipped: getLocalEquippedGear()
+  });
 }

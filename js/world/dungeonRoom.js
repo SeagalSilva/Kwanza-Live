@@ -1,7 +1,7 @@
 // Walkable Forest Dungeon room ("A entrada da Dungeon" - Phase 1, 10 floors + extensible themes).
 // Features real-time enemy pursuit & attacks, player HP bar, death loot dropping, and safe extraction.
 import { TILE } from "../config.js";
-import { S, energy, equippedTool } from "../state.js";
+import { S, energy, equippedTool, getLocalEquippedGear } from "../state.js";
 import { t, getLang } from "../i18n.js";
 import { getToolSpec } from "../data/tools.js";
 import { getPlayerSkillSummary } from "../systems/skills.js";
@@ -18,9 +18,11 @@ import {
 import { toast } from "../ui/toast.js";
 import { isModalOpen } from "../ui/modal.js";
 import { drawCharacter } from "./character.js";
+import { vectorToDir8 } from "./player.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawSpeechBubble } from "./renderer.js";
 import { triggerPlayerAction, getActivePlayerAction, drawActionEffects } from "./actionFx.js";
+import { drawGroundDrops } from "./groundDropVisuals.js";
 import { drawDungeonEnemy, drawPlayerDungeonHpBar, drawDungeonDropBag } from "./dungeonSprites.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
@@ -648,8 +650,7 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
 
     const dx = enemy.x + 0.5 - me.x;
     const dy = enemy.y + 0.5 - me.y;
-    if (Math.abs(dx) > Math.abs(dy)) me.dir = dx > 0 ? "right" : "left";
-    else if (Math.abs(dy) > 0.15) me.dir = dy > 0 ? "down" : "up";
+    me.dir = vectorToDir8(dx, dy, me.dir);
     triggerPlayerAction(me, "attack", {
       toolId: equippedTool("sword"),
       tx: Math.floor(enemy.x),
@@ -1362,7 +1363,7 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
       y: npc.y * TILE,
       draw: () => {
         drawCharacter(ctx, npc.x * TILE, npc.y * TILE, npc.look, {
-          dir: npc.dir, phase: nowSec * 0.7 + i, moving: false, emotion: emo
+          dir: npc.dir, phase: nowSec * 0.7 + i, moving: false, emotion: emo, npcRole: "ranger"
         });
       }
     });
@@ -1375,7 +1376,7 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
-        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, nowMs)
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, nowMs), equipped: o.p.eq
       })
     });
   }
@@ -1391,12 +1392,13 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
         ctx.restore();
       }
       drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
-        dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, nowMs)
+        dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, nowMs), equipped: getLocalEquippedGear()
       });
     }
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawGroundDrops(ctx, "dungeon", TILE, nowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
   drawActionEffects(ctx, "dungeon", nowMs);
 
   // Forest Fireflies

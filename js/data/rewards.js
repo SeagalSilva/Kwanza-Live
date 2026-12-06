@@ -106,10 +106,10 @@ export const WEEKLY_BOOST_TIERS = [
   {
     id: "weekly_1",
     tier: 1,
-    ptsRequired: 100,
+    ptsRequired: 160,
     buffLabelKey: "rew.weekBuff1",
     buffPct: 10,
-    bronze: 100,
+    bronze: 80,
     silver: 0,
     gold: 0,
     icon: "⚡"
@@ -117,10 +117,10 @@ export const WEEKLY_BOOST_TIERS = [
   {
     id: "weekly_2",
     tier: 2,
-    ptsRequired: 250,
+    ptsRequired: 400,
     buffLabelKey: "rew.weekBuff2",
     buffPct: 25,
-    bronze: 250,
+    bronze: 200,
     silver: 0,
     gold: 0,
     icon: "🔥"
@@ -128,10 +128,10 @@ export const WEEKLY_BOOST_TIERS = [
   {
     id: "weekly_3",
     tier: 3,
-    ptsRequired: 500,
+    ptsRequired: 850,
     buffLabelKey: "rew.weekBuff3",
     buffPct: 50,
-    bronze: 600,
+    bronze: 450,
     silver: 0,
     gold: 0,
     icon: "🚀"
@@ -142,10 +142,10 @@ export const MONTHLY_BOOST_TIERS = [
   {
     id: "monthly_1",
     tier: 1,
-    ptsRequired: 400,
+    ptsRequired: 650,
     buffLabelKey: "rew.monthBuff1",
     buffPct: 15,
-    bronze: 450,
+    bronze: 350,
     silver: 0,
     gold: 0,
     icon: "🌟"
@@ -153,10 +153,10 @@ export const MONTHLY_BOOST_TIERS = [
   {
     id: "monthly_2",
     tier: 2,
-    ptsRequired: 900,
+    ptsRequired: 1500,
     buffLabelKey: "rew.monthBuff2",
     buffPct: 35,
-    bronze: 900,
+    bronze: 750,
     silver: 0,
     gold: 0,
     icon: "🏅"
@@ -164,10 +164,10 @@ export const MONTHLY_BOOST_TIERS = [
   {
     id: "monthly_3",
     tier: 3,
-    ptsRequired: 1600,
+    ptsRequired: 2800,
     buffLabelKey: "rew.monthBuff3",
     buffPct: 60,
-    bronze: 1800,
+    bronze: 1400,
     silver: 0,
     gold: 0,
     icon: "💎"
@@ -175,10 +175,10 @@ export const MONTHLY_BOOST_TIERS = [
   {
     id: "monthly_4",
     tier: 4,
-    ptsRequired: 2600,
+    ptsRequired: 4500,
     buffLabelKey: "rew.monthBuff4",
     buffPct: 100,
-    bronze: 3500,
+    bronze: 2800,
     silver: 0,
     gold: 0,
     icon: "👑"

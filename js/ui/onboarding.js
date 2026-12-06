@@ -6,7 +6,7 @@ import { $, debounce } from "../utils.js";
 import { showScreen } from "./screens.js";
 import { USERNAME_RE, usernameFree, createProfile } from "../systems/profile.js";
 import { SKINS, HAIRS, SHIRTS, HAIR_STYLES, DEFAULT_LOOK } from "../data/character.js";
-import { drawCharacter } from "../world/character.js";
+import { drawCharacter, CHAR_DIRS } from "../world/character.js";
 
 let bound = false;
 let look = { ...DEFAULT_LOOK };
@@ -136,7 +136,6 @@ export function startOnboarding(user, done) {
   $("#ob-back").onclick = () => goStep(1);
   $("#ob-create").onclick = submit;
   $("#ob-preview").onclick = () => {
-    const order = ["down", "left", "up", "right"];
-    previewDir = order[(order.indexOf(previewDir) + 1) % 4];
+    previewDir = CHAR_DIRS[(CHAR_DIRS.indexOf(previewDir) + 1) % CHAR_DIRS.length];
   };
 }

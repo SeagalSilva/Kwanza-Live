@@ -1,5 +1,5 @@
 import { TILE } from "../config.js";
-import { S } from "../state.js";
+import { S, getLocalEquippedGear } from "../state.js";
 import { t, fmtNum } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { openPlayerMarket } from "../ui/modals/playerMarket.js";
@@ -7,6 +7,7 @@ import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
+import { drawGroundDrops } from "./groundDropVisuals.js";
 import { itemEmoji, itemName } from "../data/items.js";
 import { isListingExpired } from "../systems/market.js";
 import { getActiveBillboardAds, formatRemainingAdDuration, getBillboardAdEmoji } from "../data/billboard.js";
@@ -545,7 +546,8 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
       draw: () => drawCharacter(ctx, npc.x * TILE, npc.y * TILE, npc.look, {
         dir: npc.dir,
         phase: timeSec * 0.7 + i * 1.1,
-        emotion: emo
+        emotion: emo,
+        npcRole: "market"
       })
     });
   }
@@ -557,18 +559,19 @@ export function renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble 
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
-        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, actNowMs)
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, actNowMs), equipped: o.p.eq
       })
     });
   }
   entities.push({
     y: g.me.y * TILE,
     draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
-      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, actNowMs)
+      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, actNowMs), equipped: getLocalEquippedGear()
     })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawGroundDrops(ctx, "marketRoom", TILE, actNowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
   drawActionEffects(ctx, "marketRoom", actNowMs);
 
   for (const st of STALLS) {

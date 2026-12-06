@@ -7,12 +7,14 @@ import {
   RARITY_ORDER,
   TOOL_CLASSES,
   CLASS_ORDER,
+  SKILL_BRANCHES,
   SKILL_NODES,
   SKILL_NODE_IDS,
   xpForLevel,
   normalizeSkillsState,
   applySkillXp,
   canUnlockSkill,
+  getSkillUpgradeCost,
   getSkillBonuses,
   computeForgedPartRarity,
   computeAssembledToolRarity,
@@ -67,11 +69,11 @@ test("rarity and class variants parse cleanly and apply combat/gathering bonuses
   const invMap = {
     tool_pickaxe_iron: 1,
     [toolVar]: 1,
-    [partVar]: 2,
-    part_hardwood_handle: 1
+    [partVar]: 3,
+    part_hardwood_handle: 2
   };
   assert.equal(getBestOwnedTool(invMap, "pickaxe")?.id, toolVar);
-  assert.equal(countOwnedBaseItem(invMap, "part_iron_ingot"), 2);
+  assert.equal(countOwnedBaseItem(invMap, "part_iron_ingot"), 3);
   assert.equal(canCraftTool("tool_pickaxe_iron", invMap, 30), true);
 
   const eff = getEffectiveActionStats("pickaxe", 4, toolVar, { extraToolLootPct: 16, extraToolPower: 1 });
@@ -154,14 +156,28 @@ test("resolvePartConsumption respects chosen variants and falls back to highest-
   assert.deepEqual(res.usedRarities.sort(), ["common", "epic", "rare"]);
 });
 
-test("player skill tree levels up cleanly, enforces prerequisites, and grants Luck/Forge/Craft bonuses", () => {
+test("player skill tree levels up with steeper XP curve, enforces multi-point costs & prerequisites, and grants balanced multi-rank bonuses", () => {
   const start = normalizeSkillsState(undefined);
   assert.equal(start.level, 1);
   assert.equal(start.points, 1);
+  assert.equal(SKILL_BRANCHES.length, 5);
+  assert.equal(SKILL_NODE_IDS.length, 25);
+  assert.ok(xpForLevel(1) >= 1000, "Level 1 XP requirement should be significantly higher");
+  assert.ok(xpForLevel(5) > xpForLevel(1) * 4, "Higher levels must scale steeply");
 
-  // Prerequisite enforcement: tier-2 node blocked until tier-1 unlocked
-  assert.equal(canUnlockSkill(start, "forge_temper"), false);
-  assert.equal(canUnlockSkill(start, "forge_bellows"), true);
+  // Multi-point cost per category/node: start has 1 pt -> farm (1 pt) unlockable, forge (2 pts) & luck (3 pts) require more points
+  assert.equal(getSkillUpgradeCost(start, "farm_greenthumb"), 1);
+  assert.equal(getSkillUpgradeCost(start, "forge_bellows"), 2);
+  assert.equal(getSkillUpgradeCost(start, "luck_clover"), 3);
+  assert.equal(canUnlockSkill(start, "farm_greenthumb"), true);
+  assert.equal(canUnlockSkill(start, "forge_bellows"), false);
+  assert.equal(canUnlockSkill(start, "luck_clover"), false);
+
+  const richStart = normalizeSkillsState({ level: 1, xp: 0, points: 5, unlocked: {} });
+  assert.equal(canUnlockSkill(richStart, "forge_temper"), false); // prerequisite rank missing
+  assert.equal(canUnlockSkill(richStart, "forge_bellows"), true);
+  // Rank >= 5 increases upgrade cost by +1
+  assert.equal(getSkillUpgradeCost({ points: 10, unlocked: { forge_bellows: 5 } }, "forge_bellows"), 3);
 
   // Multi-level XP progression
   const xpNeeded = xpForLevel(1) + xpForLevel(2);
@@ -170,39 +186,51 @@ test("player skill tree levels up cleanly, enforces prerequisites, and grants Lu
   assert.equal(nextSkills.level, 3);
   assert.equal(nextSkills.points, 3);
 
-  // Unlock tier 1 & tier 2/3 across forge, farm, gather, combat, and luck
+  // Unlock multi-rank nodes across all 5 branches
   const custom = normalizeSkillsState({
-    level: 5,
+    level: 8,
     xp: 0,
-    points: 2,
+    points: 4,
     unlocked: {
-      forge_bellows: 2,
-      forge_temper: 1,
-      farm_greenthumb: 3,
-      farm_bounty: 2,
-      gather_prospector: 1,
-      gather_lumber: 2,
-      gather_fishing: 2,
-      combat_vigor: 2,
-      combat_striking: 2,
-      combat_cooking: 1,
-      luck_clover: 3,
-      luck_fortune: 2,
-      luck_master: 1
+      forge_bellows: 6,
+      forge_temper: 4,
+      forge_anvil: 5,
+      farm_greenthumb: 8,
+      farm_husbandry: 6,
+      farm_bounty: 4,
+      gather_prospector: 8,
+      gather_endurance: 6,
+      gather_lumber: 6,
+      gather_fishing: 4,
+      gather_hauler: 6,
+      combat_vigor: 5,
+      combat_striking: 4,
+      combat_critical: 4,
+      combat_cooking: 4,
+      luck_clover: 6,
+      luck_fortune: 4,
+      luck_master: 2
     }
   });
   assert.equal(SKILL_NODE_IDS.length, Object.keys(SKILL_NODES).length);
   const bonuses = getSkillBonuses(custom);
-  assert.ok(bonuses.luckPct > 30);
-  assert.ok(bonuses.forgeSkillRank > 3);
+  assert.ok(bonuses.luckPct >= 25 && bonuses.luckPct < 40);
+  assert.ok(bonuses.forgeSkillRank > 4);
   assert.ok(bonuses.craftSkillRank >= 5);
-  assert.equal(bonuses.extraToolPower, 1);
-  assert.equal(bonuses.extraToolLootPct, 14);
-  assert.ok(bonuses.gatherXpMult >= 1.2);
+  assert.equal(bonuses.forgeZoneBonusPct, 6);
+  assert.equal(bonuses.craftZoneBonusPct, 5);
+  assert.equal(bonuses.cropYieldBonus, 2);
+  assert.equal(bonuses.animalYieldBonus, 2);
+  assert.equal(bonuses.extraToolPower, 2);
+  assert.equal(bonuses.extraToolLootPct, 27);
+  assert.equal(bonuses.gatherEnergySave, 3);
+  assert.equal(bonuses.carryCapacityBonusKg, 9);
+  assert.ok(bonuses.gatherXpMult >= 1.25);
   assert.equal(bonuses.maxHpBonus, 50);
   assert.equal(bonuses.attackDmgBonus, 8);
-  assert.equal(bonuses.fishingBonusPct, 12);
-  assert.equal(bonuses.critChancePct, 6);
+  assert.equal(bonuses.cookingHealBonus, 12);
+  assert.equal(bonuses.fishingBonusPct, 10);
+  assert.equal(bonuses.critChancePct, 10);
 });
 
 test("Blacksmith areas are strictly separated and modal header fixes literal <svg> rendering bug", () => {

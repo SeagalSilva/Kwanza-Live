@@ -1,22 +1,36 @@
-// The Game Market (NPC): buy seed packs (min 5 seeds) with bronze coins, earn free seeds via link (5s stay), sell harvested crops for Pool Points, and allow Admin configuration.
-import { bal, inv } from "../../state.js";
+// The Game Market (NPC): buy seed packs (min 5 seeds) & backpacks, sell crops/resources for Pool Points,
+// store/withdraw items in persistent Market Storage, and allow Admin configuration.
+import { S, bal, inv, storedInv, equippedTool } from "../../state.js";
 import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { FREE_SEED_LINK } from "../../config.js";
 import { CROPS, CROP_IDS, MIN_SEED_PACK } from "../../data/crops.js";
 import { ANIMALS, ANIMAL_IDS } from "../../data/animals.js";
 import { RESOURCES, RESOURCE_IDS } from "../../data/resources.js";
+import {
+  BACKPACKS,
+  BACKPACK_IDS,
+  BASE_CARRY_CAPACITY_KG,
+  formatWeightKg,
+  getItemWeightKg,
+  getEncumbranceState
+} from "../../data/weight.js";
 import { seedId, cropItemId, itemIcon, itemName } from "../../data/items.js";
 import { money } from "../../data/currencies.js";
 import {
   buySeeds,
+  buyBackpack,
   sellCrops,
   sellResource,
+  depositMarketStorageItem,
+  withdrawMarketStorageItem,
   startFreeSeedVisit,
   getFreeSeedStatus,
   syncMarketConfigFromServer,
   updateMarketConfigAdmin
 } from "../../systems/economy.js";
+import { getPlayerSkillSummary } from "../../systems/skills.js";
+import { equipTool } from "../../systems/blacksmith.js";
 import { isAdmin } from "../../systems/government.js";
 import { toast } from "../toast.js";
 import { openModal } from "../modal.js";
@@ -48,8 +62,11 @@ function buildAnimalAdminDraft() {
   return out;
 }
 
-export function openGameMarket() {
-  let tab = "buy";
+export function openGameMarket(initialTab = "buy") {
+  const validTabs = ["buy", "sell", "storage", "backpacks", "admin"];
+  let tab = validTabs.includes(initialTab) ? initialTab : "buy";
+  let storageMode = "deposit";
+  let storageScrollTop = 0;
   let savingAdmin = false;
   let adminDraft = buildAdminDraft();
   let adminAnimalDraft = buildAnimalAdminDraft();
@@ -206,23 +223,153 @@ export function openGameMarket() {
           <button id="gm-admin-save" class="btn gold" type="button" ${savingAdmin ? "disabled" : ""}>💾 ${esc(t("gm.adminSave"))}</button>
         </div>` : "";
 
+      const silverBal = bal("silver");
+      const wornBp = equippedTool("backpack");
+      const backpacksHtml = `
+        <div class="gm-bp-banner">
+          <strong>🎒 ${esc(t("gm.backpackTitle"))}</strong>
+          <p class="muted">${esc(t("gm.backpackSub"))}</p>
+        </div>
+        <div class="gm-bp-grid">
+          ${BACKPACK_IDS.map((id) => {
+            const bp = BACKPACKS[id];
+            const ownedCount = inv(id);
+            const isEquipped = wornBp === id;
+            const canBuy = silverBal >= bp.priceSilver;
+            return `
+              <div class="gm-bp-card ${isEquipped ? "is-eq" : ""}">
+                <span class="ico-lg">${itemIcon(id)}</span>
+                <div class="grow">
+                  <div class="gm-bp-name">
+                    <strong style="color:${bp.trimColor};">${esc(t(bp.i18nKey))}</strong>
+                    ${ownedCount > 0 ? `<small class="gm-bp-owned">${esc(t("gm.backpackOwnedCount", { n: fmtNum(ownedCount) }))}</small>` : ""}
+                  </div>
+                  <small class="gm-bp-sub">${esc(t("gm.backpackCapacityLine", {
+                    bonus: bp.bonusKg,
+                    total: BASE_CARRY_CAPACITY_KG + bp.bonusKg,
+                    packW: formatWeightKg(bp.itemWeightKg)
+                  }))}</small>
+                </div>
+                <div class="btns">
+                  ${ownedCount > 0 && !isEquipped ? `<button class="btn small alt" data-eq-bp="${esc(id)}" type="button">${esc(t("inv.equip"))}</button>` : ""}
+                  ${isEquipped ? `<span class="gm-bp-active">★ ${esc(t("inv.equipped"))}</span>` : ""}
+                  <button class="btn small ${canBuy ? "gold" : ""}" data-buy-bp="${esc(id)}" type="button" ${canBuy ? "" : "disabled"}>
+                    ${money(bp.priceSilver, "silver")}
+                  </button>
+                </div>
+              </div>`;
+          }).join("")}
+        </div>`;
+
+      const invMap = S.save?.inv || {};
+      const storageMap = S.save?.marketStorage || {};
+      const skills = getPlayerSkillSummary();
+      const enc = getEncumbranceState(invMap, wornBp, skills.carryCapacityBonusKg || 0);
+
+      const storedEntries = Object.entries(storageMap)
+        .filter(([, q]) => (Number(q) || 0) > 0)
+        .sort(([a], [b]) => itemName(a).localeCompare(itemName(b)));
+      const carriedEntries = Object.entries(invMap)
+        .filter(([, q]) => (Number(q) || 0) > 0)
+        .sort(([a], [b]) => itemName(a).localeCompare(itemName(b)));
+      const storedCountTotal = storedEntries.reduce((sum, [, q]) => sum + Math.floor(Number(q) || 0), 0);
+      const weightPct = Math.min(100, Math.round(enc.percent));
+      const weightColor = enc.immobilized ? "#ff6b6b" : enc.overweight ? "#f59e0b" : "#59d17a";
+
+      const activeStorageList = storageMode === "withdraw"
+        ? (storedEntries.length === 0
+            ? `<p class="muted" style="text-align:center; padding:24px 8px;">${esc(t("gm.storageEmptyStored"))}</p>`
+            : storedEntries.map(([id, qty]) => {
+                const q = Math.floor(Number(qty) || 0);
+                const unitKg = getItemWeightKg(id);
+                const totalKg = unitKg * q;
+                return `
+                  <div class="gm-storage-row">
+                    <div class="gm-storage-item">
+                      <span class="ico-lg">${itemIcon(id)}</span>
+                      <div class="grow">
+                        <b>${esc(itemName(id))}</b> <span class="qty">×${fmtNum(q)}</span>
+                        <small>${esc(t("gm.storageWeightInfo", { unit: formatWeightKg(unitKg), total: formatWeightKg(totalKg) }))}</small>
+                      </div>
+                    </div>
+                    <div class="gm-storage-actions">
+                      <button class="btn small alt" data-st-out="${esc(id)}" data-qty="1" type="button">${esc(t("gm.storageWithdraw"))} 1</button>
+                      ${q >= 5 ? `<button class="btn small alt" data-st-out="${esc(id)}" data-qty="5" type="button">×5</button>` : ""}
+                      ${q >= 10 ? `<button class="btn small alt" data-st-out="${esc(id)}" data-qty="10" type="button">×10</button>` : ""}
+                      <button class="btn small gold" data-st-out="${esc(id)}" data-qty="all" type="button">${esc(t("gm.storageAll"))}</button>
+                    </div>
+                  </div>`;
+              }).join(""))
+        : (carriedEntries.length === 0
+            ? `<p class="muted" style="text-align:center; padding:24px 8px;">${esc(t("gm.storageEmptyInv"))}</p>`
+            : carriedEntries.map(([id, qty]) => {
+                const q = Math.floor(Number(qty) || 0);
+                const unitKg = getItemWeightKg(id);
+                const totalKg = unitKg * q;
+                return `
+                  <div class="gm-storage-row">
+                    <div class="gm-storage-item">
+                      <span class="ico-lg">${itemIcon(id)}</span>
+                      <div class="grow">
+                        <b>${esc(itemName(id))}</b> <span class="qty">×${fmtNum(q)}</span>
+                        <small>${esc(t("gm.storageWeightInfo", { unit: formatWeightKg(unitKg), total: formatWeightKg(totalKg) }))}</small>
+                      </div>
+                    </div>
+                    <div class="gm-storage-actions">
+                      <button class="btn small alt" data-st-in="${esc(id)}" data-qty="1" type="button">${esc(t("gm.storageDeposit"))} 1</button>
+                      ${q >= 5 ? `<button class="btn small alt" data-st-in="${esc(id)}" data-qty="5" type="button">×5</button>` : ""}
+                      ${q >= 10 ? `<button class="btn small alt" data-st-in="${esc(id)}" data-qty="10" type="button">×10</button>` : ""}
+                      <button class="btn small" data-st-in="${esc(id)}" data-qty="all" type="button">${esc(t("gm.storageAll"))}</button>
+                    </div>
+                  </div>`;
+              }).join(""));
+
+      const storageHtml = `
+        <div class="gm-storage-wrap">
+          <div class="gm-storage-banner">
+            <div class="gm-storage-banner-top">
+              <div>
+                <strong>📦 ${esc(t("gm.storageTitle"))}</strong>
+                <p class="muted">${esc(t("gm.storageSub"))}</p>
+              </div>
+              <div class="gm-storage-meta">
+                <span>🎒 ${formatWeightKg(enc.totalWeightKg)} / ${formatWeightKg(enc.maxCapacityKg)} (${Math.round(enc.percent)}%)</span>
+                <b>📦 ${fmtNum(storedCountTotal)}</b>
+              </div>
+            </div>
+            <div class="gm-storage-bar">
+              <div class="gm-storage-bar-fill" style="width:${weightPct}%; background:${weightColor};"></div>
+            </div>
+          </div>
+          <div class="gm-storage-switch">
+            <button class="${storageMode === "deposit" ? "on" : ""}" data-st-mode="deposit" type="button">
+              📤 ${esc(t("gm.storageTabDeposit"))} (${fmtNum(carriedEntries.length)})
+            </button>
+            <button class="${storageMode === "withdraw" ? "on" : ""}" data-st-mode="withdraw" type="button">
+              📥 ${esc(t("gm.storageTabWithdraw"))} (${fmtNum(storedEntries.length)})
+            </button>
+          </div>
+          <div class="gm-storage-list" id="gm-storage-list">
+            ${activeStorageList}
+          </div>
+        </div>`;
+
       let contentHtml = "";
       if (tab === "buy") contentHtml = buy;
       else if (tab === "sell") contentHtml = sell || `<p class="muted">${esc(t("gm.nothing"))}</p>`;
+      else if (tab === "storage") contentHtml = storageHtml;
+      else if (tab === "backpacks") contentHtml = backpacksHtml;
       else if (tab === "admin" && admin) contentHtml = adminHtml;
 
       body.innerHTML = `
-        <div class="balance" style="gap: 12px; flex-wrap: wrap;">
+        <div class="balance" style="gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">
           <span>${esc(t("gm.balance"))}</span>
           ${money(bal("bronze"), "bronze")}
+          ${money(silverBal, "silver")}
           ${money(bal("pp"), "pp")}
         </div>
-        <div class="tabs">
-          <button class="${tab === "buy" ? "on" : ""}" data-tab="buy" type="button">${esc(t("gm.buy"))}</button>
-          <button class="${tab === "sell" ? "on" : ""}" data-tab="sell" type="button">${esc(t("gm.sell"))}</button>
-          ${admin ? `<button class="${tab === "admin" ? "on" : ""}" data-tab="admin" type="button">⚙️ ${esc(t("gm.adminTab"))}</button>` : ""}
-        </div>
         ${contentHtml}`;
+
 
       const linkBtn = body.querySelector("#gm-free-seed-btn");
       if (linkBtn) {
@@ -328,6 +475,44 @@ export function openGameMarket() {
         if (sr && !sr.disabled) {
           sr.disabled = true;
           try { await sellResource(sr.dataset.sellRes, sr.dataset.n === "all" ? Infinity : +sr.dataset.n); } finally { sr.disabled = false; }
+          return;
+        }
+        const bpBuy = e.target.closest("[data-buy-bp]");
+        if (bpBuy && !bpBuy.disabled) {
+          bpBuy.disabled = true;
+          try { await buyBackpack(bpBuy.dataset.buyBp); } finally { if (bpBuy.isConnected) bpBuy.disabled = false; }
+          return;
+        }
+        const bpEq = e.target.closest("[data-eq-bp]");
+        if (bpEq && !bpEq.disabled) {
+          bpEq.disabled = true;
+          try { await equipTool(bpEq.dataset.eqBp); } finally { if (bpEq.isConnected) bpEq.disabled = false; }
+          return;
+        }
+        const stModeBtn = e.target.closest("[data-st-mode]");
+        if (stModeBtn) {
+          const nextMode = stModeBtn.dataset.stMode === "withdraw" ? "withdraw" : "deposit";
+          if (nextMode !== storageMode) {
+            storageMode = nextMode;
+            storageScrollTop = 0;
+            api.repaint();
+          }
+          return;
+        }
+        const stIn = e.target.closest("[data-st-in]");
+        if (stIn && !stIn.disabled) {
+          stIn.disabled = true;
+          const id = stIn.dataset.stIn;
+          const q = stIn.dataset.qty === "all" ? inv(id) : Number(stIn.dataset.qty || 1);
+          try { await depositMarketStorageItem(id, q); } finally { if (stIn.isConnected) stIn.disabled = false; }
+          return;
+        }
+        const stOut = e.target.closest("[data-st-out]");
+        if (stOut && !stOut.disabled) {
+          stOut.disabled = true;
+          const id = stOut.dataset.stOut;
+          const q = stOut.dataset.qty === "all" ? storedInv(id) : Number(stOut.dataset.qty || 1);
+          try { await withdrawMarketStorageItem(id, q); } finally { if (stOut.isConnected) stOut.disabled = false; }
         }
       };
     }

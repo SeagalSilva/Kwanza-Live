@@ -12,6 +12,7 @@ import { tickForestAutoExit, stopForestSync } from "./world/forestRoom.js";
 import { mapSize } from "./world/map.js";
 import { isMapEditMode, getDragState, startDrag, moveDrag, endDrag, exitMapEditMode } from "./world/editor.js";
 import { startPresence, stopPresence, publishPosition, isFresh } from "./systems/presence.js";
+import { startGroundDropsSync, stopGroundDropsSync } from "./systems/groundDrops.js";
 import { stopCasinoSync, releaseSlotMachine } from "./systems/casino.js";
 import { drawPortrait, setInteractLabel, resetInteractLabel } from "./ui/hud.js";
 import { closeModal } from "./ui/modal.js";
@@ -68,6 +69,7 @@ export function startGame() {
 
   setInputActive(true);
   startPresence(me);
+  startGroundDropsSync();
   initGameAdSign();
   running = true;
   last = performance.now();
@@ -83,6 +85,7 @@ export function stopGame() {
   stopForestSync();
   releaseSlotMachine();
   stopGameAdSign();
+  stopGroundDropsSync();
   S.room = "world";
   closeModal();
   stopPresence();

@@ -1,7 +1,10 @@
 // What happens when the player presses E / taps the action button / taps the world.
 import { S, equippedTool } from "../state.js";
-import { t } from "../i18n.js";
-import { me, DIRV } from "./player.js";
+import { t, fmtNum } from "../i18n.js";
+import { itemName } from "../data/items.js";
+import { pickupGroundDrop } from "../systems/groundDrops.js";
+import { findNearbyGroundDrop, findGroundDropAtPoint } from "./groundDropVisuals.js";
+import { me, DIRV, vectorToDir8 } from "./player.js";
 import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, adSignAtWorld, getForestExit, isBlockedStatic } from "./map.js";
 import { exitMapEditMode } from "./editor.js";
 import {
@@ -67,6 +70,15 @@ import {
   handleMarketTap,
   tickMarketPending
 } from "./marketRoom.js";
+import {
+  enterGameMarketRoom,
+  exitGameMarketRoom,
+  computeGameMarketFocus,
+  focusLabelGameMarket,
+  performGameMarketAction,
+  handleGameMarketTap,
+  tickGameMarketPending
+} from "./gameMarketRoom.js";
 import {
   enterPostOfficeRoom,
   exitPostOfficeRoom,
@@ -216,6 +228,11 @@ function handleLeaveMarket() {
   exitMarketRoom(me, b);
 }
 
+function handleLeaveGameMarket() {
+  const b = BUILDINGS.find((x) => x.id === "gameMarket");
+  exitGameMarketRoom(me, b);
+}
+
 function handleLeavePostOffice() {
   const b = BUILDINGS.find((x) => x.id === "postOffice");
   exitPostOfficeRoom(me, b);
@@ -223,14 +240,28 @@ function handleLeavePostOffice() {
 
 /** Best thing to interact with right now (or null). */
 export function computeFocus() {
-  if (S.room === "casino") return computeCasinoFocus(me);
-  if (S.room === "mines") return computeMinesFocus(me);
-  if (S.room === "dungeon") return computeDungeonFocus(me);
-  if (S.room === "workstation") return computeWorkstationFocus(me);
-  if (S.room === "forest") return computeForestFocus(me);
-  if (S.room === "blacksmith") return computeBlacksmithFocus(me);
-  if (S.room === "marketRoom") return computeMarketFocus(me);
-  if (S.room === "postOffice") return computePostOfficeFocus(me);
+  const room = S.room || "world";
+  const closeDrop = findNearbyGroundDrop(me.x, me.y, room, 0.85);
+  if (closeDrop) {
+    return { kind: "groundDrop", dropId: closeDrop.id, drop: closeDrop };
+  }
+
+  let roomFocus = null;
+  if (room === "casino") roomFocus = computeCasinoFocus(me);
+  else if (room === "mines") roomFocus = computeMinesFocus(me);
+  else if (room === "dungeon") roomFocus = computeDungeonFocus(me);
+  else if (room === "workstation") roomFocus = computeWorkstationFocus(me);
+  else if (room === "forest") roomFocus = computeForestFocus(me);
+  else if (room === "blacksmith") roomFocus = computeBlacksmithFocus(me);
+  else if (room === "marketRoom") roomFocus = computeMarketFocus(me);
+  else if (room === "gameMarket") roomFocus = computeGameMarketFocus(me);
+  else if (room === "postOffice") roomFocus = computePostOfficeFocus(me);
+
+  if (room !== "world") {
+    if (roomFocus) return roomFocus;
+    const nearDrop = findNearbyGroundDrop(me.x, me.y, room, 1.35);
+    return nearDrop ? { kind: "groundDrop", dropId: nearDrop.id, drop: nearDrop } : null;
+  }
 
   const v = DIRV[me.dir];
   const probes = [[me.x + v[0] * 0.8, me.y + v[1] * 0.8], [me.x, me.y]];
@@ -275,11 +306,20 @@ export function computeFocus() {
       }
     }
   }
+  const nearDrop = findNearbyGroundDrop(me.x, me.y, "world", 1.35);
+  if (nearDrop) {
+    return { kind: "groundDrop", dropId: nearDrop.id, drop: nearDrop };
+  }
   return null;
 }
 
 export function focusLabel(f) {
   if (!f) return null;
+  if (f.kind === "groundDrop") {
+    const qty = Number(f.drop?.qty) || 1;
+    const label = `${itemName(f.drop?.itemId)}${qty > 1 ? ` ×${fmtNum(qty)}` : ""}`;
+    return `📦 ${t("act.pickupDrop", { item: label })}`;
+  }
   if (S.room === "casino") return focusLabelCasino(f);
   if (S.room === "mines") return focusLabelMines(f);
   if (S.room === "dungeon") return focusLabelDungeon(f);
@@ -287,6 +327,7 @@ export function focusLabel(f) {
   if (S.room === "forest") return focusLabelForest(f);
   if (S.room === "blacksmith") return focusLabelBlacksmith(f);
   if (S.room === "marketRoom") return focusLabelMarket(f);
+  if (S.room === "gameMarket") return focusLabelGameMarket(f);
   if (S.room === "postOffice") return focusLabelPostOffice(f);
   if (f.kind === "building") return t("act.open", { place: t(`place.${f.id}`) });
   if (f.kind === "land") return t("act.viewLand", { id: f.id });
@@ -309,6 +350,9 @@ export function focusLabel(f) {
 
 export function perform(f) {
   if (!f) return;
+  if (f.kind === "groundDrop") {
+    return pickupGroundDrop(f.dropId);
+  }
   if (S.room === "casino") {
     return performCasinoAction(f, handleLeaveCasino);
   }
@@ -330,6 +374,9 @@ export function perform(f) {
   if (S.room === "marketRoom") {
     return performMarketAction(f, handleLeaveMarket);
   }
+  if (S.room === "gameMarket") {
+    return performGameMarketAction(f, handleLeaveGameMarket, openGameMarket);
+  }
   if (S.room === "postOffice") {
     return performPostOfficeAction(f, handleLeavePostOffice, openPostOffice);
   }
@@ -341,7 +388,7 @@ export function perform(f) {
     if (f.id === "casino") return enterCasinoWithConfirmation();
     if (f.id === "mines") return enterMinesWithConfirmation(me, exitMapEditMode);
     playEnterBuilding();
-    if (f.id === "gameMarket") return openGameMarket();
+    if (f.id === "gameMarket") return enterGameMarketRoom(me, exitMapEditMode);
     if (f.id === "bazaar") return enterMarketRoom(me, exitMapEditMode);
     if (f.id === "workstation") return enterWorkstationRoom(me, exitMapEditMode);
     if (f.id === "government") return openGovernment();
@@ -371,12 +418,19 @@ export function perform(f) {
   }
   // face the tile
   const dx = f.tx + 0.5 - me.x, dy = f.ty + 0.5 - me.y;
-  if (Math.abs(dx) > Math.abs(dy)) me.dir = dx > 0 ? "right" : "left"; else if (Math.abs(dy) > 0.2) me.dir = dy > 0 ? "down" : "up";
+  me.dir = vectorToDir8(dx, dy, me.dir);
   interactTile(f.scope, f.key, me);
 }
 
 /** Tap/click on the world at tile coords (wx, wy). */
 export function handleTap(wx, wy) {
+  const dropHit = findGroundDropAtPoint(wx, wy, S.room || "world", 0.72);
+  if (dropHit) {
+    me.target = { x: dropHit.x, y: dropHit.y };
+    me.pending = { kind: "groundDrop", dropId: dropHit.id };
+    return;
+  }
+
   if (S.room === "casino") return handleCasinoTap(wx, wy, me);
   if (S.room === "mines") return handleMinesTap(wx, wy, me);
   if (S.room === "dungeon") return handleDungeonTap(wx, wy, me);
@@ -384,6 +438,7 @@ export function handleTap(wx, wy) {
   if (S.room === "forest") return handleForestTap(wx, wy, me);
   if (S.room === "blacksmith") return handleBlacksmithTap(wx, wy, me);
   if (S.room === "marketRoom") return handleMarketTap(wx, wy, me);
+  if (S.room === "gameMarket") return handleGameMarketTap(wx, wy, me);
   if (S.room === "postOffice") return handlePostOfficeTap(wx, wy, me);
 
   const tx = Math.floor(wx), ty = Math.floor(wy), key = `${tx}_${ty}`;
@@ -452,6 +507,21 @@ export function handleTap(wx, wy) {
 
 /** Run the pending tap action once the player is close enough. */
 export function tickPending() {
+  if (me.pending?.kind === "groundDrop") {
+    const drop = S.groundDrops?.[me.pending.dropId];
+    if (!drop) {
+      me.pending = null;
+      return;
+    }
+    if (Math.hypot(me.x - drop.x, me.y - drop.y) <= 1.25) {
+      const dropId = drop.id;
+      me.pending = null;
+      me.target = null;
+      pickupGroundDrop(dropId);
+    }
+    return;
+  }
+
   if (S.room === "casino") return tickCasinoPending(me, handleLeaveCasino);
   if (S.room === "mines") return tickMinesPending(me, handleLeaveMines);
   if (S.room === "dungeon") return tickDungeonPending(me, handleLeaveDungeon);
@@ -459,6 +529,7 @@ export function tickPending() {
   if (S.room === "forest") return tickForestPending(me, handleLeaveForest);
   if (S.room === "blacksmith") return tickBlacksmithPending(me, handleLeaveBlacksmith, BLACKSMITH_MODALS);
   if (S.room === "marketRoom") return tickMarketPending(me, handleLeaveMarket);
+  if (S.room === "gameMarket") return tickGameMarketPending(me, handleLeaveGameMarket, openGameMarket);
   if (S.room === "postOffice") return tickPostOfficePending(me, handleLeavePostOffice, openPostOffice);
 
   const p = me.pending;

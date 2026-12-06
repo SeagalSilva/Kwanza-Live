@@ -1,4 +1,5 @@
 export function toast(msg, kind = "info", ms = 2600) {
+  if (typeof document === "undefined") return;
   const root = document.getElementById("toast-root");
   if (!root) return;
   const el = document.createElement("div");

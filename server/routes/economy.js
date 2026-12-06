@@ -38,8 +38,10 @@ import {
 } from "../../js/data/billboard.js";
 import {
   atomicAdjustUserCurrency,
+  atomicAdjustUserInventory,
   readUserProfileFromRtdb
 } from "../services/firebaseWallet.js";
+import { getBackpackSpec } from "../../js/data/weight.js";
 
 const inFlightWithdraws = new Set();
 
@@ -103,7 +105,12 @@ function ensureGameMarketSellCounts() {
   return dbState.dailyPool.gameMarketSellCounts;
 }
 
-export function createEconomyRouter({ verifyCaptcha = verifyAdsLabToken } = {}) {
+export function createEconomyRouter({
+  verifyCaptcha = verifyAdsLabToken,
+  resolveAuth = resolveOptionalFirebaseUid,
+  adjustCurrency = atomicAdjustUserCurrency,
+  adjustInventory = atomicAdjustUserInventory
+} = {}) {
   const router = Router();
 
   router.get("/market-config", async (req, res) => {
@@ -466,6 +473,71 @@ router.post("/validate-exchange", async (req, res) => {
     return res.status(403).json({ allowed: false, error: captchaCheck?.error || "Captcha não resolvido" });
   }
   res.json({ allowed: true, cost: rule.cost, gain: rule.gain });
+});
+
+// Buy a backpack strictly with Silver coins (50+ Silver)
+router.post("/buy-backpack", async (req, res) => {
+  const { uid: rawUid, backpackId, currency } = req.body || {};
+  if (!rawUid) {
+    return res.status(400).json({ success: false, allowed: false, error: "UID required" });
+  }
+  if (currency !== undefined && currency !== "silver") {
+    return res.status(400).json({
+      success: false,
+      allowed: false,
+      errorCode: "SILVER_ONLY",
+      error: "As mochilas só podem ser compradas com moedas de prata."
+    });
+  }
+  const bp = getBackpackSpec(backpackId);
+  if (!bp) {
+    return res.status(400).json({ success: false, allowed: false, error: "Mochila inválida." });
+  }
+
+  const auth = await resolveAuth(req, rawUid);
+  if (!auth.verified || !auth.idToken) {
+    return res.status(401).json({ success: false, allowed: false, error: "Autenticação obrigatória." });
+  }
+  const uid = auth.uid;
+
+  const debit = await adjustCurrency(uid, auth.idToken, "silver", -bp.priceSilver);
+  if (!debit.ok) {
+    if (debit.errorCode === "INSUFFICIENT_FUNDS") {
+      return res.status(400).json({
+        success: false,
+        allowed: false,
+        errorCode: "INSUFFICIENT_SILVER",
+        needed: bp.priceSilver,
+        currentSilver: debit.current,
+        error: "Moedas de prata insuficientes."
+      });
+    }
+    return res.status(502).json({
+      success: false,
+      allowed: false,
+      error: debit.error || "Falha ao debitar moedas de prata."
+    });
+  }
+
+  const invCredit = await adjustInventory(uid, auth.idToken, bp.id, 1);
+  if (!invCredit.ok) {
+    await adjustCurrency(uid, auth.idToken, "silver", bp.priceSilver).catch(() => {});
+    return res.status(502).json({
+      success: false,
+      allowed: false,
+      error: invCredit.error || "Falha ao entregar mochila no inventário."
+    });
+  }
+
+  return res.json({
+    success: true,
+    allowed: true,
+    backpack: bp,
+    currency: "silver",
+    priceSilver: bp.priceSilver,
+    newSilver: debit.current,
+    newQty: invCredit.current
+  });
 });
 
 function extractWithdrawIp(req) {

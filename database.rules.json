@@ -26,6 +26,9 @@
           },
           "inv": {
             "$item": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+          },
+          "marketStorage": {
+            "$item": { ".validate": "newData.isNumber() && newData.val() >= 0" }
           }
         },
         "inbox": {

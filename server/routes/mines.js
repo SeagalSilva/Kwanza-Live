@@ -20,11 +20,11 @@ const router = Router();
 // Rock tiers configuration (Pool Points and named ores ONLY — no seeds):
 // Quality rocks and precious ores (Prata, Ouro, Diamante) are significantly rarer and tougher.
 export const ROCK_CONFIGS = {
-  common:    { name: "Comum",    cost: 3,  minHits: 2, maxHits: 3, respawnMs: 150_000, emoji: "🪨" },
-  uncommon:  { name: "Incomum",  cost: 5,  minHits: 3, maxHits: 5, respawnMs: 210_000, emoji: "🗿" },
-  rare:      { name: "Rara",     cost: 8,  minHits: 4, maxHits: 6, respawnMs: 300_000, emoji: "💎" },
-  epic:      { name: "Épica",    cost: 12, minHits: 6, maxHits: 8, respawnMs: 480_000, emoji: "🔮" },
-  legendary: { name: "Lendária", cost: 16, minHits: 8, maxHits: 10, respawnMs: 720_000, emoji: "🌟" }
+  common:    { name: "Comum",    cost: 10, minHits: 2, maxHits: 3, respawnMs: 150_000, emoji: "🪨" },
+  uncommon:  { name: "Incomum",  cost: 14, minHits: 3, maxHits: 5, respawnMs: 210_000, emoji: "🗿" },
+  rare:      { name: "Rara",     cost: 19, minHits: 4, maxHits: 6, respawnMs: 300_000, emoji: "💎" },
+  epic:      { name: "Épica",    cost: 25, minHits: 6, maxHits: 8, respawnMs: 480_000, emoji: "🔮" },
+  legendary: { name: "Lendária", cost: 32, minHits: 8, maxHits: 10, respawnMs: 720_000, emoji: "🌟" }
 };
 
 export const MAX_ROCKS = 20;
@@ -269,8 +269,9 @@ router.post("/hit", async (req, res) => {
   const cfg = ROCK_CONFIGS[rock.tier] || ROCK_CONFIGS.common;
   const boundedSkill = skillBonuses && typeof skillBonuses === "object"
     ? {
-        extraToolLootPct: Math.max(0, Math.min(30, Number(skillBonuses.extraToolLootPct) || 0)),
-        extraToolPower: Math.max(0, Math.min(2, Number(skillBonuses.extraToolPower) || 0))
+        extraToolLootPct: Math.max(0, Math.min(45, Number(skillBonuses.extraToolLootPct) || 0)),
+        extraToolPower: Math.max(0, Math.min(4, Number(skillBonuses.extraToolPower) || 0)),
+        gatherEnergySave: Math.max(0, Math.min(4, Math.floor(Number(skillBonuses.gatherEnergySave) || 0)))
       }
     : null;
   const toolStats = getEffectiveActionStats("pickaxe", cfg.cost, toolId, boundedSkill);

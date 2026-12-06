@@ -1,6 +1,52 @@
-// Procedural character drawing, used by the world, the HUD portrait and the creator.
+// Procedural 8-direction character & NPC renderer with sculpted chibi-RPG proportions,
+// layered shading, expressive faces, role attire, and visible equipped gear.
 import { SKINS, HAIRS, SHIRTS } from "../data/character.js";
 import { TOOLS } from "../data/tools.js";
+import { getBackpackSpec } from "../data/weight.js";
+
+export const CHAR_DIRS = [
+  "down",
+  "down-left",
+  "left",
+  "up-left",
+  "up",
+  "up-right",
+  "right",
+  "down-right"
+];
+
+const DIAG = Math.SQRT1_2;
+
+export const DIRV = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+  "up-left": [-DIAG, -DIAG],
+  "up-right": [DIAG, -DIAG],
+  "down-left": [-DIAG, DIAG],
+  "down-right": [DIAG, DIAG]
+};
+
+const DIR8_OCTANTS = [
+  "right",
+  "down-right",
+  "down",
+  "down-left",
+  "left",
+  "up-left",
+  "up",
+  "up-right"
+];
+
+export function vectorToDir8(dx, dy, fallback = "down") {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001)) {
+    return fallback;
+  }
+  const angle = Math.atan2(dy, dx);
+  const idx = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+  return DIR8_OCTANTS[idx] || fallback;
+}
 
 function shadeHex(hex, amt) {
   const m = String(hex || "").replace("#", "");
@@ -13,34 +59,80 @@ function shadeHex(hex, amt) {
   return `rgb(${r},${g},${b})`;
 }
 
+export function parseCharDir(dir) {
+  const d = CHAR_DIRS.includes(dir) ? dir : "down";
+  const isUp = d === "up" || d === "up-left" || d === "up-right";
+  const isDown = !isUp && (d === "down" || d === "down-left" || d === "down-right");
+  const isLeft = d === "left" || d === "up-left" || d === "down-left";
+  const isRight = d === "right" || d === "up-right" || d === "down-right";
+  const isDiag = (isUp || isDown) && (isLeft || isRight);
+  const isPureSide = !isUp && !isDown && (isLeft || isRight);
+  const hx = isLeft ? (isPureSide ? -1 : -DIAG) : isRight ? (isPureSide ? 1 : DIAG) : 0;
+  return { d, isUp, isDown, isLeft, isRight, isDiag, isPureSide, hx };
+}
+
+function resolveToolMeta(id) {
+  if (!id || typeof id !== "string") return null;
+  const baseId = id.split("--")[0];
+  return TOOLS[baseId] || null;
+}
+
 /**
  * Draw a character with its feet at (x, y).
- * opts: { dir: 'down'|'up'|'left'|'right', phase, moving, scale, action, emotion }
+ * opts: {
+ *   dir: 8-way direction string,
+ *   phase, moving, scale, action, emotion,
+ *   npcRole: optional ('market'|'blacksmith'|'miner'|'dealer'|'post'|'ranger'|'gov'),
+ *   equipped: optional { sword, armor, backpack, pickaxe, axe, rod }
+ * }
  */
-export function drawCharacter(ctx, x, y, look, opts = {}) {
-  const { dir = "down", phase = 0, moving = false, scale = 1, action = null, emotion = null } = opts;
+export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
+  const {
+    dir = "down",
+    phase = 0,
+    moving = false,
+    scale = 1,
+    action = null,
+    emotion = null,
+    npcRole = null,
+    equipped = null
+  } = opts;
+
+  const dInfo = parseCharDir(dir);
+  const { isUp, isDown, isLeft, isRight, isDiag, isPureSide, hx } = dInfo;
+
   const emoKey = typeof emotion === "string" ? emotion : (emotion?.key || null);
   const eyeStyle = typeof emotion === "object" && emotion ? emotion.eyeStyle : null;
-  const skin = SKINS[look.skin] ?? SKINS[0];
-  const skinDark = shadeHex(skin, -24);
-  const skinLight = shadeHex(skin, 14);
-  const hair = HAIRS[look.hairColor] ?? HAIRS[0];
-  const hairDark = shadeHex(hair, -22);
-  const hairLight = shadeHex(hair, 28);
-  const shirt = SHIRTS[look.shirt] ?? SHIRTS[0];
-  const shirtDark = shadeHex(shirt, -26);
-  const shirtLight = shadeHex(shirt, 22);
-  const style = look.hairStyle | 0;
 
-  const swing = moving ? Math.sin(phase) * 2.8 : 0;
-  const armSwing = moving ? Math.sin(phase) * 2.2 : 0;
+  const skin = SKINS[look.skin] ?? SKINS[0];
+  const skinDark = shadeHex(skin, -26);
+  const skinMidShadow = shadeHex(skin, -14);
+  const skinLight = shadeHex(skin, 18);
+  const hair = HAIRS[look.hairColor] ?? HAIRS[0];
+  const hairDark = shadeHex(hair, -28);
+  const hairLight = shadeHex(hair, 34);
+
+  const resolvedRole = npcRole || look.npcRole || null;
+  let shirt = SHIRTS[look.shirt] ?? SHIRTS[0];
+  if (resolvedRole === "dealer") shirt = "#1c222b";
+  else if (resolvedRole === "blacksmith") shirt = "#633224";
+  else if (resolvedRole === "miner") shirt = "#355674";
+  else if (resolvedRole === "ranger") shirt = "#2a6340";
+  const shirtDark = shadeHex(shirt, -30);
+  const shirtLight = shadeHex(shirt, 26);
+  const style = (look.hairStyle | 0);
+
+  const walkSin = moving ? Math.sin(phase) : 0;
+  const swing = moving ? walkSin * 3.0 : 0;
+  const hairSway = moving ? Math.sin(phase * 0.9) * 0.7 : Math.sin(phase * 0.45) * 0.2;
   const actKind = action && action.kind ? action.kind : null;
   const actT = actKind ? Math.max(0, Math.min(1, Number(action.t) || 0)) : 0;
 
   let actionBob = 0;
   let leanX = 0;
   let bodyTilt = 0;
-  const faceDirSign = dir === "left" ? -1 : dir === "right" ? 1 : 0;
+  const faceDirSign = isLeft ? -1 : isRight ? 1 : 0;
+
   if (actKind === "plant") {
     const crouch = Math.sin(actT * Math.PI);
     actionBob = -crouch * 2.8;
@@ -92,10 +184,29 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
   const emoBob = !actKind && (emoKey === "excited" || emoKey === "coins" || emoKey === "chatty")
     ? Math.abs(Math.sin(phase * 1.4)) * 0.85
     : 0;
-  const bob = (moving ? Math.abs(Math.sin(phase)) * 1.6 : Math.sin(phase * 0.6) * 0.35) + actionBob + emoBob;
-  const side = dir === "left" || dir === "right";
-  const sx = dir === "left" ? -1.4 : dir === "right" ? 1.4 : 0;
-  const outline = "rgba(18,14,12,0.78)";
+  const walkBob = moving ? Math.abs(walkSin) * (isDiag ? 1.45 : isPureSide ? 1.5 : 1.65) : Math.sin(phase * 0.6) * 0.32;
+  const bob = walkBob + actionBob + emoBob;
+
+  // Harmonized 8-direction proportions & perspective anchors
+  const torsoW = isPureSide ? 11.2 : isDiag ? 13.0 : 14.6;
+  const torsoCx = isPureSide ? hx * 0.45 : hx * 0.35;
+  const headCx = isPureSide ? hx * 1.1 : hx * 0.85;
+  const neckCx = (torsoCx + headCx) * 0.5;
+  const chestCx = torsoCx + hx * 1.55;
+  const headRx = isPureSide ? 7.05 : isDiag ? 7.35 : 7.65;
+  const headRy = 8.0;
+  const sx = headCx; // Alias for head/crown overlays
+
+  // Exact 3D -> 2D depth sign for diagonal views:
+  // down-right (-1 = left on screen is closer), down-left (+1), up-right (+1), up-left (-1)
+  const nearSign = isDiag ? ((isDown ? -1 : 1) * (isRight ? 1 : -1)) : 1;
+  const dirSign = isLeft ? -1 : 1;
+  const outline = "rgba(18,13,11,0.86)";
+
+  const bpSpec = getBackpackSpec(equipped?.backpack);
+  const swordMeta = resolveToolMeta(equipped?.sword);
+  const armorMeta = resolveToolMeta(equipped?.armor);
+  const heldToolMeta = resolveToolMeta(equipped?.pickaxe || equipped?.axe || equipped?.rod);
 
   const rrect = (rx, ry, w, h, r, fill, stroke = null, lw = 0.85) => {
     ctx.fillStyle = fill;
@@ -122,92 +233,241 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     }
   };
 
+  const drawBackpackBody = (bxPack, byPack, w, h, showFrontDetail = true) => {
+    if (!bpSpec) return;
+    if (!showFrontDetail || isDiag || isPureSide) {
+      rrect(bxPack + (isLeft ? w - 1.2 : -1.4), byPack + h * 0.42, 2.4, h * 0.42, 1.0, bpSpec.strapColor, outline, 0.55);
+    }
+    rrect(bxPack, byPack, w, h, 2.6, bpSpec.packColor, outline, 0.85);
+    rrect(bxPack + 0.4, byPack + 0.3, w - 0.8, h * 0.42, 2.0, bpSpec.packHi, outline, 0.55);
+    ctx.fillStyle = "rgba(255,255,255,0.2)";
+    ctx.fillRect(bxPack + 1.5, byPack + 1.1, Math.max(2, w - 3), 1.0);
+    ctx.fillStyle = bpSpec.trimColor;
+    ctx.fillRect(bxPack + 1.1, byPack + h * 0.44, Math.max(2, w - 2.2), 1.15);
+    if (showFrontDetail) {
+      rrect(bxPack + 1.5, byPack + h * 0.54, Math.max(2.6, w - 3.0), h * 0.38, 1.3, bpSpec.strapColor, outline, 0.5);
+      rrect(bxPack + w * 0.5 - 1.3, byPack + h * 0.35, 2.6, 2.3, 0.6, bpSpec.trimColor, outline, 0.45);
+      if (bpSpec.tier >= 3) {
+        rrect(bxPack + 1.0, byPack - 2.4, w - 2.0, 2.6, 1.2, "#c8a165", outline, 0.55);
+        ctx.fillStyle = "#5c3b1e";
+        ctx.fillRect(bxPack + 2.5, byPack - 2.4, 1.1, 2.6);
+        ctx.fillRect(bxPack + w - 3.6, byPack - 2.4, 1.1, 2.6);
+      }
+    }
+  };
+
+  const bx = torsoCx - torsoW / 2;
+
+  const drawSwordOnHip = () => {
+    if (!swordMeta || actKind === "attack") return;
+    ctx.save();
+    if (isUp) {
+      const backHipX = isDiag ? torsoCx - hx * 3.8 : 3.6;
+      ctx.translate(backHipX, -18.2);
+      ctx.rotate(isLeft ? -0.62 : 0.62);
+    } else if (isPureSide) {
+      ctx.translate(torsoCx - hx * 1.4, -11.3);
+      ctx.rotate(-hx * 0.86);
+    } else if (isDiag) {
+      const nearHipX = torsoCx + nearSign * (torsoW * 0.42);
+      ctx.translate(nearHipX, -11.4);
+      ctx.rotate(-nearSign * 0.72);
+    } else {
+      ctx.translate(torsoCx - 6.6, -11.5);
+      ctx.rotate(0.62);
+    }
+    // Scabbard leather + brass chape tip
+    rrect(-1.2, -1.5, 2.4, 12.2, 1.0, "#3a2213", outline, 0.65);
+    ctx.fillStyle = swordMeta.bladeColor;
+    ctx.fillRect(-1.0, 8.6, 2.0, 2.1);
+    // Crossguard, wrapped grip & faceted pommel
+    rrect(-3.1, -2.5, 6.2, 1.7, 0.65, "#f5c518", outline, 0.6);
+    rrect(-0.85, -6.1, 1.7, 3.7, 0.7, "#64371b", outline, 0.55);
+    circle(0, -6.6, 1.3, swordMeta.bladeHi, outline, 0.55);
+    ctx.restore();
+  };
+
+  const drawUtilityToolAtBelt = () => {
+    if (!heldToolMeta || actKind === "mine" || actKind === "chop" || actKind === "fish") return;
+    ctx.save();
+    if (isPureSide) {
+      ctx.translate(torsoCx + hx * 2.5, -11.4);
+      ctx.rotate(hx * 0.28);
+    } else if (isDiag) {
+      const beltSide = -nearSign;
+      ctx.translate(torsoCx + beltSide * (torsoW * 0.4), -11.4);
+      ctx.rotate(beltSide * 0.25);
+    } else {
+      ctx.translate(torsoCx + 6.4, -11.5);
+      ctx.rotate(0.25);
+    }
+    rrect(-0.85, -1.6, 1.7, 7.0, 0.65, "#784520", outline, 0.5);
+    if (heldToolMeta.category === "pickaxe") {
+      rrect(-2.8, -2.5, 5.6, 1.65, 0.6, heldToolMeta.bladeColor, outline, 0.5);
+    } else if (heldToolMeta.category === "axe") {
+      rrect(-0.4, -2.9, 3.4, 2.8, 0.7, heldToolMeta.bladeColor, outline, 0.5);
+    } else {
+      circle(0, -2.2, 1.5, heldToolMeta.bladeColor, outline, 0.5);
+    }
+    ctx.restore();
+  };
+
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  // Ground contact shadow
-  ctx.fillStyle = "rgba(0,0,0,0.22)";
-  ctx.beginPath(); ctx.ellipse(0, 0.5, 9.8, 3.8, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "rgba(0,0,0,0.24)";
-  ctx.beginPath(); ctx.ellipse(0, 0.2, 6.2, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+  // Soft two-tier ambient ground shadow
+  ctx.fillStyle = "rgba(0,0,0,0.20)";
+  ctx.beginPath(); ctx.ellipse(0, 0.7, isPureSide ? 9.2 : isDiag ? 9.8 : 10.6, 4.1, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.beginPath(); ctx.ellipse(0, 0.2, isPureSide ? 5.8 : isDiag ? 6.2 : 6.6, 2.25, 0, 0, Math.PI * 2); ctx.fill();
 
   ctx.translate(leanX, -bob);
   if (bodyTilt) ctx.rotate(bodyTilt);
 
-  // Back hair layer (afro / long)
+  // Flowing back hair layer (style 1 afro volume / style 2 long locks), shifted naturally behind turned head
+  const backHairShift = (isPureSide || isDiag) ? -hx * 1.15 : 0;
   if (style === 1) {
-    circle(sx, -29.8, 10.6, hairDark, outline, 0.9);
-    circle(sx - 4.2, -33.5, 4.4, hair);
-    circle(sx + 4.2, -33.5, 4.4, hair);
-    circle(sx, -35.2, 4.5, hair);
+    const afroRx = isPureSide ? 9.6 : isDiag ? 10.2 : 10.8;
+    circle(headCx + backHairShift, -30.2, afroRx, hairDark, outline, 0.9);
+    circle(headCx + backHairShift - 3.9, -33.9, 4.3, hair);
+    circle(headCx + backHairShift + 3.9, -33.9, 4.3, hair);
+    circle(headCx + backHairShift, -35.8, 4.5, hairLight);
   } else if (style === 2) {
-    rrect(sx - 8.6, -31.5, 17.2, 18.2, 5.5, hairDark, outline, 0.9);
+    const longW = isPureSide ? 13.2 : isDiag ? 15.2 : 17.6;
+    const longX = headCx + backHairShift - longW / 2;
+    rrect(longX + hairSway * 0.5, -31.8, longW, 19.0, 5.6, hairDark, outline, 0.9);
     ctx.fillStyle = hair;
-    ctx.fillRect(sx - 6.8, -28, 13.6, 12.5);
+    ctx.fillRect(longX + 1.6 + hairSway * 0.4, -28.5, longW - 3.2, 13.4);
+    ctx.fillStyle = hairLight;
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(longX + longW * 0.26 + hairSway * 0.4, -26.5, 2.1, 10.0);
+    ctx.globalAlpha = 1;
   }
 
-  // Legs + Boots
-  const drawLeg = (lx, h, isFront) => {
-    const pantCol = isFront ? "#2d4368" : "#223452";
-    rrect(lx, -10.5, 4.3, h, 1.5, pantCol, outline, 0.8);
-    // Boot + sole highlight
-    const by = -10.5 + h - 3.2;
-    rrect(lx - 0.5, by, 5.2, 3.4, 1.3, "#3b2416", outline, 0.8);
-    ctx.fillStyle = "#19120e";
-    ctx.fillRect(lx - 0.2, by + 2.3, 4.6, 1.0);
+  // Backpack peeking behind torso when facing down / diag-down / pure-side
+  if (bpSpec && !isUp) {
+    if (isPureSide) {
+      const packX = isRight ? bx - 5.2 : bx + torsoW - 2.4;
+      drawBackpackBody(packX, -22.2, 7.4, 11.4, false);
+    } else if (isDown && isDiag) {
+      const packW = 8.4;
+      const packX = isRight ? bx - 2.4 : bx + torsoW - packW + 2.4;
+      drawBackpackBody(packX, -22.4, packW, 11.0, false);
+    } else if (isDown) {
+      drawBackpackBody(torsoCx - 8.4, -22.4, 16.8, 10.8, false);
+    }
+  }
+
+  // Sculpted trousers, knee shading, rolled cuffs & dual-tone boots
+  const pantMain = resolvedRole === "dealer"
+    ? "#181c24"
+    : resolvedRole === "miner"
+      ? "#3d424b"
+      : resolvedRole === "ranger"
+        ? "#2c4637"
+        : "#2b4269";
+  const pantDark = shadeHex(pantMain, -24);
+  const bootLeather = resolvedRole === "dealer" ? "#1e1a18" : "#51301c";
+  const bootHi = resolvedRole === "dealer" ? "#3c3532" : "#7d4f30";
+
+  const drawLeg = (hipX, strideX, strideY, legW, legH, isFront, legRot = 0) => {
+    ctx.save();
+    ctx.translate(hipX + legW * 0.5 + strideX, -10.8 + strideY);
+    if (legRot) ctx.rotate(legRot);
+    const lx = -legW * 0.5;
+    const pantCol = isFront ? pantMain : pantDark;
+    rrect(lx, 0, legW, legH, 1.55, pantCol, outline, 0.8);
+    if (isFront) {
+      ctx.fillStyle = "rgba(255,255,255,0.13)";
+      ctx.fillRect(lx + 0.8, 1.4, 1.1, Math.max(2, legH - 4.8));
+      ctx.fillStyle = "rgba(0,0,0,0.14)";
+      ctx.fillRect(lx + 0.45, 4.6, legW - 0.9, 1.0);
+    }
+    const by = legH - 3.8;
+    if (armorMeta && isFront) {
+      rrect(lx + 0.25, by - 2.3, legW - 0.5, 2.5, 0.8, armorMeta.bladeColor, outline, 0.55);
+    }
+    rrect(lx - 0.45, by, legW + 0.9, 4.0, 1.35, bootLeather, outline, 0.8);
+    ctx.fillStyle = bootHi;
+    ctx.fillRect(lx - 0.05, by + 0.45, legW + 0.1, 1.15);
+    ctx.fillStyle = "#16100d";
+    ctx.fillRect(lx - 0.25, by + 2.8, legW + 0.5, 1.15);
+    ctx.restore();
   };
-  if (side) {
-    drawLeg(-2.3 + swing * 0.55, 10.2, false);
-    drawLeg(-2.0 - swing * 0.55, 10.2, true);
+
+  if (isPureSide) {
+    const legW = 4.2;
+    const renderSideLeg = (w, hipOffsetX, baseY, isFront) => {
+      const sxStride = hx * 2.35 * w;
+      const lift = Math.max(0, w) * 1.35;
+      const legRot = -hx * w * 0.21;
+      drawLeg(torsoCx - legW * 0.5 + hipOffsetX, sxStride, baseY - lift, legW, 10.6, isFront, legRot);
+    };
+    renderSideLeg(-walkSin, -hx * 0.35, -0.5, false);
+    renderSideLeg(walkSin, hx * 0.35, 0.25, true);
+  } else if (isDiag) {
+    const legW = 4.2;
+    const renderDiagLeg = (w, hipOffsetX, baseY, isFront) => {
+      const sxStride = hx * 2.15 * w;
+      const lift = Math.max(0, w) * 1.45;
+      const depthShift = (isDown ? 0.55 : -0.55) * w;
+      const syStride = baseY + depthShift - lift;
+      const legRot = -hx * w * 0.19;
+      drawLeg(torsoCx - legW * 0.5 + hipOffsetX, sxStride, syStride, legW, 10.6, isFront, legRot);
+    };
+    // Far leg drawn first, near leg second
+    renderDiagLeg(-walkSin, -nearSign * 2.05, -0.45, false);
+    renderDiagLeg(walkSin, nearSign * 2.05, 0.25, true);
   } else {
-    drawLeg(-5.2, 10.2 - Math.max(0, swing), true);
-    drawLeg(0.9, 10.2 - Math.max(0, -swing), true);
+    const legW = 4.5;
+    const liftL = Math.max(0, swing);
+    const liftR = Math.max(0, -swing);
+    drawLeg(torsoCx - 5.1, 0, -liftL * 0.45, legW, 10.6 - liftL * 0.55, true, 0);
+    drawLeg(torsoCx + 0.6, 0, -liftR * 0.45, legW, 10.6 - liftR * 0.55, true, 0);
   }
 
-  // Arms helper
+  // Arms rotation calculation (combines active actions + natural opposite pendulum walk swing)
   let frontArmRot = 0;
   let backArmRot = 0;
   let armRaiseY = 0;
+
   if (actKind === "plant") {
     const p = Math.sin(actT * Math.PI);
-    frontArmRot = (dir === "left" ? 0.85 : -0.85) * p;
-    backArmRot = (dir === "left" ? 0.55 : -0.55) * p;
+    frontArmRot = (isLeft ? 0.85 : -0.85) * p;
+    backArmRot = (isLeft ? 0.55 : -0.55) * p;
     armRaiseY = p * 2.2;
   } else if (actKind === "harvest") {
     const reach = actT < 0.45 ? actT / 0.45 : Math.max(0, 1 - (actT - 0.45) / 0.35);
     const lift = actT >= 0.45 ? Math.sin(((actT - 0.45) / 0.55) * Math.PI) : 0;
-    frontArmRot = (dir === "left" ? 0.75 : -0.75) * reach - lift * 0.4;
+    frontArmRot = (isLeft ? 0.75 : -0.75) * reach - lift * 0.4;
     backArmRot = -frontArmRot * 0.6;
     armRaiseY = reach * 2.2 - lift * 4.5;
   } else if (actKind === "mine" || actKind === "chop") {
-    const sgn = dir === "left" ? -1 : 1;
     if (actT < 0.40) {
       const w = actT / 0.40;
-      frontArmRot = -sgn * w * 1.45;
-      backArmRot = -sgn * w * 1.1;
+      frontArmRot = -dirSign * w * 1.45;
+      backArmRot = -dirSign * w * 1.1;
       armRaiseY = -w * 3.2;
     } else if (actT < 0.68) {
       const p = (actT - 0.40) / 0.28;
-      frontArmRot = sgn * (-1.45 + p * 2.25);
-      backArmRot = sgn * (-1.1 + p * 1.65);
+      frontArmRot = dirSign * (-1.45 + p * 2.25);
+      backArmRot = dirSign * (-1.1 + p * 1.65);
       armRaiseY = -3.2 + p * 4.4;
     } else {
       const rec = 1 - (actT - 0.68) / 0.32;
-      frontArmRot = sgn * 0.8 * rec;
-      backArmRot = sgn * 0.55 * rec;
+      frontArmRot = dirSign * 0.8 * rec;
+      backArmRot = dirSign * 0.55 * rec;
       armRaiseY = 1.2 * rec;
     }
   } else if (actKind === "attack") {
-    const sgn = dir === "left" ? -1 : 1;
     const sw = Math.sin(actT * Math.PI);
-    frontArmRot = sgn * (-1.3 + sw * 2.5);
-    backArmRot = -sgn * sw * 0.6;
+    frontArmRot = dirSign * (-1.3 + sw * 2.5);
+    backArmRot = -dirSign * sw * 0.6;
     armRaiseY = -sw * 2.4;
   } else if (actKind === "fish") {
-    const sgn = dir === "left" ? -1 : 1;
     const cast = actT < 0.35 ? actT / 0.35 : 1 - (actT - 0.35) * 0.18;
-    frontArmRot = sgn * (-0.9 + cast * 1.35);
+    frontArmRot = dirSign * (-0.9 + cast * 1.35);
     armRaiseY = -cast * 2.0;
   } else if (actKind === "wave") {
     const waveOsc = Math.sin(actT * Math.PI * 5);
@@ -222,97 +482,291 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     frontArmRot = g * 0.35;
     backArmRot = -g * 0.28;
     armRaiseY = -1.2;
+  } else if (moving) {
+    if (isPureSide) {
+      // Opposite to near leg (which steps toward hx when walkSin > 0)
+      frontArmRot = hx * walkSin * 0.46;
+      backArmRot = -hx * walkSin * 0.46;
+      armRaiseY = -Math.abs(walkSin) * 0.4;
+    } else if (isDiag) {
+      frontArmRot = hx * walkSin * 0.44;
+      backArmRot = -hx * walkSin * 0.44;
+      armRaiseY = -Math.abs(walkSin) * 0.35;
+    } else {
+      frontArmRot = -walkSin * 0.11;
+      backArmRot = walkSin * 0.11;
+    }
   }
 
-  const drawArm = (ax, yShift, rot = 0) => {
+  const armW = (isDiag || isPureSide) ? 3.4 : 3.6;
+  const drawArm = (ax, yShift, rot = 0, armored = false) => {
+    const halfW = armW * 0.5;
     ctx.save();
-    ctx.translate(ax + 1.7, -20.5 + yShift);
+    ctx.translate(ax + halfW, -20.8 + yShift);
     if (rot) ctx.rotate(rot);
-    rrect(-1.7, -1.0, 3.4, 6.2, 1.6, shirtDark, outline, 0.8);
-    rrect(-1.6, 4.3, 3.2, 3.2, 1.4, skin, outline, 0.75);
+    const sleeveCol = armorMeta && armored ? armorMeta.bladeColor : shirtDark;
+    rrect(-halfW, -1.1, armW, 6.2, 1.65, sleeveCol, outline, 0.8);
+    if (armorMeta) {
+      rrect(-halfW - 0.5, -1.9, armW + 1.0, 2.9, 1.4, armorMeta.bladeHi, outline, 0.65);
+    } else if (resolvedRole === "dealer") {
+      ctx.fillStyle = "#f2f5f7";
+      ctx.fillRect(-halfW + 0.3, 3.6, armW - 0.6, 1.2);
+    } else {
+      ctx.fillStyle = shirtLight;
+      ctx.fillRect(-halfW + 0.3, 3.4, armW - 0.6, 1.1);
+    }
+    circle(0, 6.1, 1.7, skin, outline, 0.75);
+    circle(-0.28, 5.7, 0.52, skinLight);
     ctx.restore();
   };
 
-  // Back arm when facing sideways
-  if (side) {
-    drawArm(-1.7 - sx * 0.8, -armSwing * 0.6 + armRaiseY * 0.6, backArmRot);
+  const frontWalkShiftY = (!actKind && !isPureSide && !isDiag && moving) ? -walkSin * 1.4 : 0;
+  const backWalkShiftY = (!actKind && !isPureSide && !isDiag && moving) ? walkSin * 1.4 : 0;
+  const diagFarArmX = torsoCx - nearSign * (torsoW * 0.5 + 0.25) - armW * 0.5;
+  const diagNearArmX = torsoCx + nearSign * (torsoW * 0.5 - 0.35) - armW * 0.5;
+
+  if (isPureSide) {
+    drawArm(torsoCx - armW * 0.5 - hx * 0.5, armRaiseY * 0.5, backArmRot, false);
+  } else if (isDiag) {
+    drawArm(diagFarArmX, armRaiseY, backArmRot, false);
   } else {
-    drawArm(-9.6, armSwing * 0.7 + armRaiseY, backArmRot);
-    drawArm(6.2, -armSwing * 0.7 + armRaiseY, frontArmRot);
+    drawArm(torsoCx - torsoW * 0.5 - 2.3, backWalkShiftY + armRaiseY, backArmRot, true);
+    drawArm(torsoCx + torsoW * 0.5 - 1.3, frontWalkShiftY + armRaiseY, frontArmRot, true);
   }
 
-  // Torso / Jacket / Shirt
-  const bx = -7 + sx * 0.35;
-  rrect(bx, -22.2, 14, 12.6, 3.4, shirt, outline, 0.9);
-  // Side shadow & chest highlight
+  // Sculpted Torso / Tunic with shoulder yoke & layered hemline
+  rrect(bx, -22.5, torsoW, 13.0, 3.6, shirt, outline, 0.9);
+
+  // Volumetric cylinder torso shading + upper yoke sheen
   ctx.fillStyle = shirtDark;
-  ctx.fillRect(bx + (dir === "left" ? 0.8 : 10.2), -21.2, 3, 9.2);
+  ctx.fillRect(bx + (isLeft ? 0.7 : torsoW - 3.1), -21.2, 2.4, 9.6);
   ctx.fillStyle = shirtLight;
-  ctx.globalAlpha = 0.28;
-  ctx.fillRect(bx + 2.2, -21, 5.2, 7);
+  ctx.globalAlpha = 0.30;
+  ctx.fillRect(bx + (isLeft ? torsoW * 0.35 : 1.9), -21.4, Math.min(4.6, torsoW * 0.34), 7.6);
+  ctx.fillRect(bx + 1.4, -22.1, torsoW - 2.8, 1.5);
   ctx.globalAlpha = 1;
 
-  // Shirt neckline / collar
-  if (dir !== "up") {
-    ctx.fillStyle = "rgba(255,255,255,0.28)";
+  // NPC Role attire overlays
+  if (!armorMeta && resolvedRole) {
+    if (resolvedRole === "blacksmith") {
+      rrect(bx + 1.6, -20.5, torsoW - 3.2, 10.8, 1.9, "#52301a", outline, 0.65);
+      rrect(bx + 2.8, -16.6, torsoW - 5.6, 3.6, 0.9, "#3d2211", outline, 0.45);
+      circle(bx + 2.6, -19.4, 0.65, "#f5c518");
+      circle(bx + torsoW - 2.6, -19.4, 0.65, "#f5c518");
+      ctx.strokeStyle = "#8a5a36";
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(bx + 2.2, -22.0); ctx.lineTo(bx + 3.0, -20.0);
+      ctx.moveTo(bx + torsoW - 2.2, -22.0); ctx.lineTo(bx + torsoW - 3.0, -20.0);
+      ctx.stroke();
+    } else if (resolvedRole === "market" || resolvedRole === "merchant") {
+      if (!isUp) {
+        rrect(bx + 0.8, -22.0, torsoW * 0.32, 10.4, 1.3, "#7a1f2f", outline, 0.5);
+        rrect(bx + torsoW - 0.8 - torsoW * 0.32, -22.0, torsoW * 0.32, 10.4, 1.3, "#7a1f2f", outline, 0.5);
+        circle(chestCx, -17.8, 0.9, "#f5c518");
+        circle(chestCx, -14.8, 0.9, "#f5c518");
+      }
+    } else if (resolvedRole === "dealer") {
+      if (!isUp) {
+        ctx.fillStyle = "#f2f5f7";
+        ctx.beginPath();
+        ctx.moveTo(chestCx - 2.5, -22.2);
+        ctx.lineTo(chestCx, -15.6);
+        ctx.lineTo(chestCx + 2.5, -22.2);
+        ctx.closePath();
+        ctx.fill();
+        rrect(chestCx - 1.9, -21.6, 3.8, 1.65, 0.6, "#cc092f", outline, 0.45);
+        ctx.fillStyle = "#f5c518";
+        ctx.fillRect(bx + torsoW * 0.64, -18.2, 2.1, 1.1);
+      }
+    } else if (resolvedRole === "miner") {
+      ctx.fillStyle = "#b88a44";
+      ctx.fillRect(bx + 2.1, -22.2, 1.75, 10.8);
+      ctx.fillRect(bx + torsoW - 3.85, -22.2, 1.75, 10.8);
+      circle(bx + 3.0, -13.6, 0.68, "#f5c518");
+      circle(bx + torsoW - 3.0, -13.6, 0.68, "#f5c518");
+    } else if (resolvedRole === "post" || resolvedRole === "gov") {
+      if (!isUp) {
+        rrect(bx + 1.4, -21.6, torsoW - 2.8, 9.8, 1.6, "#243b5e", outline, 0.55);
+        circle(chestCx + 2.2, -18.5, 1.1, "#f5c518");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(chestCx - 0.45, -21.5, 0.9, 6.2);
+      }
+    } else if (resolvedRole === "ranger") {
+      ctx.strokeStyle = "#5c3b1e";
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(bx + 1.2, -21.8);
+      ctx.lineTo(bx + torsoW - 1.2, -12.2);
+      ctx.stroke();
+      rrect(chestCx - 2.1, -22.4, 4.2, 1.8, 0.7, "#824b26", outline, 0.45);
+    }
+  }
+
+  // Visible Equipped Chest Armor OR Crisp Tunic Placket + Collar
+  if (armorMeta) {
+    rrect(bx + 0.4, -22.3, torsoW - 0.8, 11.0, 2.8, armorMeta.bladeColor, outline, 0.8);
+    ctx.fillStyle = armorMeta.bladeHi;
+    ctx.globalAlpha = 0.52;
+    ctx.fillRect(bx + 2.1, -21.3, torsoW - 4.2, 2.3);
+    ctx.globalAlpha = 1;
+    if (!isUp) {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.72;
+      ctx.beginPath();
+      ctx.moveTo(chestCx, -21.3); ctx.lineTo(chestCx, -13.0);
+      ctx.moveTo(bx + 2.2, -20.2); ctx.lineTo(chestCx, -17.8); ctx.lineTo(bx + torsoW - 2.2, -20.2);
+      ctx.stroke();
+      circle(chestCx, -17.5, 1.75, armorMeta.tier === "diamond" ? "#00e5ff" : "#fff7b2", outline, 0.55);
+      circle(chestCx - 0.42, -18.0, 0.52, "#ffffff");
+    }
+  } else if (!isUp && resolvedRole !== "dealer") {
+    ctx.fillStyle = "rgba(255,255,255,0.40)";
     ctx.beginPath();
-    ctx.moveTo(sx - 3.2, -22.1);
-    ctx.lineTo(sx, -19.2);
-    ctx.lineTo(sx + 3.2, -22.1);
+    ctx.moveTo(chestCx - 3.0, -22.3);
+    ctx.lineTo(chestCx, -19.0);
+    ctx.lineTo(chestCx + 3.0, -22.3);
     ctx.closePath();
     ctx.fill();
+    if (!resolvedRole) {
+      ctx.fillStyle = shirtDark;
+      ctx.fillRect(chestCx - 0.45, -19.0, 0.9, 6.2);
+      circle(chestCx, -16.8, 0.45, "rgba(255,255,255,0.65)");
+      circle(chestCx, -14.4, 0.45, "rgba(255,255,255,0.65)");
+    }
   }
 
-  // Leather belt & brass buckle
-  rrect(bx + 0.2, -11.9, 13.6, 2.3, 0.8, "#3e2716", outline, 0.65);
-  if (dir !== "up") {
-    rrect(sx - 1.6, -12.0, 3.2, 2.4, 0.6, "#f5c518", "#5c3b09", 0.55);
+  // Visible Backpack Shoulder Straps from front / 3-4 front / side
+  if (bpSpec && !isUp) {
+    ctx.strokeStyle = bpSpec.strapColor;
+    ctx.lineWidth = 2.0;
+    if (isPureSide) {
+      const strapX = isRight ? bx + 1.8 : bx + torsoW - 1.8;
+      ctx.beginPath();
+      ctx.moveTo(strapX, -22.0);
+      ctx.quadraticCurveTo(strapX + hx * 2.2, -17.0, strapX, -12.0);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(bx + 2.4, -22.1); ctx.lineTo(bx + 2.8, -12.1);
+      ctx.moveTo(bx + torsoW - 2.4, -22.1); ctx.lineTo(bx + torsoW - 2.8, -12.1);
+      ctx.stroke();
+      ctx.fillStyle = bpSpec.trimColor;
+      ctx.fillRect(bx + 1.8, -16.8, 1.9, 1.35);
+      ctx.fillRect(bx + torsoW - 3.7, -16.8, 1.9, 1.35);
+    }
   }
 
-  // Neck
-  rrect(sx - 2.1, -23.6, 4.2, 2.4, 1, skinDark);
-
-  // Front arm in side view
-  if (side) {
-    drawArm(-1.6 + sx * 1.15, armSwing * 0.8 + armRaiseY, frontArmRot);
+  // Leather belt, brass buckle & subtle tunic hem fold
+  rrect(bx + 0.15, -12.0, torsoW - 0.3, 2.35, 0.85, "#3e2716", outline, 0.65);
+  if (!isUp) {
+    rrect(chestCx - 1.6, -12.15, 3.2, 2.5, 0.65, "#f5c518", "#5c3b09", 0.55);
+    ctx.fillStyle = "#5c3b09";
+    ctx.fillRect(chestCx - 0.45, -11.4, 0.9, 1.0);
   }
 
-  // Ears
-  if (!side) {
-    circle(sx - 7.3, -27.2, 2.0, skinDark, outline, 0.7);
-    circle(sx + 7.3, -27.2, 2.0, skinDark, outline, 0.7);
+  if (!isUp) {
+    drawSwordOnHip();
+    drawUtilityToolAtBelt();
   }
 
-  // Head
-  circle(sx, -28.0, 7.8, skin, outline, 0.95);
-  // Subtle forehead/cheek glow & chin shade
+  if (bpSpec && isUp) {
+    const packW = isDiag ? 10.2 : 12.6;
+    const packX = torsoCx - packW / 2 - hx * 1.4;
+    drawBackpackBody(packX, -22.3, packW, 12.2, true);
+  }
+
+  if (isUp) {
+    drawSwordOnHip();
+    drawUtilityToolAtBelt();
+  }
+
+  // Near-camera arm rendered cleanly over torso in side and all 4 diagonal views
+  if (isPureSide) {
+    drawArm(torsoCx - armW * 0.5 + hx * 0.75, armRaiseY, frontArmRot, true);
+  } else if (isDiag) {
+    drawArm(diagNearArmX, armRaiseY, frontArmRot, true);
+  }
+
+  // Neck + under-chin shadow
+  rrect(neckCx - 2.0, -24.1, 4.0, 2.8, 1, skinDark);
+
+  // Ears with inner lobe shading (3/4 & side only draw the trailing/back-side ear!)
+  if (isDiag && !isUp) {
+    const earX = headCx - dirSign * (headRx - 0.25);
+    circle(earX, -27.2, 1.95, skinDark, outline, 0.7);
+    circle(earX + dirSign * 0.15, -27.2, 0.88, skinMidShadow);
+  } else if (!isPureSide && !isDiag) {
+    circle(headCx - 7.35, -27.2, 2.0, skinDark, outline, 0.7);
+    circle(headCx - 7.2, -27.2, 0.9, skinMidShadow);
+    circle(headCx + 7.35, -27.2, 2.0, skinDark, outline, 0.7);
+    circle(headCx + 7.2, -27.2, 0.9, skinMidShadow);
+  } else if (isDiag && isUp) {
+    // Trailing ear peek on 3/4 back view
+    const earX = headCx - dirSign * (headRx - 0.35);
+    circle(earX, -27.2, 1.85, skinDark, outline, 0.7);
+  }
+
+  // Sculpted RPG Head silhouette (progressively narrows in 3/4 & side profile)
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 0.95;
+  ctx.beginPath();
+  ctx.ellipse(headCx, -28.2, headRx, headRy, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Warm forehead highlight
   ctx.fillStyle = skinLight;
   ctx.globalAlpha = 0.28;
-  ctx.beginPath(); ctx.ellipse(sx - 1.4, -30.5, 4.2, 2.4, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(headCx - 1.2 + hx * 0.8, -31.1, 3.9, 2.15, -0.2, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
 
-  if (side) {
-    circle(sx + (dir === "left" ? 2.4 : -2.4), -27.2, 1.9, skinDark, outline, 0.65);
+  if (isPureSide) {
+    circle(headCx - dirSign * 2.2, -27.2, 1.85, skinDark, outline, 0.65);
+    circle(headCx - dirSign * 2.0, -27.2, 0.82, skinMidShadow);
   }
 
-  // Hair / Cap (top & back views)
-  if (dir === "up") {
+  // Hair / Cap / Headwear
+  if (isUp) {
     if (style !== 3) {
-      circle(sx, -28.6, 8.2, hair, outline, 0.9);
+      ctx.fillStyle = hair;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(headCx, -28.8, headRx + 0.7, 8.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = hairDark;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(headCx - hx * 1.1, -24.5, 4.9, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
       ctx.strokeStyle = hairLight;
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(sx, -29.5, 5.6, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke();
+      ctx.lineWidth = 1.05;
+      ctx.beginPath(); ctx.arc(headCx - hx * 0.8, -29.8, 5.2, Math.PI * 1.18, Math.PI * 1.82); ctx.stroke();
     } else {
-      circle(sx, -28.6, 8.2, shirt, outline, 0.9);
-      rrect(sx - 2.2, -23.5, 4.4, 1.8, 0.8, "#f5c518");
+      // Rear/3-4 cap dome with forward brim peek on diagonals
+      if (isDiag) {
+        const visorX = isRight ? headCx + 2.0 : headCx - 8.6;
+        rrect(visorX, -30.5, 6.6, 2.35, 1.0, shirtDark, outline, 0.75);
+      }
+      ctx.fillStyle = shirt;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(headCx, -28.8, headRx + 0.75, 8.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      rrect(headCx - hx * 1.8 - 2.2, -23.6, 4.4, 1.85, 0.8, "#f5c518", "#5c3b09", 0.45);
     }
   } else {
-    // Face features first so bangs frame the forehead nicely
-    if (dir === "down") {
-      // Soft cheek blush (stronger on happy/love/excited)
-      ctx.fillStyle = emoKey === "love" ? "rgba(244,114,182,0.44)" : "rgba(232,102,94,0.28)";
-      ctx.beginPath(); ctx.ellipse(sx - 4.4, -25.4, 1.9, 1.05, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(sx + 4.4, -25.4, 1.9, 1.05, 0, 0, Math.PI * 2); ctx.fill();
+    // Facial features for front, diagonal-down, and pure side views
+    if (isDown) {
+      const lookShift = hx * 2.25;
+      const nearCheekX = headCx + lookShift - dirSign * 3.85;
+      const farCheekX = headCx + lookShift + dirSign * (isDiag ? 3.05 : 4.1);
+      ctx.fillStyle = emoKey === "love" ? "rgba(244,114,182,0.46)" : "rgba(232,102,94,0.28)";
+      ctx.beginPath(); ctx.ellipse(nearCheekX, -25.3, 1.75, 0.98, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(farCheekX, -25.3, isDiag ? 1.4 : 1.75, 0.95, 0, 0, Math.PI * 2); ctx.fill();
 
       const resolvedEyeStyle = eyeStyle
         || (emoKey === "happy" || emoKey === "love" || emoKey === "chatty" ? "happy"
@@ -321,118 +775,176 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
         : emoKey === "craft" || emoKey === "alert" ? "focused"
         : "default");
 
+      const leftEx = headCx + lookShift - (isDiag && isLeft ? 1.95 : 2.65);
+      const rightEx = headCx + lookShift + (isDiag && isRight ? 1.95 : 2.65);
+      const eyesSpec = [
+        { ex: leftEx, rx: isDiag && isLeft ? 1.18 : 1.45, far: isDiag && isLeft },
+        { ex: rightEx, rx: isDiag && isRight ? 1.18 : 1.45, far: isDiag && isRight }
+      ];
+
       if (resolvedEyeStyle === "happy") {
         ctx.strokeStyle = "#1c1614";
-        ctx.lineWidth = 1.15;
-        for (const ex of [sx - 2.7, sx + 2.7]) {
+        ctx.lineWidth = 1.2;
+        for (const eye of eyesSpec) {
           ctx.beginPath();
-          ctx.arc(ex, -26.7, 1.5, Math.PI * 1.12, Math.PI * 1.88);
+          ctx.arc(eye.ex, -26.7, eye.far ? 1.3 : 1.5, Math.PI * 1.12, Math.PI * 1.88);
           ctx.stroke();
         }
       } else if (resolvedEyeStyle === "chill") {
         ctx.strokeStyle = "#1c1614";
-        ctx.lineWidth = 1.05;
-        for (const ex of [sx - 2.7, sx + 2.7]) {
+        ctx.lineWidth = 1.1;
+        for (const eye of eyesSpec) {
           ctx.beginPath();
-          ctx.arc(ex, -27.5, 1.45, Math.PI * 0.12, Math.PI * 0.88);
+          ctx.arc(eye.ex, -27.5, eye.far ? 1.25 : 1.45, Math.PI * 0.12, Math.PI * 0.88);
           ctx.stroke();
         }
       } else {
-        for (const ex of [sx - 2.7, sx + 2.7]) {
+        for (const eye of eyesSpec) {
+          const ex = eye.ex;
           ctx.fillStyle = "#ffffff";
-          ctx.beginPath(); ctx.ellipse(ex, -27.3, 1.45, resolvedEyeStyle === "wide" ? 1.95 : 1.75, 0, 0, Math.PI * 2); ctx.fill();
-          circle(ex, -27.2, 1.08, "#16161b");
-          circle(ex - 0.35, -27.7, resolvedEyeStyle === "sparkle" ? 0.56 : 0.42, resolvedEyeStyle === "sparkle" ? "#ffe066" : "#ffffff");
+          ctx.beginPath();
+          ctx.ellipse(ex, -27.3, eye.rx, resolvedEyeStyle === "wide" ? 2.0 : 1.78, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#1a1412";
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.arc(ex, -27.3, eye.rx + 0.05, Math.PI * 1.08, Math.PI * 1.92);
+          ctx.stroke();
+          circle(ex + hx * 0.35, -27.2, eye.far ? 0.96 : 1.08, "#181822");
+          circle(ex - 0.3 + hx * 0.25, -27.78, resolvedEyeStyle === "sparkle" ? 0.56 : 0.4, resolvedEyeStyle === "sparkle" ? "#ffe066" : "#ffffff");
+          circle(ex + 0.32 + hx * 0.25, -26.65, 0.23, "rgba(255,255,255,0.7)");
         }
       }
 
-      // Eyebrows (expressive tilt based on emotion)
+      // Expressive eyebrows
       ctx.strokeStyle = hairDark;
-      ctx.lineWidth = 0.85;
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
       if (resolvedEyeStyle === "focused") {
-        ctx.moveTo(sx - 4.1, -29.9); ctx.lineTo(sx - 1.5, -29.2);
-        ctx.moveTo(sx + 1.5, -29.2); ctx.lineTo(sx + 4.1, -29.9);
+        ctx.moveTo(leftEx - 1.25, -30.0); ctx.lineTo(leftEx + 1.1, -29.25);
+        ctx.moveTo(rightEx - 1.1, -29.25); ctx.lineTo(rightEx + 1.25, -30.0);
       } else if (resolvedEyeStyle === "happy" || resolvedEyeStyle === "sparkle") {
-        ctx.moveTo(sx - 4.0, -30.1); ctx.lineTo(sx - 1.5, -30.4);
-        ctx.moveTo(sx + 1.5, -30.4); ctx.lineTo(sx + 4.0, -30.1);
+        ctx.moveTo(leftEx - 1.25, -30.15); ctx.lineTo(leftEx + 1.1, -30.45);
+        ctx.moveTo(rightEx - 1.1, -30.45); ctx.lineTo(rightEx + 1.25, -30.15);
       } else {
-        ctx.moveTo(sx - 4.0, -29.5); ctx.lineTo(sx - 1.5, -29.7);
-        ctx.moveTo(sx + 1.5, -29.7); ctx.lineTo(sx + 4.0, -29.5);
+        ctx.moveTo(leftEx - 1.25, -29.55); ctx.lineTo(leftEx + 1.1, -29.75);
+        ctx.moveTo(rightEx - 1.1, -29.75); ctx.lineTo(rightEx + 1.25, -29.55);
       }
       ctx.stroke();
 
+      // Subtle 3/4 nose contour
+      circle(headCx + lookShift * 1.16, -26.0, 0.52, skinDark);
+
       // Friendly smile / grin
-      ctx.strokeStyle = "rgba(45,20,16,0.74)";
+      const mouthX = headCx + lookShift * 0.92;
+      const mouthR = isDiag ? 1.55 : 1.8;
+      ctx.strokeStyle = "rgba(45,20,16,0.78)";
       ctx.lineWidth = 0.9;
       if (emoKey === "excited" || emoKey === "coins" || emoKey === "chatty") {
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.arc(sx, -25.1, 2.2, 0.08 * Math.PI, 0.92 * Math.PI);
+        ctx.arc(mouthX, -24.9, mouthR + 0.25, 0.08 * Math.PI, 0.92 * Math.PI);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       } else if (emoKey === "craft" || emoKey === "alert") {
         ctx.beginPath();
-        ctx.moveTo(sx - 1.5, -24.7);
-        ctx.quadraticCurveTo(sx + 0.4, -24.3, sx + 1.8, -25.1);
+        ctx.moveTo(mouthX - 1.3, -24.5);
+        ctx.quadraticCurveTo(mouthX + 0.35, -24.1, mouthX + 1.5, -24.9);
         ctx.stroke();
       } else {
-        ctx.beginPath(); ctx.arc(sx, -25.1, 1.9, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+        ctx.beginPath(); ctx.arc(mouthX, -24.9, mouthR, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
       }
-    } else if (side) {
-      const ex = sx + (dir === "left" ? -3.4 : 3.4);
+    } else if (isPureSide) {
+      const ex = headCx + dirSign * 3.35;
       ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.ellipse(ex, -27.3, 1.2, 1.65, 0, 0, Math.PI * 2); ctx.fill();
-      circle(ex + (dir === "left" ? -0.25 : 0.25), -27.2, 0.95, "#16161b");
-      circle(ex + (dir === "left" ? -0.45 : 0.05), -27.7, emoKey === "excited" || emoKey === "coins" ? 0.48 : 0.36, emoKey === "excited" || emoKey === "coins" ? "#ffe066" : "#ffffff");
+      ctx.beginPath(); ctx.ellipse(ex, -27.3, 1.22, 1.68, 0, 0, Math.PI * 2); ctx.fill();
+      circle(ex + dirSign * 0.25, -27.2, 0.96, "#181822");
+      circle(ex + (isLeft ? -0.45 : 0.05), -27.75, emoKey === "excited" || emoKey === "coins" ? 0.5 : 0.38, emoKey === "excited" || emoKey === "coins" ? "#ffe066" : "#ffffff");
+      circle(headCx + dirSign * 6.8, -25.8, 0.72, skin);
     }
 
-    // Front hair / bangs / cap
+    // Front hair / sculpted bangs / cap
     if (style === 3) {
-      // Hair tufts under cap
       ctx.fillStyle = hair;
-      ctx.fillRect(sx - 6.5, -30.5, 2.2, 3.2);
-      ctx.fillRect(sx + 4.3, -30.5, 2.2, 3.2);
-
-      // Cap crown
+      if (!isRight || (!isPureSide && !isDiag)) ctx.fillRect(headCx - headRx + 1.0, -30.6, 2.2, 3.2);
+      if (!isLeft || (!isPureSide && !isDiag)) ctx.fillRect(headCx + headRx - 3.2, -30.6, 2.2, 3.2);
       ctx.fillStyle = shirt;
-      ctx.beginPath(); ctx.arc(sx, -29.2, 8.2, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(headCx, -29.4, headRx + 0.65, 8.0, 0, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
       ctx.strokeStyle = outline; ctx.lineWidth = 0.9; ctx.stroke();
-
-      // Gold cap emblem
-      circle(sx + sx * 0.5, -33.2, 1.5, "#f5c518", "#5c3b09", 0.5);
-
-      // Visor brim
-      const brimOffset = dir === "left" ? -2.4 : dir === "right" ? 2.4 : 0;
-      rrect(sx - 8.8 + brimOffset, -30.4, 17.6, 2.6, 1.2, shirtDark, outline, 0.8);
+      ctx.strokeStyle = shirtDark;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(headCx + hx * 1.1, -37.2); ctx.lineTo(headCx + hx * 1.1, -30.5); ctx.stroke();
+      circle(headCx + hx * 1.5, -33.3, 1.5, "#f5c518", "#5c3b09", 0.5);
+      // Forward-pointing visor brim without sticking out behind neck
+      if (isPureSide || isDiag) {
+        const brimW = isPureSide ? 13.8 : 15.6;
+        const brimX = isRight ? headCx - headRx + 1.1 : headCx + headRx - 1.1 - brimW;
+        rrect(brimX, -30.5, brimW, 2.6, 1.25, shirtDark, outline, 0.8);
+      } else {
+        rrect(headCx - 8.9, -30.5, 17.8, 2.65, 1.25, shirtDark, outline, 0.8);
+      }
     } else {
+      // Temple locks only on the trailing side in diagonal/side views so the forward cheek stays clear
+      if (style === 0 || style === 2) {
+        ctx.fillStyle = hairDark;
+        if (isPureSide) {
+          const lockX = isRight ? headCx - headRx + 0.6 : headCx + headRx - 2.6;
+          rrect(lockX, -30.2, 2.0, style === 2 ? 7.2 : 3.8, 0.9, hairDark);
+        } else if (isDiag) {
+          const lockX = isRight ? headCx - headRx - 0.1 : headCx + headRx - 1.9;
+          rrect(lockX, -30.2, 2.0, style === 2 ? 7.2 : 3.8, 0.9, hairDark);
+        } else {
+          rrect(headCx - 7.7, -30.2, 2.0, style === 2 ? 7.2 : 3.8, 0.9, hairDark);
+          rrect(headCx + 5.7, -30.2, 2.0, style === 2 ? 7.2 : 3.8, 0.9, hairDark);
+        }
+      }
+
       ctx.fillStyle = hair;
       ctx.beginPath();
-      ctx.arc(sx, -28.8, 8.2, Math.PI * 0.96, Math.PI * 2.04);
-      // Layered bangs curve
-      ctx.lineTo(sx + 6.0, -29.0);
-      ctx.quadraticCurveTo(sx + 2.5, -31.8, sx, -29.2);
-      ctx.quadraticCurveTo(sx - 2.5, -31.8, sx - 6.2, -29.0);
+      ctx.ellipse(headCx, -29.0, headRx + 0.6, 8.2, 0, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.lineTo(headCx + headRx - 1.2, -29.0);
+      ctx.quadraticCurveTo(headCx + 2.5 + hx, -32.2, headCx + hx * 0.6, -29.1);
+      ctx.quadraticCurveTo(headCx - 2.5 + hx, -32.2, headCx - headRx + 1.2, -29.0);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = outline; ctx.lineWidth = 0.85; ctx.stroke();
 
-      // Glossy hair highlight arc
       ctx.strokeStyle = hairLight;
-      ctx.lineWidth = 1.0;
-      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = 0.58;
       ctx.beginPath();
-      ctx.arc(sx - 0.5, -30.0, 5.2, Math.PI * 1.18, Math.PI * 1.72);
+      ctx.arc(headCx - 0.4, -30.3, 4.9, Math.PI * 1.16, Math.PI * 1.74);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
   }
 
-  // Active tool / prop overlay for plant, harvest, mine, and chop animations
+  // NPC Miner hard-hat with glowing brass headlamp
+  if (resolvedRole === "miner") {
+    ctx.fillStyle = "#f5c518";
+    ctx.beginPath(); ctx.ellipse(headCx, -30.3, headRx + 0.95, 8.4, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = outline; ctx.lineWidth = 0.9; ctx.stroke();
+    if (isPureSide || isDiag) {
+      const brimW = isPureSide ? 14.8 : 16.4;
+      const brimX = isRight ? headCx - headRx + 0.4 : headCx + headRx - 0.4 - brimW;
+      rrect(brimX, -30.9, brimW, 2.35, 1.0, "#d49f08", outline, 0.75);
+    } else {
+      rrect(headCx - 9.3, -30.9, 18.6, 2.35, 1.0, "#d49f08", outline, 0.75);
+    }
+    if (!isUp) {
+      circle(headCx + hx * 2.5, -33.8, 2.05, "#fff8b8", "#755200", 0.7);
+    }
+  }
+
+  // Active tool / action prop overlay
+  const diagPitch = isDiag ? (isDown ? 0.22 : -0.22) : 0;
   if (actKind === "mine" || actKind === "chop") {
-    const sgn = dir === "left" ? -1 : 1;
-    const toolSpec = action?.toolId ? TOOLS[action.toolId] : null;
+    const sgn = isLeft ? -1 : 1;
+    const toolSpec = action?.toolId ? TOOLS[action.toolId.split("--")[0]] : null;
     const headCol = toolSpec?.bladeColor || (actKind === "chop" ? "#b0bec5" : "#cfd8dc");
     const headHi = toolSpec?.bladeHi || "#ffffff";
 
@@ -442,16 +954,15 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       toolAngle = -sgn * (0.45 + w * 1.45);
     } else if (actT < 0.68) {
       const p = (actT - 0.40) / 0.28;
-      toolAngle = sgn * (-1.9 + p * 2.95);
+      toolAngle = sgn * (-1.9 + p * 2.95 + diagPitch);
     } else {
       const r = 1 - (actT - 0.68) / 0.32;
-      toolAngle = sgn * (1.05 * r - 0.35 * (1 - r));
+      toolAngle = sgn * ((1.05 + diagPitch) * r - 0.35 * (1 - r));
     }
 
-    const pivotX = dir === "left" ? -6.5 : dir === "right" ? 6.5 : 6.2;
-    const pivotY = dir === "up" ? -21 : -17 + armRaiseY * 0.6;
+    const pivotX = torsoCx + (isLeft ? -torsoW * 0.44 : torsoW * 0.44);
+    const pivotY = isUp ? -21 : -17 + armRaiseY * 0.6;
 
-    // Motion slash arc during rapid downswing
     if (actT >= 0.38 && actT <= 0.68) {
       const arcAlpha = Math.sin(((actT - 0.38) / 0.30) * Math.PI) * 0.72;
       ctx.save();
@@ -459,7 +970,7 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       ctx.strokeStyle = actKind === "chop" ? "#e6ffe0" : "#fff5c0";
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      if (dir === "left") ctx.arc(pivotX, pivotY, 17, Math.PI * 0.85, Math.PI * 1.45);
+      if (isLeft) ctx.arc(pivotX, pivotY, 17, Math.PI * 0.85, Math.PI * 1.45);
       else ctx.arc(pivotX, pivotY, 17, -Math.PI * 0.45, Math.PI * 0.15);
       ctx.stroke();
       ctx.restore();
@@ -468,11 +979,9 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     ctx.save();
     ctx.translate(pivotX, pivotY);
     ctx.rotate(toolAngle);
-    // Wooden handle shaft
     rrect(-1.3, -15.5, 2.6, 16.5, 1, "#7c4a21", outline, 0.7);
 
     if (actKind === "mine") {
-      // Curved pickaxe head styled by equipped tier
       ctx.fillStyle = headCol;
       ctx.strokeStyle = outline;
       ctx.lineWidth = 0.8;
@@ -489,7 +998,6 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       ctx.arc(8.2 * sgn, -11.4, 1.2, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Heavy 2.5D Woodcutter's Axe blade styled by equipped tier
       ctx.fillStyle = headCol;
       ctx.strokeStyle = outline;
       ctx.lineWidth = 0.8;
@@ -501,7 +1009,6 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Gleaming sharp bevel edge
       ctx.strokeStyle = headHi;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -511,33 +1018,33 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     }
     ctx.restore();
   } else if (actKind === "plant" && actT < 0.75) {
-    const sgn = dir === "left" ? -1 : dir === "right" ? 1 : 0.4;
+    const sgn = isLeft ? -1 : isRight ? 1 : 0.4;
     const drop = Math.sin((actT / 0.75) * Math.PI);
-    const hx = sgn * (5 + drop * 3);
-    const hy = -14 + drop * 6;
+    const hxPos = torsoCx + sgn * (5 + drop * 3);
+    const hyPos = -14 + drop * 6;
     ctx.fillStyle = "#ffe066";
-    ctx.beginPath(); ctx.arc(hx, hy, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hxPos, hyPos, 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#95ed7b";
-    ctx.beginPath(); ctx.arc(hx + sgn * 2.2, hy + 2.5, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hxPos + sgn * 2.2, hyPos + 2.5, 1.3, 0, Math.PI * 2); ctx.fill();
   } else if (actKind === "harvest" && actT >= 0.35) {
     const lift = Math.sin(((actT - 0.35) / 0.65) * Math.PI);
-    const bx = sx * 2.5;
-    const by = -18 - lift * 6;
+    const bxPos = sx * 2.2;
+    const byPos = -18 - lift * 6;
     ctx.save();
     ctx.globalAlpha = Math.min(1, lift * 1.4);
     ctx.fillStyle = "#5ad64f";
-    ctx.beginPath(); ctx.ellipse(bx - 2, by, 4.2, 2.4, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bxPos - 2, byPos, 4.2, 2.4, -0.4, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#ffe066";
-    ctx.beginPath(); ctx.ellipse(bx + 2, by - 1, 3.6, 2.2, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bxPos + 2, byPos - 1, 3.6, 2.2, 0.3, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   } else if (actKind === "attack") {
-    const sgn = dir === "left" ? -1 : 1;
-    const toolSpec = action?.toolId ? TOOLS[action.toolId.split("--")[0]] : null;
+    const sgn = isLeft ? -1 : 1;
+    const toolSpec = action?.toolId ? TOOLS[action.toolId.split("--")[0]] : swordMeta;
     const bladeCol = toolSpec?.bladeColor || "#dce6ed";
     const bladeHi = toolSpec?.bladeHi || "#ffffff";
-    const pivotX = dir === "left" ? -6.8 : dir === "right" ? 6.8 : 6.4;
-    const pivotY = dir === "up" ? -20 : -16;
-    const swAngle = sgn * (-1.35 + actT * 2.75);
+    const pivotX = torsoCx + (isLeft ? -torsoW * 0.45 : torsoW * 0.45);
+    const pivotY = isUp ? -20 : -16;
+    const swAngle = sgn * (-1.35 + actT * 2.75 + diagPitch);
 
     if (actT >= 0.2 && actT <= 0.8) {
       ctx.save();
@@ -545,7 +1052,7 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
       ctx.strokeStyle = bladeHi;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
-      if (dir === "left") ctx.arc(pivotX, pivotY, 19, Math.PI * 0.75, Math.PI * 1.45);
+      if (isLeft) ctx.arc(pivotX, pivotY, 19, Math.PI * 0.75, Math.PI * 1.45);
       else ctx.arc(pivotX, pivotY, 19, -Math.PI * 0.45, Math.PI * 0.25);
       ctx.stroke();
       ctx.restore();
@@ -573,12 +1080,12 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     ctx.beginPath(); ctx.moveTo(0, -5.5); ctx.lineTo(0, -19.5); ctx.stroke();
     ctx.restore();
   } else if (actKind === "fish") {
-    const sgn = dir === "left" ? -1 : 1;
+    const sgn = isLeft ? -1 : 1;
     const rodBaseId = action?.toolId ? action.toolId.split("--")[0] : "";
     const toolSpec = rodBaseId ? TOOLS[rodBaseId] : null;
     const rodCol = toolSpec?.bladeColor || "#8d582c";
-    const pivotX = dir === "left" ? -6.5 : dir === "right" ? 6.5 : 5.8;
-    const pivotY = dir === "up" ? -19 : -15.5;
+    const pivotX = torsoCx + (isLeft ? -torsoW * 0.44 : torsoW * 0.44);
+    const pivotY = isUp ? -19 : -15.5;
     const castAng = actT < 0.35 ? sgn * (-0.9 + (actT / 0.35) * 1.55) : sgn * (0.65 + Math.sin(actT * Math.PI * 3) * 0.08);
     const tipDist = 23;
     const tipX = pivotX + Math.sin(castAng) * tipDist;
@@ -590,8 +1097,8 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
     rrect(-1.2, -tipDist, 2.4, tipDist + 1, 1, rodCol, outline, 0.65);
     ctx.restore();
 
-    const lineDx = dir === "left" ? -14 : dir === "right" ? 14 : (dir === "up" ? 0 : 8);
-    const lineDy = dir === "up" ? -10 : 12;
+    const lineDx = isLeft ? -14 : isRight ? 14 : (isUp ? 0 : 8);
+    const lineDy = isUp ? -10 : 12;
     const bobX = tipX + lineDx;
     const bobY = pivotY + lineDy;
     ctx.save();
@@ -628,4 +1135,3 @@ export function drawCharacter(ctx, x, y, look, opts = {}) {
 
   ctx.restore();
 }
-

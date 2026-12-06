@@ -54,10 +54,11 @@ test("forged parts catalog transforms raw ores and woods with valid recipes and 
     assert.ok(itemEmoji(id).length >= 1 && !itemEmoji(id).includes("<svg"));
   }
 
-  assert.equal(canCraftPart("part_wood_handle", { wood_pine: 1 }, 10), false);
-  assert.equal(canCraftPart("part_wood_handle", { wood_pine: 2 }, 4), false);
-  assert.equal(canCraftPart("part_wood_handle", { wood_pine: 2 }, 5), true);
-  assert.equal(canCraftPart("part_iron_ingot", { ore_iron: 2, ore_coal: 2 }, 15), true);
+  assert.equal(canCraftPart("part_wood_handle", { wood_pine: 2 }, 10), false);
+  assert.equal(canCraftPart("part_wood_handle", { wood_pine: 3 }, 4), false);
+  assert.equal(canCraftPart("part_wood_handle", { wood_pine: 3 }, 5), true);
+  assert.equal(canCraftPart("part_iron_ingot", { ore_iron: 2, ore_coal: 2 }, 15), false);
+  assert.equal(canCraftPart("part_iron_ingot", { ore_iron: 3, ore_coal: 3 }, 15), true);
 });
 
 test("tool catalog defines pickaxes, axes, fishing rods, swords, and armors assembled from forged parts", () => {
@@ -94,21 +95,30 @@ test("getToolSpec, getPartSpec, getBestOwnedTool, getEffectiveActionStats, and c
   assert.equal(getBestOwnedTool(inv, "axe")?.id, "tool_axe_iron");
   assert.equal(getBestOwnedTool({}, "axe"), null);
 
-  const bareStats = getEffectiveActionStats("pickaxe", 4, null);
+  const bareStats = getEffectiveActionStats("pickaxe", 10, null);
   assert.equal(bareStats.power, 1);
-  assert.equal(bareStats.energyCost, 4);
+  assert.equal(bareStats.energyCost, 10);
   assert.equal(bareStats.lootBonusPct, 0);
 
-  const diamondStats = getEffectiveActionStats("pickaxe", 4, "tool_pickaxe_diamond");
+  const woodPick = getEffectiveActionStats("pickaxe", 10, "tool_pickaxe_wood");
+  assert.equal(woodPick.energyCost, 7);
+  assert.equal(woodPick.lootBonusPct, 12);
+
+  const ironAxe = getEffectiveActionStats("axe", 10, "tool_axe_iron", { gatherEnergySave: 2 });
+  assert.equal(ironAxe.energyCost, 3);
+  assert.equal(ironAxe.lootBonusPct, 28);
+
+  const diamondStats = getEffectiveActionStats("pickaxe", 10, "tool_pickaxe_diamond");
   assert.equal(diamondStats.power, 5);
   assert.equal(diamondStats.energyCost, 1);
-  assert.equal(diamondStats.lootBonusPct, 75);
+  assert.equal(diamondStats.lootBonusPct, 80);
 
-  // Two-step assembly check using forged parts
-  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 1 }, 20), false);
-  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 2 }, 5), false);
-  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 2 }, 10), true);
-  assert.equal(canCraftTool("tool_axe_iron", { part_iron_ingot: 2, part_hardwood_handle: 1 }, 20), true);
+  // Two-step assembly check using forged parts (+50% crafting quantities)
+  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 2 }, 20), false);
+  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 3 }, 5), false);
+  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 3 }, 10), true);
+  assert.equal(canCraftTool("tool_axe_iron", { part_iron_ingot: 2, part_hardwood_handle: 1 }, 20), false);
+  assert.equal(canCraftTool("tool_axe_iron", { part_iron_ingot: 3, part_hardwood_handle: 2 }, 20), true);
 });
 
 test("custom SVG icon library renders valid SVG markup for all items, currencies, and HUD controls", () => {

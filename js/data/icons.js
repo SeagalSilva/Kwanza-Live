@@ -422,6 +422,25 @@ export function svgPartIcon(partId) {
   return PART_SVGS[partId] || "";
 }
 
+const BACKPACK_PALETTE = {
+  backpack_10: { main: "#9c6334", hi: "#d49b66", dark: "#4a2a11", trim: "#c8773f", buckle: "#f5c518" },
+  backpack_20: { main: "#386b4d", hi: "#64a87d", dark: "#173322", trim: "#c7d1dc", buckle: "#eef5fc" },
+  backpack_30: { main: "#2d598a", hi: "#5c94d4", dark: "#132945", trim: "#f5c518", buckle: "#fff2a6" },
+  backpack_40: { main: "#5b2d7a", hi: "#9a59c7", dark: "#260f36", trim: "#00e5ff", buckle: "#9ef6ff" }
+};
+
+export function svgBackpackIcon(backpackId) {
+  const p = BACKPACK_PALETTE[backpackId] || BACKPACK_PALETTE.backpack_10;
+  return wrapSvg("0 0 32 32", `
+    <path d="M11.5 8.5V6.2a4.5 4.5 0 0 1 9 0v2.3" stroke="${p.trim}" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="6" y="7.5" width="20" height="20" rx="5.5" fill="${p.main}" stroke="${p.dark}" stroke-width="1.7"/>
+    <path d="M6.5 13c0-3.2 2.4-5.2 5.5-5.2h8c3.1 0 5.5 2 5.5 5.2v2.4c0 1.3-1.1 2.2-2.5 2.2H9c-1.4 0-2.5-.9-2.5-2.2V13Z" fill="${p.hi}" stroke="${p.dark}" stroke-width="1.3"/>
+    <rect x="9" y="19.2" width="14" height="6.2" rx="2.3" fill="${p.dark}" fill-opacity="0.45" stroke="${p.trim}" stroke-width="1.2"/>
+    <rect x="13.8" y="15.2" width="4.4" height="4.2" rx="1.2" fill="${p.buckle}" stroke="${p.dark}" stroke-width="1.1"/>
+    <path d="M8.5 11.5h15" stroke="${p.trim}" stroke-width="1.2" stroke-opacity="0.75" stroke-linecap="round"/>
+  `, "gi-backpack");
+}
+
 export const FALLBACK_BOX_SVG = wrapSvg("0 0 32 32", `
   <path d="M5 10l11-5 11 5v12l-11 5-11-5V10Z" fill="#b57a44" stroke="#472811" stroke-width="1.7" stroke-linejoin="round"/>
   <path d="M5 10l11 5 11-5M16 15v12" stroke="#472811" stroke-width="1.5"/>

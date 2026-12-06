@@ -1,6 +1,6 @@
 // Canvas renderer: ground, farms, lands, buildings, trees and characters.
 import { TILE } from "../config.js";
-import { S } from "../state.js";
+import { S, getLocalEquippedGear } from "../state.js";
 import { t, fmtNum } from "../i18n.js";
 import { mapSize, GRID, T, PUBLIC_FARM, BUILDINGS, LAND_META, AD_SIGNS, fenceIndex, farmIndex } from "./map.js";
 import { LAND_SIZE, LAND_PRICE_GOLD } from "../data/lands.js";
@@ -15,11 +15,13 @@ import { renderWorkstationRoom } from "./workstationRoom.js";
 import { renderForestRoom } from "./forestRoom.js";
 import { renderBlacksmithRoom } from "./blacksmithRoom.js";
 import { renderMarketRoom } from "./marketRoom.js";
+import { renderGameMarketRoom } from "./gameMarketRoom.js";
 import { renderPostOfficeRoom } from "./postOfficeRoom.js";
 import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisuals.js";
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
 import { drawActionEffects, getActivePlayerAction } from "./actionFx.js";
+import { drawGroundDrops } from "./groundDropVisuals.js";
 import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBillboardAds, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji, getBillboardDesign } from "../data/billboard.js";
 import { itemIcon, itemName } from "../data/items.js";
 import { hash2 } from "../utils.js";
@@ -557,6 +559,13 @@ export function render(ctx, g) {
       myLook: sanitizeLook(S.profile?.look)
     });
   }
+  if (S.room === "gameMarket") {
+    return renderGameMarketRoom(ctx, view, g, {
+      sanitizeLook,
+      drawSpeechBubble,
+      myLook: sanitizeLook(S.profile?.look)
+    });
+  }
   if (S.room === "postOffice") {
     return renderPostOfficeRoom(ctx, view, g, {
       sanitizeLook,
@@ -660,7 +669,8 @@ export function render(ctx, g) {
         dir: o.p.d || "down",
         phase: o.p.phase,
         moving: !!o.p.m,
-        action: getActivePlayerAction(o.p, actNowMs)
+        action: getActivePlayerAction(o.p, actNowMs),
+        equipped: o.p.eq
       })
     });
   }
@@ -670,11 +680,13 @@ export function render(ctx, g) {
       dir: g.me.dir,
       phase: g.me.phase,
       moving: g.me.moving,
-      action: getActivePlayerAction(g.me, actNowMs)
+      action: getActivePlayerAction(g.me, actNowMs),
+      equipped: getLocalEquippedGear()
     })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawGroundDrops(ctx, "world", TILE, actNowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
   drawActionEffects(ctx, "world", actNowMs);
   if (centerSignToDraw) {
     drawCentralBillboardOverhead(ctx, centerSignToDraw.sign, g.time, centerSignToDraw.isFocused);

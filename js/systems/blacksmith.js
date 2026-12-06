@@ -193,10 +193,31 @@ export async function buyTool(toolId) {
   return ok;
 }
 
-const VALID_TOOL_CATEGORIES = new Set(["pickaxe", "axe", "rod", "sword", "armor"]);
-const emptyToolsState = () => ({ pickaxe: null, axe: null, rod: null, sword: null, armor: null });
+const VALID_TOOL_CATEGORIES = new Set(["pickaxe", "axe", "rod", "sword", "armor", "backpack"]);
+const emptyToolsState = () => ({ pickaxe: null, axe: null, rod: null, sword: null, armor: null, backpack: null });
 
 export async function equipTool(toolId) {
+  const { getBackpackSpec } = await import("../data/weight.js");
+  const bpSpec = getBackpackSpec(toolId);
+  if (bpSpec) {
+    if (!S.uid) return false;
+    if (inv(bpSpec.id) < 1) {
+      toast(t("msg.notEnough"), "bad");
+      return false;
+    }
+    const ok = await commit({
+      [savePath(S.uid, "tools/backpack")]: bpSpec.id
+    });
+    if (ok) {
+      if (!S.save.tools) S.save.tools = emptyToolsState();
+      S.save.tools.backpack = bpSpec.id;
+      emit("save");
+      playEnterBuilding();
+      toast(t("smith.equippedSuccess", { tool: t(bpSpec.i18nKey) }), "good");
+    }
+    return ok;
+  }
+
   const spec = getToolSpec(toolId);
   if (!spec || !S.uid || !VALID_TOOL_CATEGORIES.has(spec.category)) return false;
   if (inv(spec.id) < 1) {

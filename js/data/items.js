@@ -4,11 +4,13 @@
 import { CROPS, CROP_IDS } from "./crops.js";
 import { RESOURCES, RESOURCE_IDS } from "./resources.js";
 import { PARTS, PART_IDS, TOOLS, TOOL_IDS, parsePartId, parseToolId } from "./tools.js";
+import { BACKPACKS, BACKPACK_IDS, getBackpackSpec } from "./weight.js";
 import { RARITIES, TOOL_CLASSES } from "./skills.js";
 import {
   svgResourceIcon,
   svgPartIcon,
   svgToolIcon,
+  svgBackpackIcon,
   svgCropIcon,
   svgSeedIcon,
   FALLBACK_BOX_SVG
@@ -20,6 +22,9 @@ export const cropItemId = (crop) => `crop_${crop}`;
 
 export function parseItem(id) {
   const key = String(id || "");
+  if (BACKPACKS[key]) {
+    return { kind: "backpack", category: "backpack", backpack: key };
+  }
   if (RESOURCES[key]) {
     const r = RESOURCES[key];
     return { kind: "resource", category: r.category, resource: key };
@@ -55,6 +60,7 @@ export function parseItem(id) {
 export function itemIcon(id) {
   const it = parseItem(id);
   if (!it) return FALLBACK_BOX_SVG;
+  if (it.kind === "backpack") return svgBackpackIcon(it.backpack) || FALLBACK_BOX_SVG;
   if (it.kind === "resource") return svgResourceIcon(it.resource) || FALLBACK_BOX_SVG;
   if (it.kind === "part") {
     const svg = svgPartIcon(it.part) || FALLBACK_BOX_SVG;
@@ -80,6 +86,7 @@ export function itemIcon(id) {
 export function itemEmoji(id) {
   const it = parseItem(id);
   if (!it) return "📦";
+  if (it.kind === "backpack") return "🎒";
   if (it.kind === "resource") return RESOURCES[it.resource].emoji;
   if (it.kind === "part") return PARTS[it.part].emoji;
   if (it.kind === "tool") return `${TOOLS[it.tool].badgeEmoji}${TOOLS[it.tool].emoji}`;
@@ -89,6 +96,10 @@ export function itemEmoji(id) {
 export function itemName(id) {
   const it = parseItem(id);
   if (!it) return id;
+  if (it.kind === "backpack") {
+    const bp = getBackpackSpec(it.backpack);
+    return bp ? t(bp.i18nKey) : id;
+  }
   if (it.kind === "resource") return t(RESOURCES[it.resource].i18nKey);
   if (it.kind === "part") {
     const baseName = t(PARTS[it.part].i18nKey);
@@ -114,7 +125,8 @@ export const ALL_ITEM_IDS = [
   ...CROP_IDS.flatMap((c) => [seedId(c), cropItemId(c)]),
   ...RESOURCE_IDS,
   ...PART_IDS,
-  ...TOOL_IDS
+  ...TOOL_IDS,
+  ...BACKPACK_IDS
 ];
 
 export function listSellableItems(invMap = {}) {

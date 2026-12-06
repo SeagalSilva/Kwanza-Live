@@ -3,13 +3,14 @@
 // 1. Pool Receiver ("Sr. Mateus") -> Pool Points 30m Shift & Daily Pool modal
 // 2. PTC Task Wall Manager ("Dona Clara") -> AdsLab PTC Task Wall for Bronze Coins
 import { TILE } from "../config.js";
-import { S } from "../state.js";
+import { S, getLocalEquippedGear } from "../state.js";
 import { t } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawSpeechBubble } from "./renderer.js";
+import { drawGroundDrops } from "./groundDropVisuals.js";
 import { openWorkstation } from "../ui/modals/workstation.js";
 import { openPtcTasksModal } from "../ui/modals/ptcTasks.js";
 
@@ -324,7 +325,8 @@ export function renderWorkstationRoom(ctx, view, g, { sanitizeLook }) {
         dir: npc.dir,
         phase: timeSec * 0.7 + i * 1.4,
         moving: false,
-        emotion: emo
+        emotion: emo,
+        npcRole: "gov"
       })
     });
   }
@@ -369,15 +371,16 @@ export function renderWorkstationRoom(ctx, view, g, { sanitizeLook }) {
     if ((o.p.room || "world") !== "workstation") continue;
     entities.push({
       y: o.p.dy * TILE_SIZE,
-      draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, { dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m })
+      draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, { dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, equipped: o.p.eq })
     });
   }
   entities.push({
     y: g.me.y * TILE_SIZE,
-    draw: () => drawCharacter(ctx, g.me.x * TILE_SIZE, g.me.y * TILE_SIZE, look, { dir: g.me.dir, phase: g.me.phase, moving: g.me.moving })
+    draw: () => drawCharacter(ctx, g.me.x * TILE_SIZE, g.me.y * TILE_SIZE, look, { dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, equipped: getLocalEquippedGear() })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawGroundDrops(ctx, "workstation", TILE_SIZE, nowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
 
   // Name tags, emotions & speech bubbles
   for (let i = 0; i < WORKSTATION_NPCS.length; i++) {

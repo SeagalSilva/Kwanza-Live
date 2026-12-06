@@ -2,7 +2,7 @@
 // Features volumetric 2.5D choppable trees (Pine, Oak, Mahogany, Elder), stumps during respawn,
 // Lumberjack NPC guide, falling leaf chop FX, and a western return trail back to Town.
 import { TILE } from "../config.js";
-import { S, energy, equippedTool } from "../state.js";
+import { S, energy, equippedTool, getLocalEquippedGear } from "../state.js";
 import { t } from "../i18n.js";
 import { playEnterBuilding, playAxeHit, playTreeFall, playPreciousGem } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
@@ -17,6 +17,7 @@ import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
 import { getForestExit } from "./map.js";
 import { hash2 } from "../utils.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnTreeChopFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
+import { drawGroundDrops } from "./groundDropVisuals.js";
 import { publishGatherSync, registerGatherSyncHandler, getBufferedGatherNodes } from "../systems/presence.js";
 
 const currentCityId = () => S.currentCity || "kwanza_central";
@@ -296,7 +297,7 @@ export function focusLabelForest(f) {
   if (f.kind === "tree") {
     const cfg = treeConfigs[f.tree.tier] || {};
     const axeId = equippedTool("axe");
-    const stats = getEffectiveActionStats("axe", cfg.cost || 3, axeId);
+    const stats = getEffectiveActionStats("axe", cfg.cost || 10, axeId, getPlayerSkillSummary());
     const badge = stats.tool ? `${stats.tool.badgeEmoji} ` : "";
     return `🪓 ${badge}${t("forest.chopVerb")} (${cfg.name || f.tree.tier}) [⚡${stats.energyCost}]`;
   }
@@ -321,7 +322,7 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
   if (f.kind === "tree") {
     const tree = remoteTrees[f.treeId];
     if (!tree || tree.hp <= 0) return;
-    const cfg = treeConfigs[tree.tier] || { cost: 3 };
+    const cfg = treeConfigs[tree.tier] || { cost: 10 };
     const axeId = equippedTool("axe");
     const skills = getPlayerSkillSummary();
     const stats = getEffectiveActionStats("axe", cfg.cost, axeId, skills);
@@ -357,7 +358,8 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
           toolId: axeId,
           skillBonuses: {
             extraToolLootPct: skills.extraToolLootPct,
-            extraToolPower: skills.extraToolPower
+            extraToolPower: skills.extraToolPower,
+            gatherEnergySave: skills.gatherEnergySave || 0
           }
         })
       });
@@ -898,7 +900,7 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
     entities.push({
       y: npc.y * TILE_SIZE,
       draw: () => drawCharacter(ctx, npc.x * TILE_SIZE, npc.y * TILE_SIZE, npc.look, {
-        dir: npc.dir, phase: (g.time || 0) * 0.7 + i, moving: false, emotion: emo
+        dir: npc.dir, phase: (g.time || 0) * 0.7 + i, moving: false, emotion: emo, npcRole: "ranger"
       })
     });
   }
@@ -914,7 +916,8 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
         dir: o.p.d || "down",
         phase: o.p.phase,
         moving: !!o.p.m,
-        action: getActivePlayerAction(o.p, nowMs)
+        action: getActivePlayerAction(o.p, nowMs),
+        equipped: o.p.eq
       })
     });
   }
@@ -924,11 +927,13 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
       dir: g.me.dir,
       phase: g.me.phase,
       moving: g.me.moving,
-      action: getActivePlayerAction(g.me, nowMs)
+      action: getActivePlayerAction(g.me, nowMs),
+      equipped: getLocalEquippedGear()
     })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawGroundDrops(ctx, "forest", TILE_SIZE, nowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
   drawActionEffects(ctx, "forest", nowMs);
 
   // Name tags, emotions & speech bubbles

@@ -76,6 +76,110 @@ export async function atomicAdjustUserCurrency(
   return { ok: false, errorCode: "WALLET_CONFLICT", error: "Concurrent wallet update, try again" };
 }
 
+const VALID_ITEM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const EQUIP_SLOT_KEYS = ["pickaxe", "axe", "rod", "sword", "armor", "backpack"];
+
+export async function atomicAdjustUserInventory(
+  uid,
+  idToken,
+  itemId,
+  delta,
+  { fetchImpl = globalThis.fetch, dbUrl = FIREBASE_DB_URL } = {}
+) {
+  if (!uid || !idToken || typeof itemId !== "string" || !VALID_ITEM_ID_RE.test(itemId) || !Number.isInteger(delta) || delta === 0) {
+    return { ok: false, errorCode: "INVALID_INV_OP", error: "Invalid inventory operation" };
+  }
+
+  const itemUrl = `${dbUrl}/users/${encodeURIComponent(uid)}/save/inv/${encodeURIComponent(itemId)}.json?auth=${encodeURIComponent(idToken)}`;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const getRes = await fetchImpl(itemUrl, {
+        method: "GET",
+        headers: { "X-Firebase-ETag": "true" },
+        signal: AbortSignal.timeout(6000)
+      });
+      if (!getRes.ok) {
+        return { ok: false, errorCode: "INV_READ_FAILED", error: "Failed to read inventory item" };
+      }
+      const etag = getRes.headers?.get?.("etag") || getRes.headers?.get?.("ETag") || "";
+      const rawVal = await getRes.json();
+      const currentVal = Number.isFinite(Number(rawVal)) ? Math.max(0, Math.floor(Number(rawVal))) : 0;
+      const nextVal = currentVal + delta;
+
+      if (nextVal < 0) {
+        return {
+          ok: false,
+          errorCode: "INSUFFICIENT_ITEMS",
+          current: currentVal,
+          needed: -delta,
+          error: "Insufficient items"
+        };
+      }
+
+      const headers = { "Content-Type": "application/json" };
+      if (etag) headers["If-Match"] = etag;
+
+      const putRes = await fetchImpl(itemUrl, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(nextVal),
+        signal: AbortSignal.timeout(6000)
+      });
+
+      if (putRes.status === 412) {
+        continue;
+      }
+      if (!putRes.ok) {
+        return { ok: false, errorCode: "INV_WRITE_FAILED", error: "Failed to update inventory item" };
+      }
+
+      return { ok: true, previous: currentVal, current: nextVal };
+    } catch (_) {
+      if (attempt === 2) {
+        return { ok: false, errorCode: "INV_NETWORK_ERROR", error: "Inventory service unreachable" };
+      }
+    }
+  }
+
+  return { ok: false, errorCode: "INV_CONFLICT", error: "Concurrent inventory update, try again" };
+}
+
+export async function clearEquippedSlotIfEmpty(
+  uid,
+  idToken,
+  itemId,
+  newQty,
+  { fetchImpl = globalThis.fetch, dbUrl = FIREBASE_DB_URL } = {}
+) {
+  if (!uid || !idToken || !itemId || (Number(newQty) || 0) > 0) return [];
+  try {
+    const toolsUrl = `${dbUrl}/users/${encodeURIComponent(uid)}/save/tools.json?auth=${encodeURIComponent(idToken)}`;
+    const res = await fetchImpl(toolsUrl, { method: "GET", signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return [];
+    const tools = await res.json();
+    if (!tools || typeof tools !== "object") return [];
+    const cleared = [];
+    const patch = {};
+    for (const slot of EQUIP_SLOT_KEYS) {
+      if (tools[slot] === itemId) {
+        patch[slot] = null;
+        cleared.push(slot);
+      }
+    }
+    if (cleared.length === 0) return [];
+    await fetchImpl(toolsUrl, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+      signal: AbortSignal.timeout(5000)
+    });
+    return cleared;
+  } catch (_) {
+    return [];
+  }
+}
+
 export async function readUserProfileFromRtdb(
   uid,
   idToken,

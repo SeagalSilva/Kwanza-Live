@@ -13,7 +13,7 @@ export const PARTS = {
     i18nKey: "part.wood_handle",
     yieldQty: 1,
     craftFeeBronze: 5,
-    recipe: { wood_pine: 2 }
+    recipe: { wood_pine: 3 }
   },
   part_hardwood_handle: {
     id: "part_hardwood_handle",
@@ -23,7 +23,7 @@ export const PARTS = {
     i18nKey: "part.hardwood_handle",
     yieldQty: 1,
     craftFeeBronze: 12,
-    recipe: { wood_oak: 2, wood_mahogany: 1 }
+    recipe: { wood_oak: 3, wood_mahogany: 2 }
   },
   part_elder_shaft: {
     id: "part_elder_shaft",
@@ -33,7 +33,7 @@ export const PARTS = {
     i18nKey: "part.elder_shaft",
     yieldQty: 1,
     craftFeeBronze: 25,
-    recipe: { wood_elder: 2, wood_mahogany: 1 }
+    recipe: { wood_elder: 3, wood_mahogany: 2 }
   },
   part_copper_head: {
     id: "part_copper_head",
@@ -43,7 +43,7 @@ export const PARTS = {
     i18nKey: "part.copper_head",
     yieldQty: 1,
     craftFeeBronze: 8,
-    recipe: { ore_copper: 2, ore_coal: 1 }
+    recipe: { ore_copper: 3, ore_coal: 2 }
   },
   part_iron_ingot: {
     id: "part_iron_ingot",
@@ -53,7 +53,7 @@ export const PARTS = {
     i18nKey: "part.iron_ingot",
     yieldQty: 1,
     craftFeeBronze: 15,
-    recipe: { ore_iron: 2, ore_coal: 2 }
+    recipe: { ore_iron: 3, ore_coal: 3 }
   },
   part_gold_ingot: {
     id: "part_gold_ingot",
@@ -63,7 +63,7 @@ export const PARTS = {
     i18nKey: "part.gold_ingot",
     yieldQty: 1,
     craftFeeBronze: 30,
-    recipe: { ore_gold: 2, ore_silver: 2, ore_coal: 1 }
+    recipe: { ore_gold: 3, ore_silver: 3, ore_coal: 2 }
   },
   part_diamond_core: {
     id: "part_diamond_core",
@@ -73,7 +73,7 @@ export const PARTS = {
     i18nKey: "part.diamond_core",
     yieldQty: 1,
     craftFeeBronze: 60,
-    recipe: { ore_diamond: 2, ore_gold: 1 }
+    recipe: { ore_diamond: 3, ore_gold: 2 }
   }
 };
 
@@ -132,11 +132,11 @@ export const TOOLS = {
     bladeHi: "#d4b08c",
     i18nKey: "tool.pickaxe_wood",
     power: 2,
-    energySave: 0,
-    lootBonusPct: 10,
+    energySave: 3,
+    lootBonusPct: 12,
     buyBronze: 60,
     craftFeeBronze: 10,
-    recipe: { part_wood_handle: 2 }
+    recipe: { part_wood_handle: 3 }
   },
   tool_pickaxe_iron: {
     id: "tool_pickaxe_iron",
@@ -149,11 +149,11 @@ export const TOOLS = {
     bladeHi: "#ffffff",
     i18nKey: "tool.pickaxe_iron",
     power: 3,
-    energySave: 1,
-    lootBonusPct: 25,
+    energySave: 5,
+    lootBonusPct: 28,
     buyBronze: 220,
     craftFeeBronze: 25,
-    recipe: { part_iron_ingot: 2, part_hardwood_handle: 1 }
+    recipe: { part_iron_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_pickaxe_gold: {
     id: "tool_pickaxe_gold",
@@ -166,11 +166,11 @@ export const TOOLS = {
     bladeHi: "#fff7b2",
     i18nKey: "tool.pickaxe_gold",
     power: 4,
-    energySave: 2,
-    lootBonusPct: 45,
+    energySave: 7,
+    lootBonusPct: 50,
     buyBronze: 650,
     craftFeeBronze: 55,
-    recipe: { part_gold_ingot: 2, part_hardwood_handle: 1 }
+    recipe: { part_gold_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_pickaxe_diamond: {
     id: "tool_pickaxe_diamond",
@@ -183,11 +183,11 @@ export const TOOLS = {
     bladeHi: "#e0ffff",
     i18nKey: "tool.pickaxe_diamond",
     power: 5,
-    energySave: 3,
-    lootBonusPct: 75,
+    energySave: 9,
+    lootBonusPct: 80,
     buyBronze: 1500,
     craftFeeBronze: 110,
-    recipe: { part_diamond_core: 1, part_gold_ingot: 1, part_elder_shaft: 1 }
+    recipe: { part_diamond_core: 2, part_gold_ingot: 2, part_elder_shaft: 2 }
   },
 
   // ── Machados (Axes) ─────────────────────────────────────────
@@ -202,11 +202,11 @@ export const TOOLS = {
     bladeHi: "#d4b08c",
     i18nKey: "tool.axe_wood",
     power: 2,
-    energySave: 0,
-    lootBonusPct: 10,
+    energySave: 3,
+    lootBonusPct: 12,
     buyBronze: 55,
     craftFeeBronze: 10,
-    recipe: { part_wood_handle: 1, part_copper_head: 1 }
+    recipe: { part_wood_handle: 2, part_copper_head: 2 }
   },
   tool_axe_iron: {
     id: "tool_axe_iron",
@@ -219,11 +219,11 @@ export const TOOLS = {
     bladeHi: "#ffffff",
     i18nKey: "tool.axe_iron",
     power: 3,
-    energySave: 1,
-    lootBonusPct: 25,
+    energySave: 5,
+    lootBonusPct: 28,
     buyBronze: 210,
     craftFeeBronze: 20,
-    recipe: { part_iron_ingot: 2, part_hardwood_handle: 1 }
+    recipe: { part_iron_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_axe_gold: {
     id: "tool_axe_gold",
@@ -236,11 +236,11 @@ export const TOOLS = {
     bladeHi: "#fff7b2",
     i18nKey: "tool.axe_gold",
     power: 4,
-    energySave: 2,
-    lootBonusPct: 45,
+    energySave: 7,
+    lootBonusPct: 50,
     buyBronze: 620,
     craftFeeBronze: 50,
-    recipe: { part_gold_ingot: 2, part_hardwood_handle: 1 }
+    recipe: { part_gold_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_axe_diamond: {
     id: "tool_axe_diamond",
@@ -253,11 +253,11 @@ export const TOOLS = {
     bladeHi: "#e0ffff",
     i18nKey: "tool.axe_diamond",
     power: 5,
-    energySave: 3,
-    lootBonusPct: 75,
+    energySave: 9,
+    lootBonusPct: 80,
     buyBronze: 1450,
     craftFeeBronze: 100,
-    recipe: { part_diamond_core: 1, part_gold_ingot: 1, part_elder_shaft: 1 }
+    recipe: { part_diamond_core: 2, part_gold_ingot: 2, part_elder_shaft: 2 }
   },
 
   // ── Canas de Pesca (Fishing Rods) ───────────────────────────
@@ -276,7 +276,7 @@ export const TOOLS = {
     lootBonusPct: 10,
     buyBronze: 50,
     craftFeeBronze: 8,
-    recipe: { part_wood_handle: 2 }
+    recipe: { part_wood_handle: 3 }
   },
   tool_rod_iron: {
     id: "tool_rod_iron",
@@ -293,7 +293,7 @@ export const TOOLS = {
     lootBonusPct: 25,
     buyBronze: 190,
     craftFeeBronze: 20,
-    recipe: { part_iron_ingot: 1, part_hardwood_handle: 1 }
+    recipe: { part_iron_ingot: 2, part_hardwood_handle: 2 }
   },
   tool_rod_gold: {
     id: "tool_rod_gold",
@@ -310,7 +310,7 @@ export const TOOLS = {
     lootBonusPct: 45,
     buyBronze: 580,
     craftFeeBronze: 45,
-    recipe: { part_gold_ingot: 1, part_elder_shaft: 1 }
+    recipe: { part_gold_ingot: 2, part_elder_shaft: 2 }
   },
   tool_rod_diamond: {
     id: "tool_rod_diamond",
@@ -327,7 +327,7 @@ export const TOOLS = {
     lootBonusPct: 75,
     buyBronze: 1350,
     craftFeeBronze: 95,
-    recipe: { part_diamond_core: 1, part_elder_shaft: 1 }
+    recipe: { part_diamond_core: 2, part_elder_shaft: 2 }
   },
 
   // ── Espadas (Swords) ────────────────────────────────────────
@@ -346,7 +346,7 @@ export const TOOLS = {
     lootBonusPct: 20,
     buyBronze: 250,
     craftFeeBronze: 30,
-    recipe: { part_iron_ingot: 2, part_hardwood_handle: 1 }
+    recipe: { part_iron_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_sword_gold: {
     id: "tool_sword_gold",
@@ -363,7 +363,7 @@ export const TOOLS = {
     lootBonusPct: 40,
     buyBronze: 700,
     craftFeeBronze: 60,
-    recipe: { part_gold_ingot: 2, part_hardwood_handle: 1 }
+    recipe: { part_gold_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_sword_diamond: {
     id: "tool_sword_diamond",
@@ -380,7 +380,7 @@ export const TOOLS = {
     lootBonusPct: 70,
     buyBronze: 1600,
     craftFeeBronze: 120,
-    recipe: { part_diamond_core: 1, part_gold_ingot: 1, part_elder_shaft: 1 }
+    recipe: { part_diamond_core: 2, part_gold_ingot: 2, part_elder_shaft: 2 }
   },
 
   // ── Armaduras (Armor) ───────────────────────────────────────
@@ -399,7 +399,7 @@ export const TOOLS = {
     lootBonusPct: 15,
     buyBronze: 300,
     craftFeeBronze: 35,
-    recipe: { part_iron_ingot: 3 }
+    recipe: { part_iron_ingot: 5 }
   },
   tool_armor_diamond: {
     id: "tool_armor_diamond",
@@ -416,7 +416,7 @@ export const TOOLS = {
     lootBonusPct: 50,
     buyBronze: 1800,
     craftFeeBronze: 140,
-    recipe: { part_diamond_core: 2, part_gold_ingot: 2 }
+    recipe: { part_diamond_core: 3, part_gold_ingot: 3 }
   }
 };
 
@@ -531,20 +531,22 @@ export function getEffectiveActionStats(category, baseEnergyCost, toolId = null,
   const base = Math.max(1, Number(baseEnergyCost) || 1);
   const extraLoot = Math.max(0, Number(bonusOverrides?.extraToolLootPct) || 0);
   const extraPower = Math.max(0, Number(bonusOverrides?.extraToolPower) || 0);
+  const skillEnergySave = Math.max(0, Math.floor(Number(bonusOverrides?.gatherEnergySave) || 0));
   if (!spec) {
     return {
       tool: null,
       power: 1,
-      energyCost: base,
-      energySave: 0,
+      energyCost: Math.max(1, base - skillEnergySave),
+      energySave: skillEnergySave,
       lootBonusPct: 0
     };
   }
+  const totalSave = spec.energySave + skillEnergySave;
   return {
     tool: spec,
     power: spec.power + extraPower,
-    energyCost: Math.max(1, base - spec.energySave),
-    energySave: spec.energySave,
+    energyCost: Math.max(1, base - totalSave),
+    energySave: totalSave,
     lootBonusPct: spec.lootBonusPct + extraLoot
   };
 }

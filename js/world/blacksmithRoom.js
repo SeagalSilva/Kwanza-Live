@@ -4,12 +4,13 @@
 // 2. Right Assembly Bench ("assemble"): Assemble Pickaxes & Axes from forged parts + equip
 // 3. Center NPC ("Mestre Ferreiro"): Explains the 2-step forging -> assembly -> equip workflow
 import { TILE } from "../config.js";
-import { S } from "../state.js";
+import { S, getLocalEquippedGear } from "../state.js";
 import { t } from "../i18n.js";
 import { playEnterBuilding } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
+import { drawGroundDrops } from "./groundDropVisuals.js";
 
 export const BLACKSMITH_W = 20;
 export const BLACKSMITH_H = 14;
@@ -463,7 +464,7 @@ export function renderBlacksmithRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
   entities.push({
     y: BLACKSMITH_NPC.y * TILE_SIZE,
     draw: () => drawCharacter(ctx, BLACKSMITH_NPC.x * TILE_SIZE, BLACKSMITH_NPC.y * TILE_SIZE, BLACKSMITH_NPC.look, {
-      dir: BLACKSMITH_NPC.dir, phase: time * 0.7, moving: false, emotion: smithEmotion
+      dir: BLACKSMITH_NPC.dir, phase: time * 0.7, moving: false, emotion: smithEmotion, npcRole: "blacksmith"
     })
   });
   entities.push({
@@ -489,18 +490,19 @@ export function renderBlacksmithRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
     entities.push({
       y: o.p.dy * TILE_SIZE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE_SIZE, o.p.dy * TILE_SIZE, o.p.look, {
-        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, equipped: o.p.eq
       })
     });
   }
   entities.push({
     y: g.me.y * TILE_SIZE,
     draw: () => drawCharacter(ctx, g.me.x * TILE_SIZE, g.me.y * TILE_SIZE, look, {
-      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving
+      dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, equipped: getLocalEquippedGear()
     })
   });
 
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawGroundDrops(ctx, "blacksmith", TILE_SIZE, nowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
 
   // NPC Name tag, emotion & rotating explanatory speech bubble
   drawNpcEmotionBadge(ctx, smithEmotion, BLACKSMITH_NPC.x * TILE_SIZE, BLACKSMITH_NPC.y * TILE_SIZE, nowMs, {

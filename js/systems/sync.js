@@ -46,15 +46,24 @@ export function startSync(uid) {
           }
         }
         prevWallet = { ...nextWallet };
+        const nextStorage = {};
+        if (v.marketStorage && typeof v.marketStorage === "object") {
+          for (const [k, q] of Object.entries(v.marketStorage)) {
+            const n = Math.floor(Number(q) || 0);
+            if (Number.isFinite(n) && n > 0) nextStorage[k] = n;
+          }
+        }
         S.save = {
           wallet: nextWallet,
           inv: v.inv || {},
+          marketStorage: nextStorage,
           tools: {
             pickaxe: v.tools?.pickaxe || null,
             axe: v.tools?.axe || null,
             rod: v.tools?.rod || null,
             sword: v.tools?.sword || null,
-            armor: v.tools?.armor || null
+            armor: v.tools?.armor || null,
+            backpack: v.tools?.backpack || null
           },
           skills: normalizeSkillsState(v.skills),
           energy: { current: 100, max: 100, lastRegen: Date.now(), ...(v.energy || {}) },

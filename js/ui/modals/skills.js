@@ -2,7 +2,7 @@
 import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { svgUiIcon } from "../../data/icons.js";
-import { SKILL_BRANCHES, SKILL_NODES, canUnlockSkill } from "../../data/skills.js";
+import { SKILL_BRANCHES, SKILL_NODES, canUnlockSkill, getSkillUpgradeCost } from "../../data/skills.js";
 import { S } from "../../state.js";
 import { getPlayerSkillSummary, unlockSkillNode } from "../../systems/skills.js";
 import { openModal } from "../modal.js";
@@ -26,6 +26,7 @@ export function openSkillTreeModal() {
           const curRank = sum.unlocked[node.id] || 0;
           const maxed = curRank >= node.maxRank;
           const canUp = canUnlockSkill(st, node.id);
+          const cost = getSkillUpgradeCost(st, node.id);
           const reqMet = !node.requires || (sum.unlocked[node.requires.id] || 0) >= node.requires.rank;
           const stateCls = maxed ? "maxed" : (curRank > 0 ? "active" : (reqMet ? "ready" : "locked"));
 
@@ -40,13 +41,16 @@ export function openSkillTreeModal() {
                 </div>
                 <small>${esc(t(node.descKey))}</small>
                 ${!reqMet && node.requires
-                  ? `<span class="sk-req">${esc(t("skills.requires", { name: t(SKILL_NODES[node.requires.id].titleKey) }))}</span>`
+                  ? `<span class="sk-req">${esc(t("skills.requiresRank", {
+                      name: t(SKILL_NODES[node.requires.id].titleKey),
+                      rank: node.requires.rank
+                    }))}</span>`
                   : ""}
               </div>
               <div class="sk-node-act">
                 ${maxed
                   ? `<span class="sk-done">MAX</span>`
-                  : `<button class="btn small ${canUp ? "gold" : "alt"}" data-skill-up="${node.id}" type="button" ${canUp ? "" : "disabled"}>+1</button>`}
+                  : `<button class="btn small ${canUp ? "gold" : "alt"}" data-skill-up="${node.id}" type="button" ${canUp ? "" : "disabled"}>-${cost} pt${cost > 1 ? "s" : ""}</button>`}
               </div>
             </div>`;
         }).join("");
@@ -56,6 +60,7 @@ export function openSkillTreeModal() {
             <div class="sk-branch-head" style="border-color:${branch.color};">
               <span class="sk-branch-ico">${svgUiIcon(branch.icon)}</span>
               <strong>${esc(t(branch.i18nKey))}</strong>
+              <span class="sk-branch-cost">${esc(t("skills.branchCost", { cost: branch.pointCost }))}</span>
             </div>
             <div class="sk-branch-list">${nodesHtml}</div>
           </div>`;
@@ -79,6 +84,9 @@ export function openSkillTreeModal() {
             <div class="sk-stat"><span>🔥 ${esc(t("skills.forgeShort"))}</span><b>+${Math.round(sum.forgeSkillRank * 10) / 10}</b></div>
             <div class="sk-stat"><span>⚒️ ${esc(t("skills.craftShort"))}</span><b>+${Math.round(sum.craftSkillRank * 10) / 10}</b></div>
             <div class="sk-stat"><span>💎 ${esc(t("skills.lootExtraShort"))}</span><b>+${sum.extraToolLootPct}%</b></div>
+            <div class="sk-stat"><span>⚡ ${esc(t("skills.energySaveShort"))}</span><b>-${sum.gatherEnergySave || 0}</b></div>
+            <div class="sk-stat"><span>🎒 ${esc(t("skills.carryShort"))}</span><b>+${sum.carryCapacityBonusKg || 0} kg</b></div>
+            <div class="sk-stat"><span>🌾 ${esc(t("skills.cropYieldShort"))}</span><b>+${sum.cropYieldBonus || 0}</b></div>
             <div class="sk-stat"><span>❤️ ${esc(t("skills.hpBonusShort"))}</span><b>+${sum.maxHpBonus}</b></div>
             <div class="sk-stat"><span>⚔️ ${esc(t("skills.atkBonusShort"))}</span><b>+${sum.attackDmgBonus}</b></div>
             <div class="sk-stat"><span>🎣 ${esc(t("skills.fishBonusShort"))}</span><b>+${sum.fishingBonusPct}%</b></div>

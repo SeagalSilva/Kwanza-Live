@@ -23,6 +23,28 @@ html, body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-user-select: none; user-select: none; touch-action: manipulation;
   overscroll-behavior: none; overscroll-behavior-y: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 197, 24, 0.45) rgba(15, 25, 18, 0.75);
+}
+
+/* Custom premium scrollbar styling for all scrollable containers */
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+*::-webkit-scrollbar-track {
+  background: rgba(12, 22, 16, 0.85);
+  border-radius: 999px;
+  margin: 4px;
+}
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, rgba(245, 197, 24, 0.65), rgba(89, 209, 122, 0.55));
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(135deg, rgba(245, 197, 24, 0.9), rgba(89, 209, 122, 0.8));
 }
 input, select { -webkit-user-select: text; user-select: text; }
 

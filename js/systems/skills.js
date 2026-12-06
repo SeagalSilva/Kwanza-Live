@@ -10,6 +10,7 @@ import {
   normalizeSkillsState,
   applySkillXp,
   canUnlockSkill,
+  getSkillUpgradeCost,
   getSkillBonuses
 } from "../data/skills.js";
 
@@ -59,10 +60,11 @@ export async function unlockSkillNode(skillId) {
     return false;
   }
   const node = SKILL_NODES[skillId];
+  const cost = getSkillUpgradeCost(cur, skillId);
   const next = {
     xp: cur.xp,
     level: cur.level,
-    points: cur.points - 1,
+    points: Math.max(0, cur.points - cost),
     unlocked: {
       ...cur.unlocked,
       [skillId]: (cur.unlocked[skillId] || 0) + 1
