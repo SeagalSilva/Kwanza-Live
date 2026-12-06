@@ -1191,7 +1191,7 @@ export default {
   "rew.weekBuff3": "Super Impulso Semanal +50%",
   "rew.monthBuff1": "Impulso Mensal +15%",
   "rew.monthBuff2": "Impulso Mensal +35%",
-  "rew.monthBuff3": "Impulso Mensal Ouro +60%",
+  "rew.monthBuff3": "Impulso Mensal Supremo +60%",
   "rew.monthBuff4": "Mestre Mensal +100%",
   "rew.ptcBoostBannerTitle": "Acelera com Tarefas PTC (+40 pts cada!)",
   "rew.ptcBoostBannerDesc": "Cada tarefa PTC verificada dá +40 pontos nos impulsos Semanal e Mensal — quase 3× mais que outras ações.",

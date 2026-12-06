@@ -22,8 +22,9 @@ export function createRewardsRouter({
       return res.status(400).json({ ok: false, error: "uid is required" });
     }
     const idToken = extractBearerToken(req);
-    await hydrateUserRewardsFromRtdb(uid, { idToken, fetchImpl }, now());
-    const snapshot = buildRewardsSnapshot(uid, now());
+    const nowMs = now();
+    await hydrateUserRewardsFromRtdb(uid, { idToken, fetchImpl }, nowMs);
+    const snapshot = buildRewardsSnapshot(uid, nowMs);
     return res.json({ ok: true, snapshot });
   });
 

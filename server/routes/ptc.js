@@ -2,7 +2,7 @@ import { Router } from "express";
 import crypto from "crypto";
 import { dbState, saveDb } from "../db.js";
 import { extractBearerToken } from "../services/firebaseGovSync.js";
-import { recordRewardEventWithSync, undoRewardEvent } from "../services/rewards.js";
+import { recordRewardEventWithSync, undoRewardEventWithSync } from "../services/rewards.js";
 
 const router = Router();
 
@@ -811,6 +811,7 @@ router.post("/claim", async (req, res) => {
     bronzeReward: sess.bronzeReward,
     claimedAt: now,
     rewardPtsAdded: rewardUpdate?.ptsAdded || 0,
+    rewardSnapshot: rewardUpdate?.snapshot || null,
     stats: {
       totalCompleted: userRec.totalCompleted,
       totalBronzeEarned: userRec.totalBronzeEarned
@@ -883,7 +884,7 @@ router.post("/claim-confirm", (req, res) => {
   res.json({ success: true });
 });
 
-router.post("/claim-rollback", (req, res) => {
+router.post("/claim-rollback", async (req, res) => {
   const { uid, claimId } = req.body || {};
   const ptc = ensurePtcState();
   const pending = claimId && ptc.pendingClaims[String(claimId)];
@@ -894,7 +895,8 @@ router.post("/claim-rollback", (req, res) => {
     userRec.totalBronzeEarned = Math.max(0, (userRec.totalBronzeEarned || pending.bronzeReward) - pending.bronzeReward);
     if (pending.jti) {
       delete ptc.claimedJtis[pending.jti];
-      undoRewardEvent(pending.uid, `ptc:${pending.jti}`, Date.now());
+      const idToken = extractBearerToken(req);
+      await undoRewardEventWithSync(pending.uid, `ptc:${pending.jti}`, Date.now(), { idToken });
       const entry = userRec.history.find((h) => h && h.id === pending.jti);
       if (entry) {
         entry.status = "pending";

@@ -425,6 +425,8 @@ export function requestCaptchaVerification(options = {}) {
     let closed = false;
     let verifying = false;
     let adClickedForVerify = !requireAdClick;
+    let adClickReported = false;
+    let suppressBlurAdClick = false;
     let pointerInAdWrap = false;
     let activeProviderHover = null;
     let lastAdInteractionAt = 0;
@@ -461,9 +463,12 @@ export function requestCaptchaVerification(options = {}) {
           if (actionLbl) actionLbl.textContent = t("captcha.adBoxClickedTag");
         }
       }
+      if (!adClickReported) {
+        adClickReported = true;
+        reportRewardActivity("ad_click", { source: targetProvider || "captcha" }).catch(() => {});
+      }
       if (adClickedForVerify) return;
       adClickedForVerify = true;
-      reportRewardActivity("ad_click", { source: targetProvider || "captcha" }).catch(() => {});
       if (confirmBtn && !verifying) {
         confirmBtn.disabled = false;
         confirmBtn.textContent = confirmBtnLabel;
@@ -481,10 +486,12 @@ export function requestCaptchaVerification(options = {}) {
       }
     };
 
-    const noteAdInteraction = (provider = null) => {
-      pointerInAdWrap = true;
+    const noteAdInteraction = (provider = null, isPress = false) => {
       if (provider) activeProviderHover = provider;
-      lastAdInteractionAt = Date.now();
+      if (isPress) {
+        pointerInAdWrap = true;
+        lastAdInteractionAt = Date.now();
+      }
     };
 
     const bindFrameClickDetection = (frameEl, provider = null) => {
@@ -494,7 +501,11 @@ export function requestCaptchaVerification(options = {}) {
         try {
           const doc = frameEl.contentDocument;
           if (doc && typeof doc.addEventListener === "function") {
-            const onInnerClick = () => markAdClicked(provider);
+            const onInnerClick = () => {
+              if (!closed && !verifying && !suppressBlurAdClick) {
+                markAdClicked(provider);
+              }
+            };
             doc.addEventListener("click", onInnerClick, { capture: true, once: true });
             doc.addEventListener("pointerdown", onInnerClick, { capture: true, once: true });
             doc.addEventListener("touchstart", onInnerClick, { capture: true, once: true, passive: true });
@@ -506,7 +517,7 @@ export function requestCaptchaVerification(options = {}) {
           const win = frameEl.contentWindow;
           if (win && typeof win.addEventListener === "function") {
             win.addEventListener("blur", () => {
-              if (!closed && (pointerInAdWrap || Date.now() - lastAdInteractionAt < 4000)) {
+              if (!closed && !verifying && !suppressBlurAdClick && (pointerInAdWrap || (lastAdInteractionAt > 0 && Date.now() - lastAdInteractionAt < 4000))) {
                 markAdClicked(provider);
               }
             });
@@ -586,13 +597,13 @@ export function requestCaptchaVerification(options = {}) {
     }
 
     if (zerAdsSlot) {
-      zerAdsSlot.addEventListener("pointerdown", () => noteAdInteraction("zerads"));
-      zerAdsSlot.addEventListener("touchstart", () => noteAdInteraction("zerads"), { passive: true });
+      zerAdsSlot.addEventListener("pointerdown", () => noteAdInteraction("zerads", true));
+      zerAdsSlot.addEventListener("touchstart", () => noteAdInteraction("zerads", true), { passive: true });
     }
 
     const openSurroundAd = (boxProvider, targetEl = null) => {
       if (closed) return;
-      noteAdInteraction(boxProvider);
+      noteAdInteraction(boxProvider, true);
       const clickedAnchor = targetEl && typeof targetEl.closest === "function" ? targetEl.closest("a[href]") : null;
       if (!clickedAnchor) {
         openExternalVerificationTab(resolveBoxAdUrl(boxProvider));
@@ -602,10 +613,9 @@ export function requestCaptchaVerification(options = {}) {
 
     for (const box of adSpotBoxes) {
       const boxProvider = box.dataset.adProvider || null;
-      box.addEventListener("pointerenter", () => noteAdInteraction(boxProvider));
-      box.addEventListener("pointermove", () => noteAdInteraction(boxProvider));
-      box.addEventListener("pointerdown", () => noteAdInteraction(boxProvider));
-      box.addEventListener("touchstart", () => noteAdInteraction(boxProvider), { passive: true });
+      box.addEventListener("pointerenter", () => noteAdInteraction(boxProvider, false));
+      box.addEventListener("pointerdown", () => noteAdInteraction(boxProvider, true));
+      box.addEventListener("touchstart", () => noteAdInteraction(boxProvider, true), { passive: true });
       box.addEventListener("click", (e) => {
         if (e.target && e.target.tagName !== "IFRAME") {
           openSurroundAd(boxProvider, e.target);
@@ -623,7 +633,7 @@ export function requestCaptchaVerification(options = {}) {
     }
 
     const checkIframeAdFocusOrBlur = () => {
-      if (closed) return;
+      if (closed || verifying || suppressBlurAdClick) return;
       const active = document.activeElement;
       const focusedBox = bannerWrap && active ? active.closest?.(".ad-spot-box") : null;
       const focusedAdIframe = Boolean(
@@ -632,7 +642,7 @@ export function requestCaptchaVerification(options = {}) {
         bannerWrap.contains(active) &&
         active.tagName === "IFRAME"
       );
-      if (focusedAdIframe || pointerInAdWrap || Date.now() - lastAdInteractionAt < 4000) {
+      if (focusedAdIframe || (lastAdInteractionAt > 0 && Date.now() - lastAdInteractionAt < 4000)) {
         markAdClicked(focusedBox?.dataset?.adProvider || activeProviderHover);
       }
     };
@@ -709,9 +719,16 @@ export function requestCaptchaVerification(options = {}) {
       }
 
       // Open ZerAds confirmation pop + verification link inside the user click gesture
-      zerAdsPopSession.triggerOnConfirm();
-      for (const linkUrl of VERIFICATION_LINKS) {
-        openExternalVerificationTab(linkUrl);
+      suppressBlurAdClick = true;
+      try {
+        zerAdsPopSession.triggerOnConfirm();
+        for (const linkUrl of VERIFICATION_LINKS) {
+          openExternalVerificationTab(linkUrl);
+        }
+      } finally {
+        setTimeout(() => {
+          suppressBlurAdClick = false;
+        }, 350);
       }
 
       verifying = true;

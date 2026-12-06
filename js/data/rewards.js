@@ -156,9 +156,9 @@ export const MONTHLY_BOOST_TIERS = [
     ptsRequired: 900,
     buffLabelKey: "rew.monthBuff2",
     buffPct: 35,
-    bronze: 300,
+    bronze: 900,
     silver: 0,
-    gold: 1,
+    gold: 0,
     icon: "🏅"
   },
   {
@@ -167,9 +167,9 @@ export const MONTHLY_BOOST_TIERS = [
     ptsRequired: 1600,
     buffLabelKey: "rew.monthBuff3",
     buffPct: 60,
-    bronze: 800,
+    bronze: 1800,
     silver: 0,
-    gold: 2,
+    gold: 0,
     icon: "💎"
   },
   {
@@ -178,9 +178,9 @@ export const MONTHLY_BOOST_TIERS = [
     ptsRequired: 2600,
     buffLabelKey: "rew.monthBuff4",
     buffPct: 100,
-    bronze: 1500,
+    bronze: 3500,
     silver: 0,
-    gold: 4,
+    gold: 0,
     icon: "👑"
   }
 ];

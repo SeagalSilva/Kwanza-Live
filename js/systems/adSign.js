@@ -26,6 +26,9 @@ let signHideTimer = null;
 let signOscillateTimer = null;
 let signCountdownTimer = null;
 let busListenersReady = false;
+let blurListenerReady = false;
+let hoveringSign = false;
+let lastSignInteractAt = 0;
 const boundButtons = new WeakSet();
 let signBannerRetryCount = 0;
 let signProviderIndex = 0;
@@ -137,6 +140,41 @@ function clearSignOscillateTimer() {
   }
 }
 
+function bindZerAdsFrame(iframe) {
+  if (!iframe) return;
+  const attach = () => {
+    try {
+      const doc = iframe.contentDocument;
+      if (doc && typeof doc.addEventListener === "function") {
+        const onHit = () => {
+          if (getGameSignEl()?.classList?.contains("visible")) {
+            reportRewardActivity("ad_click", { source: `ad_sign_${activeSignProvider}` }).catch(() => {});
+          }
+        };
+        doc.addEventListener("click", onHit, { capture: true });
+        doc.addEventListener("pointerdown", onHit, { capture: true });
+        doc.addEventListener("touchstart", onHit, { capture: true, passive: true });
+      }
+    } catch (_) {}
+    try {
+      const win = iframe.contentWindow;
+      if (win && typeof win.addEventListener === "function") {
+        win.addEventListener("blur", () => {
+          if (getGameSignEl()?.classList?.contains("visible") && (hoveringSign || (lastSignInteractAt > 0 && Date.now() - lastSignInteractAt < 4000))) {
+            hoveringSign = false;
+            lastSignInteractAt = 0;
+            reportRewardActivity("ad_click", { source: `ad_sign_iframe_${activeSignProvider}` }).catch(() => {});
+          }
+        });
+      }
+    } catch (_) {}
+  };
+  if (typeof iframe.addEventListener === "function") {
+    iframe.addEventListener("load", attach);
+  }
+  attach();
+}
+
 export function renderZerAds300Data(element, rawData) {
   if (!element) return false;
   const data = typeof rawData === "string" ? rawData : "";
@@ -149,6 +187,7 @@ export function renderZerAds300Data(element, rawData) {
     const iframe = typeof element.querySelector === "function" ? element.querySelector("iframe") : null;
     if (iframe) {
       iframe.srcdoc = clean;
+      bindZerAdsFrame(iframe);
     }
     element.__zerAdsIframeSrcdoc = clean;
   } else {
@@ -245,6 +284,8 @@ function hideSignBannerOnly() {
     signHideTimer = null;
   }
   clearSignOscillateTimer();
+  hoveringSign = false;
+  lastSignInteractAt = 0;
   currentSignLabelKey = null;
   currentSignLabel = null;
   const el = getGameSignEl();
@@ -398,21 +439,28 @@ export function initGameAdSign(options = {}) {
       || document.getElementById(ADSLAB_BANNER_CONTAINER);
     if (signBody && !boundButtons.has(signBody) && typeof signBody.addEventListener === "function") {
       boundButtons.add(signBody);
-      let hoveringSign = false;
       signBody.addEventListener("pointerenter", () => { hoveringSign = true; });
       signBody.addEventListener("pointerleave", () => { hoveringSign = false; });
+      signBody.addEventListener("pointerdown", () => { lastSignInteractAt = Date.now(); });
+      signBody.addEventListener("touchstart", () => { lastSignInteractAt = Date.now(); }, { passive: true });
       signBody.addEventListener("click", () => {
+        lastSignInteractAt = 0;
         reportRewardActivity("ad_click", { source: `ad_sign_${activeSignProvider}` }).catch(() => {});
       });
-      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-        window.addEventListener("blur", () => {
-          const signEl = getGameSignEl();
-          if (hoveringSign && signEl?.classList?.contains("visible")) {
-            hoveringSign = false;
-            reportRewardActivity("ad_click", { source: `ad_sign_iframe_${activeSignProvider}` }).catch(() => {});
-          }
-        });
-      }
+    }
+    if (!blurListenerReady && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      blurListenerReady = true;
+      window.addEventListener("blur", () => {
+        const signEl = getGameSignEl();
+        if (!signEl?.classList?.contains("visible")) return;
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const focusedInsideSign = Boolean(active && typeof signEl.contains === "function" && signEl.contains(active));
+        if (hoveringSign || focusedInsideSign || (lastSignInteractAt > 0 && Date.now() - lastSignInteractAt < 4000)) {
+          hoveringSign = false;
+          lastSignInteractAt = 0;
+          reportRewardActivity("ad_click", { source: `ad_sign_iframe_${activeSignProvider}` }).catch(() => {});
+        }
+      });
     }
   }
   if (!busListenersReady) {

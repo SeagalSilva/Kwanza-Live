@@ -259,7 +259,7 @@ function mergeRemoteIntoLocal(uid, remote, nowMs = Date.now()) {
     } else {
       rec.streakDay = Math.max(rec.streakDay || 0, remoteStreak);
     }
-  } else if (remoteLast === yesterdayKey && !localLast) {
+  } else if (remoteLast === yesterdayKey && localLast !== dayKey && localLast !== yesterdayKey) {
     rec.streakDay = remoteStreak;
     rec.streakLastClaimDayKey = yesterdayKey;
   }
@@ -678,11 +678,47 @@ export function undoRewardEvent(uid, eventId, nowMs = Date.now()) {
   return true;
 }
 
+export async function undoRewardEventWithSync(
+  uid,
+  eventId,
+  nowMs = Date.now(),
+  { idToken = "", fetchImpl = globalThis.fetch, dbUrl = FIREBASE_DB_URL } = {}
+) {
+  const cleanUid = String(uid || "").trim();
+  const cleanEventId = String(eventId || "").trim();
+  if (!cleanUid || !cleanEventId) return false;
+
+  return withUserRewardsLock(cleanUid, async () => {
+    if (idToken && typeof fetchImpl === "function") {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const remote = await fetchRewardsFromRtdb(cleanUid, idToken, { fetchImpl, dbUrl });
+        if (remote.ok && remote.data) {
+          mergeRemoteIntoLocal(cleanUid, remote.data, nowMs);
+        }
+        const undone = undoRewardEvent(cleanUid, cleanEventId, nowMs);
+        if (!undone) return false;
+        if (!remote.ok) return true;
+        const rec = ensureUserRewards(cleanUid, nowMs);
+        const putRes = await putRewardsToRtdb(cleanUid, idToken, rec, remote.etag, { fetchImpl, dbUrl });
+        if (putRes.ok || putRes.status !== 412) return true;
+      }
+      return true;
+    }
+    return undoRewardEvent(cleanUid, cleanEventId, nowMs);
+  });
+}
+
 async function applyRewardCurrencies(uid, idToken, rewardSpec, adjustWallet) {
-  const currencies = ["bronze", "silver", "gold"];
+  const safeSpec = {
+    bronze: Math.max(0, Math.floor(Number(rewardSpec?.bronze) || 0)),
+    silver: 0,
+    gold: 0,
+    boostPts: Math.max(0, Math.floor(Number(rewardSpec?.boostPts) || 0))
+  };
+  const currencies = ["bronze"];
   const applied = [];
   for (const cur of currencies) {
-    const amt = Math.floor(Number(rewardSpec?.[cur]) || 0);
+    const amt = safeSpec[cur];
     if (amt <= 0) continue;
     const res = await adjustWallet(uid, idToken, cur, amt);
     if (!res?.ok) {
@@ -697,12 +733,7 @@ async function applyRewardCurrencies(uid, idToken, rewardSpec, adjustWallet) {
   }
   return {
     ok: true,
-    granted: {
-      bronze: Math.floor(Number(rewardSpec?.bronze) || 0),
-      silver: Math.floor(Number(rewardSpec?.silver) || 0),
-      gold: Math.floor(Number(rewardSpec?.gold) || 0),
-      boostPts: Math.floor(Number(rewardSpec?.boostPts) || 0)
-    }
+    granted: safeSpec
   };
 }
 

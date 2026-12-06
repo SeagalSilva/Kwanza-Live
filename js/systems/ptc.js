@@ -7,7 +7,7 @@ import { commit, savePath } from "./db.js";
 import { toast } from "../ui/toast.js";
 import { t } from "../i18n.js";
 import { emit } from "../bus.js";
-import { syncRewardsState } from "./rewards.js";
+import { applyRewardsSnapshot, syncRewardsState } from "./rewards.js";
 
 const SESSION_TTL_MS = 20 * 60 * 1000;
 let guardInstalled = false;
@@ -509,7 +509,11 @@ export async function claimPtcTask(sessionToken, verifiedTokenOverride = "") {
       }).catch(() => {});
       toast(t("ptc.rewardSuccess", { n: reward }), "good", 5000);
       emit("ptcUpdated");
-      syncRewardsState().catch(() => {});
+      if (data.rewardSnapshot) {
+        applyRewardsSnapshot(data.rewardSnapshot);
+      } else {
+        syncRewardsState({ force: true }).catch(() => {});
+      }
       return { allowed: true, bronzeReward: reward, stats: getPtcStatsSummary() };
     }
 
@@ -518,6 +522,7 @@ export async function claimPtcTask(sessionToken, verifiedTokenOverride = "") {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: S.uid, claimId: data.claimId })
     }).catch(() => {});
+    syncRewardsState({ force: true }).catch(() => {});
     toast(t("msg.error"), "bad");
     return null;
   } catch (err) {

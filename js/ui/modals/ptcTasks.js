@@ -191,22 +191,25 @@ export function openPtcTasksModal() {
           const safeIcon = isSafeHttpUrl(task.icon) ? task.icon : "";
           const isRunningThis = activeSession && activeSession.taskId === task.id;
           const matchingHist = history.filter((h) => h.taskId === task.id);
-          const hasWithdrawnToday = matchingHist.some(
+          const withdrawnTodayCount = matchingHist.filter(
             (h) => h.status === "withdrawn" && h.claimedAt && new Date(h.claimedAt).toISOString().slice(0, 10) === todayStr
-          );
+          ).length;
+          const hasWithdrawnToday = withdrawnTodayCount > 0;
           const hasPending = matchingHist.some(
             (h) => h.status === "pending" && h.sessionToken && Date.now() - (h.startedAt || 0) <= 20 * 60 * 1000
           );
 
-          const disabledReason = task.dailyLimitReached
+          const effectiveCompletedToday = Math.max(task.completedToday, withdrawnTodayCount);
+          const effectiveDailyLimitReached = task.dailyLimitReached || (task.visitsPerUser > 0 && effectiveCompletedToday >= task.visitsPerUser);
+          const disabledReason = effectiveDailyLimitReached
             ? t("ptc.limitReached")
             : task.cooldownRemainingMs > 0
               ? t("ptc.cooldownWait", { time: formatCooldown(task.cooldownRemainingMs) })
               : "";
-          const canClick = !!safeUrl && task.canStart && !isRunningThis && !hasPending && !busy;
+          const canClick = !!safeUrl && task.canStart && !effectiveDailyLimitReached && !isRunningThis && !hasPending && !busy;
           const visitsText = task.visitsPerUser > 0
-            ? `${Math.max(task.completedToday, hasWithdrawnToday ? 1 : 0)}/${task.visitsPerUser}`
-            : `${task.completedToday}`;
+            ? `${effectiveCompletedToday}/${task.visitsPerUser}`
+            : `${effectiveCompletedToday}`;
 
           return `
             <div class="ptc-task-card ${!task.canStart ? "done" : ""}">

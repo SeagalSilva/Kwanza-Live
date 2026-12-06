@@ -1191,7 +1191,7 @@ export default {
   "rew.weekBuff3": "Super Weekly Boost +50%",
   "rew.monthBuff1": "Monthly Boost +15%",
   "rew.monthBuff2": "Monthly Boost +35%",
-  "rew.monthBuff3": "Golden Monthly Boost +60%",
+  "rew.monthBuff3": "Supreme Monthly Boost +60%",
   "rew.monthBuff4": "Monthly Master +100%",
   "rew.ptcBoostBannerTitle": "Turbocharge with PTC Tasks (+40 pts each!)",
   "rew.ptcBoostBannerDesc": "Every verified PTC task grants +40 Weekly & Monthly Boost points — nearly 3× faster than other actions.",

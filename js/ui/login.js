@@ -65,6 +65,48 @@ function resolveLoginBoxAdUrl(box, provider) {
 
 function wireLoginAdBoxes() {
   const boxes = [...document.querySelectorAll(".login-banner-wrap .ad-spot-box")];
+  const boundFrames = new WeakSet();
+  let lastPressBox = null;
+  let lastPressAt = 0;
+
+  const markBoxClicked = (box, provider) => {
+    queuePendingLoginAdClick(provider);
+    box.classList.add("is-clicked");
+    const actionLbl = box.querySelector(".ad-spot-action");
+    if (actionLbl) actionLbl.textContent = t("captcha.adBoxClickedTag");
+  };
+
+  const bindFramesInBox = (box, provider) => {
+    const frames = box.querySelectorAll("iframe");
+    for (const frame of frames) {
+      if (boundFrames.has(frame)) continue;
+      boundFrames.add(frame);
+      const attachInner = () => {
+        try {
+          const doc = frame.contentDocument;
+          if (doc && typeof doc.addEventListener === "function") {
+            const onInner = () => markBoxClicked(box, provider);
+            doc.addEventListener("click", onInner, { capture: true, once: true });
+            doc.addEventListener("pointerdown", onInner, { capture: true, once: true });
+            doc.addEventListener("touchstart", onInner, { capture: true, once: true, passive: true });
+          }
+        } catch (_) {}
+        try {
+          const win = frame.contentWindow;
+          if (win && typeof win.addEventListener === "function") {
+            win.addEventListener("blur", () => {
+              if (lastPressBox === box && Date.now() - lastPressAt < 4000) {
+                markBoxClicked(box, provider);
+              }
+            });
+          }
+        } catch (_) {}
+      };
+      frame.addEventListener("load", attachInner);
+      attachInner();
+    }
+  };
+
   for (const box of boxes) {
     const provider = box.dataset?.adProvider || "bauval";
     const activate = (targetEl = null) => {
@@ -72,11 +114,14 @@ function wireLoginAdBoxes() {
       if (!clickedAnchor) {
         openExternalAdTab(resolveLoginBoxAdUrl(box, provider));
       }
-      queuePendingLoginAdClick(provider);
-      box.classList.add("is-clicked");
-      const actionLbl = box.querySelector(".ad-spot-action");
-      if (actionLbl) actionLbl.textContent = t("captcha.adBoxClickedTag");
+      markBoxClicked(box, provider);
     };
+    const notePress = () => {
+      lastPressBox = box;
+      lastPressAt = Date.now();
+    };
+    box.addEventListener("pointerdown", notePress);
+    box.addEventListener("touchstart", notePress, { passive: true });
     box.addEventListener("click", (e) => {
       if (e.target && e.target.tagName !== "IFRAME") {
         activate(e.target);
@@ -88,26 +133,57 @@ function wireLoginAdBoxes() {
         activate(null);
       }
     });
+    bindFramesInBox(box, provider);
   }
+
+  const refreshFrames = () => {
+    for (const box of boxes) {
+      bindFramesInBox(box, box.dataset?.adProvider || "bauval");
+    }
+  };
+
+  window.addEventListener("blur", () => {
+    const screenLogin = document.getElementById("screen-login");
+    if (screenLogin && !screenLogin.classList.contains("active")) return;
+    const active = document.activeElement;
+    for (const box of boxes) {
+      const provider = box.dataset?.adProvider || "bauval";
+      const focusedInside = Boolean(active && box.contains(active) && active.tagName === "IFRAME");
+      const pressedRecently = lastPressBox === box && lastPressAt > 0 && Date.now() - lastPressAt < 4000;
+      if (focusedInside || pressedRecently) {
+        markBoxClicked(box, provider);
+        if (pressedRecently) {
+          lastPressBox = null;
+          lastPressAt = 0;
+        }
+        break;
+      }
+    }
+  });
+
+  return refreshFrames;
 }
 
 export function initLogin() {
   const btn = $("#btn-google");
   const msg = $("#login-msg");
 
+  const refreshLoginFrames = wireLoginAdBoxes();
   const slots = [
     document.getElementById("login-bauval-banner"),
     document.getElementById("ZerAds468")
   ].filter(Boolean);
   if (slots.length > 0 && typeof MutationObserver === "function") {
-    const mo = new MutationObserver(() => fitLoginBanners());
+    const mo = new MutationObserver(() => {
+      fitLoginBanners();
+      refreshLoginFrames();
+    });
     for (const slot of slots) {
       mo.observe(slot, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
     }
     window.addEventListener("resize", fitLoginBanners, { passive: true });
     fitLoginBanners();
   }
-  wireLoginAdBoxes();
 
   btn.onclick = async () => {
     msg.textContent = "";
