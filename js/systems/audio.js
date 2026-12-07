@@ -202,6 +202,14 @@ export function playSwordHit(isCrit = false) {
   }
 }
 
+/** Low impact punch / martial combat sound when fighting without a sword. */
+export function playPunchHit(isCrit = false) {
+  tone(isCrit ? 260 : 180, 80, 0.08, { type: "triangle", gain: isCrit ? 0.16 : 0.12, delay: 0 });
+  if (isCrit) {
+    tone(520, 260, 0.09, { type: "sawtooth", gain: 0.11, delay: 0.02 });
+  }
+}
+
 /** Low impact thud when monster counterattacks the player. */
 export function playPlayerHit() {
   tone(160, 85, 0.1, { type: "triangle", gain: 0.13, delay: 0 });

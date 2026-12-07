@@ -97,7 +97,10 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     emotion = null,
     npcRole = null,
     equipped = null,
-    holdTool = null
+    holdTool = null,
+    sitting = false,
+    waiterTray = null,
+    waiterTool = null
   } = opts;
 
   const dInfo = parseCharDir(dir);
@@ -120,6 +123,7 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   else if (resolvedRole === "blacksmith") shirt = "#633224";
   else if (resolvedRole === "miner") shirt = "#355674";
   else if (resolvedRole === "ranger") shirt = "#2a6340";
+  else if (resolvedRole === "waiter") shirt = "#f4f6f8";
   const shirtDark = shadeHex(shirt, -30);
   const shirtLight = shadeHex(shirt, 26);
   const style = (look.hairStyle | 0);
@@ -181,13 +185,17 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   } else if (actKind === "wave") {
     const armW = Math.sin(actT * Math.PI * 4);
     bodyTilt = armW * 0.08;
+  } else if (actKind === "eat") {
+    const chew = Math.sin(actT * Math.PI * 12);
+    actionBob = chew * 0.7;
   }
 
   const emoBob = !actKind && (emoKey === "excited" || emoKey === "coins" || emoKey === "chatty")
     ? Math.abs(Math.sin(phase * 1.4)) * 0.85
     : 0;
   const walkBob = moving ? Math.abs(walkSin) * (isDiag ? 1.45 : isPureSide ? 1.5 : 1.65) : Math.sin(phase * 0.6) * 0.32;
-  const bob = walkBob + actionBob + emoBob;
+  const sitDrop = sitting ? 3.0 : 0;
+  const bob = (sitting ? 0 : walkBob) + actionBob + emoBob - sitDrop;
 
   // Harmonized 8-direction proportions & perspective anchors
   const torsoW = isPureSide ? 11.2 : isDiag ? 13.0 : 14.6;
@@ -211,18 +219,25 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   const heldToolMeta = resolveToolMeta(equipped?.pickaxe || equipped?.axe || equipped?.rod);
 
   const explicitHoldSpec = resolveToolMeta(holdTool);
+  const hasSword = !!(
+    swordMeta ||
+    (action?.toolId && resolveToolMeta(action.toolId)?.category === "sword") ||
+    (explicitHoldSpec && explicitHoldSpec.category === "sword") ||
+    (holdTool === "sword" && swordMeta)
+  );
+
   const heldCategory = actKind === "attack"
-    ? "sword"
+    ? (hasSword ? "sword" : "unarmed")
     : actKind === "mine"
       ? "pickaxe"
       : actKind === "chop"
         ? "axe"
         : actKind === "fish"
           ? "rod"
-          : (explicitHoldSpec?.category || (holdTool === "sword" || holdTool === "pickaxe" || holdTool === "axe" || holdTool === "rod" ? holdTool : null));
+          : (explicitHoldSpec?.category || ((holdTool === "sword" ? (hasSword ? "sword" : null) : (holdTool === "pickaxe" || holdTool === "axe" || holdTool === "rod" ? holdTool : null))));
 
   const resolveActiveItemSpec = () => {
-    if (!heldCategory) return null;
+    if (!heldCategory || heldCategory === "unarmed") return null;
     if (action?.toolId) {
       const fromAct = resolveToolMeta(action.toolId);
       if (fromAct) return fromAct;
@@ -231,7 +246,7 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
       return explicitHoldSpec;
     }
     if (heldCategory === "sword") {
-      return swordMeta || { category: "sword", tier: "iron", bladeColor: "#c5d1db", bladeHi: "#ffffff" };
+      return swordMeta || (hasSword ? { category: "sword", tier: "iron", bladeColor: "#c5d1db", bladeHi: "#ffffff" } : null);
     }
     if (heldCategory === "pickaxe") {
       return resolveToolMeta(equipped?.pickaxe) || { category: "pickaxe", tier: "iron", bladeColor: "#aebbc4", bladeHi: "#f2f7fa" };
@@ -404,7 +419,9 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
       ? "#3d424b"
       : resolvedRole === "ranger"
         ? "#2c4637"
-        : "#2b4269";
+        : resolvedRole === "waiter"
+          ? "#181a1f"
+          : "#2b4269";
   const pantDark = shadeHex(pantMain, -24);
   const bootLeather = resolvedRole === "dealer" ? "#1e1a18" : "#51301c";
   const bootHi = resolvedRole === "dealer" ? "#3c3532" : "#7d4f30";
@@ -434,7 +451,16 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     ctx.restore();
   };
 
-  if (isPureSide) {
+  if (sitting) {
+    const legW = 4.2;
+    if (isPureSide) {
+      const thighDir = isRight ? 1 : -1;
+      drawLeg(torsoCx - legW * 0.5 + thighDir * 1.5, thighDir * 2.0, 1.2, legW, 7.8, true, thighDir * 0.35);
+    } else {
+      drawLeg(torsoCx - 4.5, 0, 1.2, legW, 7.8, true, 0);
+      drawLeg(torsoCx + 0.3, 0, 1.2, legW, 7.8, true, 0);
+    }
+  } else if (isPureSide) {
     const legW = 4.2;
     const renderSideLeg = (w, hipOffsetX, baseY, isFront) => {
       const sxStride = hx * 2.35 * w;
@@ -508,27 +534,53 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
       armRaiseY = 1.3 * (1 - easeOut) - 0.4 * easeOut;
     }
   } else if (actKind === "attack") {
-    if (actT < 0.22) {
-      const u = actT / 0.22;
-      const ease = 1 - (1 - u) * (1 - u);
-      frontArmRot = -sgn * (0.38 + ease * 1.12);
-      toolAngle = -sgn * (0.55 + ease * 1.15);
-      backArmRot = sgn * ease * 0.4;
-      armRaiseY = -ease * 2.2;
-    } else if (actT < 0.62) {
-      const u = (actT - 0.22) / 0.40;
-      const slash = 1 - Math.pow(1 - u, 3);
-      frontArmRot = sgn * (-1.5 + slash * 2.65);
-      toolAngle = sgn * (-1.7 + slash * 3.05 + diagPitch);
-      backArmRot = -sgn * Math.sin(u * Math.PI) * 0.65;
-      armRaiseY = -2.2 + slash * 2.8;
+    if (heldCategory === "sword") {
+      if (actT < 0.22) {
+        const u = actT / 0.22;
+        const ease = 1 - (1 - u) * (1 - u);
+        frontArmRot = -sgn * (0.38 + ease * 1.12);
+        toolAngle = -sgn * (0.55 + ease * 1.15);
+        backArmRot = sgn * ease * 0.4;
+        armRaiseY = -ease * 2.2;
+      } else if (actT < 0.62) {
+        const u = (actT - 0.22) / 0.40;
+        const slash = 1 - Math.pow(1 - u, 3);
+        frontArmRot = sgn * (-1.5 + slash * 2.65);
+        toolAngle = sgn * (-1.7 + slash * 3.05 + diagPitch);
+        backArmRot = -sgn * Math.sin(u * Math.PI) * 0.65;
+        armRaiseY = -2.2 + slash * 2.8;
+      } else {
+        const r = (actT - 0.62) / 0.38;
+        const easeOut = r * (2 - r);
+        frontArmRot = sgn * (1.15 * (1 - easeOut) - 0.32 * easeOut);
+        toolAngle = sgn * ((1.35 + diagPitch) * (1 - easeOut) + 0.48 * easeOut);
+        backArmRot = -sgn * 0.2 * (1 - easeOut);
+        armRaiseY = 0.6 * (1 - easeOut) - 0.5 * easeOut;
+      }
     } else {
-      const r = (actT - 0.62) / 0.38;
-      const easeOut = r * (2 - r);
-      frontArmRot = sgn * (1.15 * (1 - easeOut) - 0.32 * easeOut);
-      toolAngle = sgn * ((1.35 + diagPitch) * (1 - easeOut) + 0.48 * easeOut);
-      backArmRot = -sgn * 0.2 * (1 - easeOut);
-      armRaiseY = 0.6 * (1 - easeOut) - 0.5 * easeOut;
+      // Unarmed punch & brawl combo
+      if (actT < 0.22) {
+        const u = actT / 0.22;
+        const ease = 1 - (1 - u) * (1 - u);
+        frontArmRot = sgn * (0.35 + ease * 0.65);
+        toolAngle = sgn * (0.2 + ease * 0.4);
+        backArmRot = -sgn * (0.25 + ease * 0.45);
+        armRaiseY = -ease * 1.5;
+      } else if (actT < 0.62) {
+        const u = (actT - 0.22) / 0.40;
+        const snap = 1 - Math.pow(1 - u, 3);
+        frontArmRot = -sgn * (0.85 + snap * 1.45);
+        toolAngle = -sgn * (0.6 + snap * 0.9);
+        backArmRot = -sgn * 0.6 + Math.sin(u * Math.PI) * 0.25;
+        armRaiseY = -1.5 - snap * 2.5;
+      } else {
+        const r = (actT - 0.62) / 0.38;
+        const easeOut = r * (2 - r);
+        frontArmRot = -sgn * (2.3 * (1 - easeOut) - 0.3 * easeOut);
+        toolAngle = -sgn * (1.5 * (1 - easeOut) - 0.2 * easeOut);
+        backArmRot = -sgn * (0.35 * (1 - easeOut) - 0.1 * easeOut);
+        armRaiseY = -4.0 * (1 - easeOut);
+      }
     }
   } else if (actKind === "fish") {
     if (actT < 0.18) {
@@ -551,6 +603,28 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
       armRaiseY = -1.0 + tug * 1.6;
     }
     backArmRot = moving ? -sgn * 0.2 : sgn * 0.15;
+  } else if (actKind === "eat") {
+    const cycle = Math.sin(actT * Math.PI * 8);
+    frontArmRot = -1.9 + cycle * 0.45;
+    armRaiseY = -3.5 + cycle * 0.9;
+    backArmRot = 0.25;
+  } else if (waiterTray) {
+    frontArmRot = -1.35;
+    armRaiseY = -2.6;
+    backArmRot = moving ? -sgn * 0.2 : 0.1;
+  } else if (waiterTool === "cleaning") {
+    const wipe = Math.sin(phase * 4);
+    frontArmRot = -0.9 + wipe * 0.35;
+    armRaiseY = -1.5 + Math.cos(phase * 4) * 0.5;
+    backArmRot = 0.15;
+  } else if (waiterTool === "notes") {
+    frontArmRot = -1.5;
+    armRaiseY = -2.8;
+    backArmRot = -1.2;
+  } else if (waiterTool === "water") {
+    frontArmRot = 0.18;
+    armRaiseY = 2.4;
+    backArmRot = moving ? -sgn * 0.3 : 0.1;
   } else if (actKind === "wave") {
     const waveOsc = Math.sin(actT * Math.PI * 5);
     frontArmRot = -2.45 + waveOsc * 0.45;
@@ -736,6 +810,14 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
       ctx.lineTo(bx + torsoW - 1.2, -12.2);
       ctx.stroke();
       rrect(chestCx - 2.1, -22.4, 4.2, 1.8, 0.7, "#824b26", outline, 0.45);
+    } else if (resolvedRole === "waiter") {
+      if (!isUp) {
+        // Black bow tie and vest buttons
+        rrect(chestCx - 2.2, -21.8, 4.4, 2.1, 0.6, "#1a1210", outline, 0.5);
+        circle(chestCx, -20.8, 0.7, "#8b0000");
+        circle(chestCx, -17.5, 0.65, "#1a1210");
+        circle(chestCx, -14.5, 0.65, "#1a1210");
+      }
     }
   }
 
@@ -1214,6 +1296,43 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     // Gripping fingers & thumb knuckle over leather hilt
     drawGripFist(0, 0, 1.9);
     ctx.restore();
+  } else if (actKind === "attack" && heldCategory === "unarmed") {
+    if (actT >= 0.18 && actT <= 0.68) {
+      const punchAlpha = Math.sin(((actT - 0.18) / 0.50) * Math.PI);
+      ctx.save();
+      ctx.globalAlpha = punchAlpha * 0.9;
+      ctx.strokeStyle = "#ffe599";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      const punchReach = 8 * dirSign;
+      ctx.arc(frontHand.x + punchReach, frontHand.y, 8.5 + (1 - punchAlpha) * 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(frontHand.x - 3 * dirSign, frontHand.y - 4);
+      ctx.lineTo(frontHand.x + 13 * dirSign, frontHand.y - 2);
+      ctx.moveTo(frontHand.x - 3 * dirSign, frontHand.y + 4);
+      ctx.lineTo(frontHand.x + 13 * dirSign, frontHand.y + 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(frontHand.x, frontHand.y);
+    ctx.rotate(toolAngle);
+    drawGripFist(0, 0, 2.6);
+    circle(dirSign * 1.8, -0.6, 1.1, "#ffffff", null, 0);
+    ctx.restore();
+  } else if (actKind === "eat") {
+    ctx.save();
+    ctx.translate(frontHand.x, frontHand.y);
+    ctx.rotate(-1.2);
+    rrect(-0.6, -7.5, 1.2, 7.5, 0.4, "#cfd8dc", outline, 0.5);
+    rrect(-1.3, -9.8, 2.6, 2.6, 0.6, "#eceff1", outline, 0.5);
+    drawGripFist(0, 0, 1.8);
+    ctx.restore();
   } else if (heldCategory === "rod") {
     const rodCol = activeItemSpec?.bladeColor || "#9c6b3f";
     const rodHi = activeItemSpec?.bladeHi || "#e6c89c";
@@ -1364,6 +1483,58 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(badgeEmoji, sx, floatY);
+    ctx.restore();
+  }
+
+  if (waiterTray) {
+    ctx.save();
+    ctx.translate(frontHand.x + 3 * dirSign, frontHand.y - 3);
+    ctx.fillStyle = "#cfd8dc";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 10.5, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#90a4ae";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (typeof waiterTray === "string") {
+      ctx.font = '14px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(waiterTray, 0, -6);
+    } else {
+      ctx.fillStyle = "#eceff1";
+      ctx.beginPath();
+      ctx.arc(0, -2.5, 5.5, Math.PI, 0);
+      ctx.fill();
+      circle(0, -8.5, 1.1, "#cfd8dc");
+    }
+    ctx.restore();
+  } else if (waiterTool === "cleaning") {
+    ctx.save();
+    ctx.translate(frontHand.x + 3 * dirSign, frontHand.y);
+    rrect(-2.8, -2.8, 5.6, 5.6, 1.2, "#fff176", "#fbc02d", 0.6);
+    ctx.restore();
+  } else if (waiterTool === "notes") {
+    ctx.save();
+    ctx.translate(frontHand.x + 2 * dirSign, frontHand.y - 2);
+    rrect(-2.8, -4.8, 5.6, 7.8, 0.8, "#5c3a21", outline, 0.5);
+    rrect(-2.0, -4.0, 4.0, 6.0, 0.4, "#fffde7");
+    ctx.strokeStyle = "#fbc02d";
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(1.8, -4.0);
+    ctx.lineTo(3.2, -6.5);
+    ctx.stroke();
+    ctx.restore();
+  } else if (waiterTool === "water") {
+    ctx.save();
+    ctx.translate(frontHand.x + 3 * dirSign, frontHand.y + 3);
+    rrect(-3.6, 0, 7.2, 7.8, 1.0, "#795548", outline, 0.6);
+    ctx.fillStyle = "#42a5f5";
+    ctx.fillRect(-2.6, 0.8, 5.2, 2.0);
+    ctx.fillStyle = "#90a4ae";
+    ctx.fillRect(-3.4, 2.2, 6.8, 0.8);
+    ctx.fillRect(-3.4, 5.2, 6.8, 0.8);
     ctx.restore();
   }
 

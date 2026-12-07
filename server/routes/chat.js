@@ -26,7 +26,7 @@ router.get("/messages", (req, res) => {
 
 router.post("/send", (req, res) => {
   purgeOldChat();
-  const { uid, name, text } = req.body || {};
+  const { uid, name, text, clientMsgId } = req.body || {};
   if (!uid) {
     return res.status(401).json({ error: "Authentication required" });
   }
@@ -40,6 +40,7 @@ router.post("/send", (req, res) => {
 
   const msg = {
     id: dbState.nextMsgId++,
+    clientMsgId: clientMsgId ? String(clientMsgId) : undefined,
     uid: String(uid),
     name: String(name || "Player").slice(0, 16),
     text: cleanText,

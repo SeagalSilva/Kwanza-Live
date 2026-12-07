@@ -323,7 +323,7 @@ test("Login secondary real-town example tour defines 6 stops, wires DOM/CSS/i18n
   assert.match(css, /\.login-city-frame\s*\{/);
   assert.match(loginJs, /initLoginCityTour\s*\(/);
   assert.doesNotMatch(tourJs, /firebase\.js/, "City tour preview must stay completely offline/non-real-time");
-  assert.match(dungeonRoomSrc, /holdTool:\s*"sword"/);
+  assert.match(dungeonRoomSrc, /holdTool:\s*(?:hasMySword\s*\?\s*)?"sword"/);
   assert.match(minesRoomSrc, /holdTool:\s*"pickaxe"/);
   assert.match(forestRoomSrc, /holdTool:\s*"axe"/);
 

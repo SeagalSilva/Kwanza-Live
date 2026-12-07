@@ -8,6 +8,7 @@ import { getPlayerSkillSummary } from "../systems/skills.js";
 import {
   playEnterBuilding,
   playSwordHit,
+  playPunchHit,
   playPlayerHit,
   playEnemyDefeat,
   playDungeonHeal,
@@ -498,7 +499,10 @@ export function focusLabelDungeon(f) {
   }
   if (f.kind === "enemy") {
     const name = lang === "en" ? f.enemy.nameEn : f.enemy.namePt;
-    return `⚔️ ${t("dun.attackEnemy", { name })} [⚡1]`;
+    const hasSword = !!equippedTool("sword");
+    return hasSword
+      ? `⚔️ ${t("dun.attackEnemy", { name })} [⚡1]`
+      : `👊 ${t("dun.punchEnemy", { name })} [⚡1]`;
   }
   if (f.kind === "chest") {
     return S.dungeon?.activeRun?.cleared ? `🎁 ${t("dun.openChest")}` : `🔒 ${t("dun.chestLocked")}`;
@@ -652,11 +656,7 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
     const enemy = (run?.enemies || []).find((e) => e.id === f.enemyId);
     if (!enemy || enemy.hp <= 0) return;
 
-    const swordId = equippedTool("sword");
-    if (!swordId) {
-      toast(t("dun.needSword"), "bad");
-      return;
-    }
+    const swordId = equippedTool("sword") || null;
 
     const curEnergy = energy().current;
     if (curEnergy < 1) {
@@ -669,7 +669,7 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
     const dy = enemy.y + 0.5 - me.y;
     me.dir = vectorToDir8(dx, dy, me.dir);
     triggerPlayerAction(me, "attack", {
-      toolId: equippedTool("sword"),
+      toolId: swordId,
       tx: Math.floor(enemy.x),
       ty: Math.floor(enemy.y)
     });
@@ -691,12 +691,16 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
       });
       const data = await res.json();
       if (!res.ok || !data.allowed) {
-        toast(data.error === "Insufficient energy" ? t("mines.notEnoughEnergy") : t("msg.error"), "bad");
+        toast(data.error === "Insufficient energy" ? t("mines.notEnoughEnergy") : (data.error || t("msg.error")), "bad");
         return;
       }
 
       const c = data.combat || {};
-      playSwordHit(!!c.isCrit);
+      if (swordId) {
+        playSwordHit(!!c.isCrit);
+      } else {
+        playPunchHit(!!c.isCrit);
+      }
 
       // Deduct energy in Firebase
       const nextEnergy = Math.max(0, curEnergy - (data.energyCost || 1));
@@ -707,11 +711,13 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
 
       const ex = (enemy.x + 0.5) * TILE;
       const ey = (enemy.y + 0.2) * TILE;
+      const hitPrefix = swordId ? "" : "👊 ";
+      const critPrefix = swordId ? "CRIT " : "💥 CRIT ";
       pushFloater(
         ex,
         ey,
-        c.isCrit ? `CRIT -${c.playerDmg}!` : `-${c.playerDmg}`,
-        c.isCrit ? "#f5c518" : "#ffffff"
+        c.isCrit ? `${critPrefix}-${c.playerDmg}!` : `${hitPrefix}-${c.playerDmg}`,
+        c.isCrit ? "#f5c518" : (swordId ? "#ffffff" : "#ffe599")
       );
 
       if (c.enemyDmg > 0) {
@@ -1388,12 +1394,15 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
 
   // Player & others in room
   const look = sanitizeLook(S.profile?.look);
+  const myGear = getLocalEquippedGear();
+  const hasMySword = !!(myGear?.sword || equippedTool("sword"));
   for (const o of g.others) {
     if ((o.p.room || "world") !== "dungeon") continue;
+    const remoteHasSword = !!(o.p.eq?.sword);
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
-        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, nowMs), equipped: o.p.eq, holdTool: "sword"
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, nowMs), equipped: o.p.eq, holdTool: remoteHasSword ? "sword" : null
       })
     });
   }
@@ -1409,7 +1418,7 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
         ctx.restore();
       }
       drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
-        dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, nowMs), equipped: getLocalEquippedGear(), holdTool: "sword"
+        dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, nowMs), equipped: myGear, holdTool: hasMySword ? "sword" : null
       });
     }
   });

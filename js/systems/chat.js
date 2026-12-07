@@ -34,12 +34,14 @@ export async function sendChat(text) {
   const now = Date.now();
   const myUid = S.uid || "me";
   const myName = S.profile?.username || "Player";
+  const clientMsgId = `c_${now}_${Math.random().toString(36).slice(2, 9)}`;
 
   // Immediate local feedback
   registerSpeechBubble(myUid, clean, now);
 
   const localMsg = {
-    id: `local_${now}_${Math.random()}`,
+    id: clientMsgId,
+    clientMsgId,
     uid: myUid,
     name: myName,
     text: clean,
@@ -55,8 +57,23 @@ export async function sendChat(text) {
     fetch("/api/chat/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid: myUid, name: myName, text: clean })
-    }).catch(() => {});
+      body: JSON.stringify({ uid: myUid, name: myName, text: clean, clientMsgId })
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.message) {
+          const idx = S.chat.messages.findIndex(
+            (m) => m.clientMsgId === clientMsgId || m.id === clientMsgId
+          );
+          if (idx !== -1) {
+            S.chat.messages[idx] = { ...data.message, clientMsgId };
+          }
+          if (data.message.time > lastSyncedTime) {
+            lastSyncedTime = data.message.time;
+          }
+        }
+      })
+      .catch(() => {});
   } catch (_) {}
 
   // 2. Broadcast via Firebase player presence node if authenticated
@@ -87,8 +104,17 @@ async function fetchNewMessages() {
     let addedAny = false;
     for (const m of newMsgs) {
       if (m.time > lastSyncedTime) lastSyncedTime = m.time;
-      const exists = S.chat.messages.some((x) => x.id === m.id || (x.uid === m.uid && Math.abs(x.time - m.time) < 1000 && x.text === m.text));
-      if (!exists) {
+      const existingIdx = S.chat.messages.findIndex((x) =>
+        x.id === m.id ||
+        (m.clientMsgId && (x.clientMsgId === m.clientMsgId || x.id === m.clientMsgId)) ||
+        (x.uid === m.uid && x.text === m.text && Math.abs(x.time - m.time) < 45000)
+      );
+
+      if (existingIdx !== -1) {
+        // Message already exists locally; align ID with server message
+        S.chat.messages[existingIdx].id = m.id;
+        if (m.clientMsgId) S.chat.messages[existingIdx].clientMsgId = m.clientMsgId;
+      } else {
         S.chat.messages.push(m);
         addedAny = true;
         if (m.uid !== S.uid) {

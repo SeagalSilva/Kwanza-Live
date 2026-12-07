@@ -205,3 +205,77 @@ test("drawCharacter renders plant, harvest, mine, chop, attack, fish, and holdTo
     }
   }
 });
+
+test("drawCharacter unarmed attack vs sword attack rendering behavior", () => {
+  const look = { skin: 1, hairColor: 2, hairStyle: 3, shirt: 4 };
+  const unarmedCtx = createMockCtx();
+  // Player attacks without a sword
+  drawCharacter(unarmedCtx, 160, 160, look, {
+    dir: "down",
+    phase: 1.0,
+    moving: false,
+    action: { kind: "attack", t: 0.45, toolId: null },
+    equipped: {}
+  });
+  // Unarmed attack draws impact circle and speedlines without throwing
+  assert.ok(unarmedCtx.calls.includes("arc"));
+  assert.ok(unarmedCtx.calls.includes("stroke"));
+  assert.ok(unarmedCtx.calls.includes("fill"));
+
+  const armedCtx = createMockCtx();
+  // Player attacks with an iron sword
+  drawCharacter(armedCtx, 160, 160, look, {
+    dir: "down",
+    phase: 1.0,
+    moving: false,
+    action: { kind: "attack", t: 0.45, toolId: "tool_sword_iron" },
+    equipped: { sword: "tool_sword_iron" },
+    holdTool: "sword"
+  });
+  assert.ok(armedCtx.calls.includes("arc"));
+  assert.ok(armedCtx.calls.includes("stroke"));
+  assert.ok(armedCtx.calls.includes("rotate"));
+});
+
+test("chat message deduplication reconciles optimistic message by clientMsgId and window without duplicating", () => {
+  const messages = [];
+  const now = 1700000000000;
+  const clientMsgId = "c_1700000000000_abc123";
+
+  // 1. Optimistic push on client
+  const localMsg = {
+    id: clientMsgId,
+    clientMsgId,
+    uid: "user_1",
+    name: "Tester",
+    text: "Olá mundo!",
+    time: now
+  };
+  messages.push(localMsg);
+  assert.equal(messages.length, 1);
+
+  // 2. Server response arrives with authoritative ID
+  const serverMsg = {
+    id: 42,
+    clientMsgId,
+    uid: "user_1",
+    name: "Tester",
+    text: "Olá mundo!",
+    time: now + 50
+  };
+
+  const idx = messages.findIndex((m) => m.clientMsgId === clientMsgId || m.id === clientMsgId);
+  assert.equal(idx, 0);
+  messages[idx] = { ...serverMsg, clientMsgId };
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].id, 42);
+
+  // 3. Subsequent poll returns serverMsg: deduplication check must find it and not push again
+  const existingIdx = messages.findIndex((x) =>
+    x.id === serverMsg.id ||
+    (serverMsg.clientMsgId && (x.clientMsgId === serverMsg.clientMsgId || x.id === serverMsg.clientMsgId)) ||
+    (x.uid === serverMsg.uid && x.text === serverMsg.text && Math.abs(x.time - serverMsg.time) < 45000)
+  );
+  assert.equal(existingIdx, 0);
+  assert.equal(messages.length, 1);
+});

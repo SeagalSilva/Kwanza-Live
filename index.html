@@ -33,6 +33,7 @@
     <button id="loading-force-btn" class="btn gold small" type="button" style="margin-top: 24px; display: none; font-weight: 700;" onclick="location.reload()">
       Entrar / Recarregar Jogo
     </button>
+
   </main>
 
   <!-- Login -->
@@ -222,37 +223,9 @@
           <span class="ad-spot-action" data-i18n="captcha.adBoxTapHint">Clica para ver</span>
         </div>
         <div class="ad-spot-body">
-          <div id="ZerAds468" class="login-zerads-slot" style="display: none;"></div>
-          <script>
-            fetch('https://zerads.com/ad/ad.php?ref=12580&width=468')
-              .then(response => response.text())
-              .then(data => {
-                const elements = document.querySelectorAll('[id="ZerAds468"]');
-                for (const element of elements) {
-                  if (element.style.display === 'none') {
-                    element.style.display = 'inline-block';
-                    if (data.includes("*BLANK*") == false && data.trim().length > 0) {
-                      data = data.replace('<meta http-equiv="refresh" content="280">', '');
-                      element.innerHTML = "<iframe style='border:none;' width='468' height='60'></iframe>";
-                      element.querySelector('iframe').srcdoc = data;
-                    } else {
-                      element.innerHTML = "<a href='https://zerads.com/index.php?view=site&id=12580' target='_blank' rel='noopener noreferrer'><div style='width: 468px; height: 60px; background-color: rgba(200, 200, 200, 0.1); position: relative;'><div style='position: absolute; color: #999; font-size: 30px; top: 17%; left: 28%; font-family: Arial; '><i>Advertise Here</i></div></div></a>";
-                    }
-                    break;
-                  }
-                }
-              })
-              .catch(() => {
-                const elements = document.querySelectorAll('[id="ZerAds468"]');
-                for (const element of elements) {
-                  if (element.style.display === 'none') {
-                    element.style.display = 'inline-block';
-                    element.innerHTML = "<a href='https://zerads.com/index.php?view=site&id=12580' target='_blank' rel='noopener noreferrer'><div style='width: 468px; height: 60px; background-color: rgba(200, 200, 200, 0.1); position: relative;'><div style='position: absolute; color: #999; font-size: 30px; top: 17%; left: 28%; font-family: Arial; '><i>Advertise Here</i></div></div></a>";
-                    break;
-                  }
-                }
-              });
-          </script>
+          <div id="affizy" class="affizy-ad" style="display: none;"></div>
+            <script src="https://affizy.network/delivery.js"></script>
+<div class="affizy-ad" data-zone="1294"></div>
         </div>
       </div>
     </div>
