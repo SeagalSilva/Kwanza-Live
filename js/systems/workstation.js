@@ -142,6 +142,7 @@ export async function depositWorkstationPP(amount) {
         emit("save");
       }
       toast(t("ws.depositSuccess", { n: amt }), "good");
+      emit("tutorial:joinPool", { amount: amt });
       return data;
     } catch (err) {
       console.error("[workstation deposit]", err);

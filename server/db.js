@@ -137,7 +137,6 @@ export function createDefaultCityMap(base = null, fallbackCustomLands = []) {
     casino: { x: 30, y: 4 },
     mines: { x: 6, y: 4 },
     postOffice: { x: 38, y: 4 },
-    dungeon: { x: 42, y: 12 },
     restaurant: { x: 13, y: 4 },
     blacksmith: { x: 2, y: 12 }
   };
@@ -148,6 +147,7 @@ export function createDefaultCityMap(base = null, fallbackCustomLands = []) {
   const buildings = { ...defBuildings };
   if (src.buildings && typeof src.buildings === "object") {
     for (const [id, pos] of Object.entries(src.buildings)) {
+      if (id === "dungeon") continue;
       if (pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))) {
         buildings[id] = {
           x: Math.max(2, Math.round(Number(pos.x))),

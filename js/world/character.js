@@ -83,7 +83,8 @@ function resolveToolMeta(id) {
  *   dir: 8-way direction string,
  *   phase, moving, scale, action, emotion,
  *   npcRole: optional ('market'|'blacksmith'|'miner'|'dealer'|'post'|'ranger'|'gov'),
- *   equipped: optional { sword, armor, backpack, pickaxe, axe, rod }
+ *   equipped: optional { sword, armor, backpack, pickaxe, axe, rod },
+ *   holdTool: optional ('sword'|'pickaxe'|'axe'|'rod' or explicit tool id to hold in hand at ready)
  * }
  */
 export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
@@ -95,7 +96,8 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     action = null,
     emotion = null,
     npcRole = null,
-    equipped = null
+    equipped = null,
+    holdTool = null
   } = opts;
 
   const dInfo = parseCharDir(dir);
@@ -208,6 +210,42 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   const armorMeta = resolveToolMeta(equipped?.armor);
   const heldToolMeta = resolveToolMeta(equipped?.pickaxe || equipped?.axe || equipped?.rod);
 
+  const explicitHoldSpec = resolveToolMeta(holdTool);
+  const heldCategory = actKind === "attack"
+    ? "sword"
+    : actKind === "mine"
+      ? "pickaxe"
+      : actKind === "chop"
+        ? "axe"
+        : actKind === "fish"
+          ? "rod"
+          : (explicitHoldSpec?.category || (holdTool === "sword" || holdTool === "pickaxe" || holdTool === "axe" || holdTool === "rod" ? holdTool : null));
+
+  const resolveActiveItemSpec = () => {
+    if (!heldCategory) return null;
+    if (action?.toolId) {
+      const fromAct = resolveToolMeta(action.toolId);
+      if (fromAct) return fromAct;
+    }
+    if (explicitHoldSpec && explicitHoldSpec.category === heldCategory) {
+      return explicitHoldSpec;
+    }
+    if (heldCategory === "sword") {
+      return swordMeta || { category: "sword", tier: "iron", bladeColor: "#c5d1db", bladeHi: "#ffffff" };
+    }
+    if (heldCategory === "pickaxe") {
+      return resolveToolMeta(equipped?.pickaxe) || { category: "pickaxe", tier: "iron", bladeColor: "#aebbc4", bladeHi: "#f2f7fa" };
+    }
+    if (heldCategory === "axe") {
+      return resolveToolMeta(equipped?.axe) || { category: "axe", tier: "iron", bladeColor: "#b8c4cc", bladeHi: "#ffffff" };
+    }
+    if (heldCategory === "rod") {
+      return resolveToolMeta(equipped?.rod) || { category: "rod", tier: "wood", bladeColor: "#a67c52", bladeHi: "#e6c89c" };
+    }
+    return null;
+  };
+  const activeItemSpec = resolveActiveItemSpec();
+
   const rrect = (rx, ry, w, h, r, fill, stroke = null, lw = 0.85) => {
     ctx.fillStyle = fill;
     ctx.beginPath();
@@ -259,7 +297,7 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   const bx = torsoCx - torsoW / 2;
 
   const drawSwordOnHip = () => {
-    if (!swordMeta || actKind === "attack") return;
+    if (!swordMeta || heldCategory === "sword") return;
     ctx.save();
     if (isUp) {
       const backHipX = isDiag ? torsoCx - hx * 3.8 : 3.6;
@@ -288,7 +326,7 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   };
 
   const drawUtilityToolAtBelt = () => {
-    if (!heldToolMeta || actKind === "mine" || actKind === "chop" || actKind === "fish") return;
+    if (!heldToolMeta || heldCategory === heldToolMeta.category) return;
     ctx.save();
     if (isPureSide) {
       ctx.translate(torsoCx + hx * 2.5, -11.4);
@@ -427,10 +465,14 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     drawLeg(torsoCx + 0.6, 0, -liftR * 0.45, legW, 10.6 - liftR * 0.55, true, 0);
   }
 
-  // Arms rotation calculation (combines active actions + natural opposite pendulum walk swing)
+  // Arms rotation + hand-grip tracking (synchronizes shoulder, forearm, and held item grip)
   let frontArmRot = 0;
   let backArmRot = 0;
   let armRaiseY = 0;
+  let toolAngle = 0;
+  let twoHandedGrip = false;
+  const sgn = dirSign;
+  const diagPitch = isDiag ? (isDown ? 0.22 : -0.22) : 0;
 
   if (actKind === "plant") {
     const p = Math.sin(actT * Math.PI);
@@ -444,31 +486,71 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     backArmRot = -frontArmRot * 0.6;
     armRaiseY = reach * 2.2 - lift * 4.5;
   } else if (actKind === "mine" || actKind === "chop") {
-    if (actT < 0.40) {
-      const w = actT / 0.40;
-      frontArmRot = -dirSign * w * 1.45;
-      backArmRot = -dirSign * w * 1.1;
-      armRaiseY = -w * 3.2;
-    } else if (actT < 0.68) {
-      const p = (actT - 0.40) / 0.28;
-      frontArmRot = dirSign * (-1.45 + p * 2.25);
-      backArmRot = dirSign * (-1.1 + p * 1.65);
-      armRaiseY = -3.2 + p * 4.4;
+    twoHandedGrip = true;
+    if (actT < 0.36) {
+      const u = actT / 0.36;
+      const coil = 1 - (1 - u) * (1 - u);
+      frontArmRot = -sgn * (0.35 + coil * 1.55);
+      toolAngle = -sgn * (0.45 + coil * 1.55);
+      armRaiseY = -coil * 3.4;
+    } else if (actT < 0.64) {
+      const u = (actT - 0.36) / 0.28;
+      const slam = u * u * (3 - 2 * u);
+      frontArmRot = sgn * (-1.9 + slam * 2.85);
+      toolAngle = sgn * (-2.0 + slam * 3.15 + diagPitch);
+      armRaiseY = -3.4 + slam * 4.7;
     } else {
-      const rec = 1 - (actT - 0.68) / 0.32;
-      frontArmRot = dirSign * 0.8 * rec;
-      backArmRot = dirSign * 0.55 * rec;
-      armRaiseY = 1.2 * rec;
+      const r = (actT - 0.64) / 0.36;
+      const recoil = r < 0.28 ? Math.sin((r / 0.28) * Math.PI) * 0.16 : 0;
+      const easeOut = r * (2 - r);
+      frontArmRot = sgn * (0.95 * (1 - easeOut) - 0.26 * easeOut) - sgn * recoil;
+      toolAngle = sgn * ((1.15 + diagPitch) * (1 - easeOut) + 0.52 * easeOut) - sgn * recoil * 0.9;
+      armRaiseY = 1.3 * (1 - easeOut) - 0.4 * easeOut;
     }
   } else if (actKind === "attack") {
-    const sw = Math.sin(actT * Math.PI);
-    frontArmRot = dirSign * (-1.3 + sw * 2.5);
-    backArmRot = -dirSign * sw * 0.6;
-    armRaiseY = -sw * 2.4;
+    if (actT < 0.22) {
+      const u = actT / 0.22;
+      const ease = 1 - (1 - u) * (1 - u);
+      frontArmRot = -sgn * (0.38 + ease * 1.12);
+      toolAngle = -sgn * (0.55 + ease * 1.15);
+      backArmRot = sgn * ease * 0.4;
+      armRaiseY = -ease * 2.2;
+    } else if (actT < 0.62) {
+      const u = (actT - 0.22) / 0.40;
+      const slash = 1 - Math.pow(1 - u, 3);
+      frontArmRot = sgn * (-1.5 + slash * 2.65);
+      toolAngle = sgn * (-1.7 + slash * 3.05 + diagPitch);
+      backArmRot = -sgn * Math.sin(u * Math.PI) * 0.65;
+      armRaiseY = -2.2 + slash * 2.8;
+    } else {
+      const r = (actT - 0.62) / 0.38;
+      const easeOut = r * (2 - r);
+      frontArmRot = sgn * (1.15 * (1 - easeOut) - 0.32 * easeOut);
+      toolAngle = sgn * ((1.35 + diagPitch) * (1 - easeOut) + 0.48 * easeOut);
+      backArmRot = -sgn * 0.2 * (1 - easeOut);
+      armRaiseY = 0.6 * (1 - easeOut) - 0.5 * easeOut;
+    }
   } else if (actKind === "fish") {
-    const cast = actT < 0.35 ? actT / 0.35 : 1 - (actT - 0.35) * 0.18;
-    frontArmRot = dirSign * (-0.9 + cast * 1.35);
-    armRaiseY = -cast * 2.0;
+    if (actT < 0.18) {
+      const u = actT / 0.18;
+      const ease = 1 - (1 - u) * (1 - u);
+      frontArmRot = -sgn * (0.3 + ease * 0.95);
+      toolAngle = -sgn * (0.28 + ease * 0.95);
+      armRaiseY = -ease * 2.4;
+    } else if (actT < 0.36) {
+      const u = (actT - 0.18) / 0.18;
+      const snap = 1 - (1 - u) * (1 - u);
+      frontArmRot = sgn * (-1.25 + snap * 1.95);
+      toolAngle = sgn * (-1.23 + snap * 2.02);
+      armRaiseY = -2.4 + snap * 1.4;
+    } else {
+      const u = (actT - 0.36) / 0.64;
+      const tug = Math.sin(u * Math.PI * 5) * 0.08;
+      frontArmRot = sgn * (0.7 + tug);
+      toolAngle = sgn * (0.79 + tug * 1.25);
+      armRaiseY = -1.0 + tug * 1.6;
+    }
+    backArmRot = moving ? -sgn * 0.2 : sgn * 0.15;
   } else if (actKind === "wave") {
     const waveOsc = Math.sin(actT * Math.PI * 5);
     frontArmRot = -2.45 + waveOsc * 0.45;
@@ -482,9 +564,27 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     frontArmRot = g * 0.35;
     backArmRot = -g * 0.28;
     armRaiseY = -1.2;
+  } else if (heldCategory) {
+    // Combat / mining / chopping / fishing ready stance (idle or walking while gripping item)
+    const walkSwing = moving ? walkSin * 0.14 : Math.sin(phase * 0.7) * 0.04;
+    if (heldCategory === "sword") {
+      frontArmRot = -sgn * 0.34 + walkSwing;
+      toolAngle = sgn * 0.56 + walkSwing * 0.75 + diagPitch * 0.4;
+      backArmRot = moving ? -hx * walkSin * 0.36 : sgn * 0.18;
+      armRaiseY = -0.6;
+    } else if (heldCategory === "rod") {
+      frontArmRot = -sgn * 0.38 + walkSwing * 0.65;
+      toolAngle = sgn * 0.62 + walkSwing * 0.5;
+      backArmRot = moving ? -hx * walkSin * 0.34 : 0.12;
+      armRaiseY = -0.8;
+    } else {
+      frontArmRot = -sgn * 0.28 + walkSwing;
+      toolAngle = sgn * 0.52 + walkSwing * 0.75 + diagPitch * 0.35;
+      backArmRot = moving ? -hx * walkSin * 0.36 : sgn * 0.14;
+      armRaiseY = -0.5;
+    }
   } else if (moving) {
     if (isPureSide) {
-      // Opposite to near leg (which steps toward hx when walkSin > 0)
       frontArmRot = hx * walkSin * 0.46;
       backArmRot = -hx * walkSin * 0.46;
       armRaiseY = -Math.abs(walkSin) * 0.4;
@@ -499,6 +599,47 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   }
 
   const armW = (isDiag || isPureSide) ? 3.4 : 3.6;
+  const frontWalkShiftY = (!actKind && !isPureSide && !isDiag && moving) ? -walkSin * 1.4 : 0;
+  const backWalkShiftY = (!actKind && !isPureSide && !isDiag && moving) ? walkSin * 1.4 : 0;
+  const diagFarArmX = torsoCx - nearSign * (torsoW * 0.5 + 0.25) - armW * 0.5;
+  const diagNearArmX = torsoCx + nearSign * (torsoW * 0.5 - 0.35) - armW * 0.5;
+
+  const backAx = isPureSide
+    ? torsoCx - armW * 0.5 - hx * 0.5
+    : isDiag
+      ? diagFarArmX
+      : torsoCx - torsoW * 0.5 - 2.3;
+  const backYShift = isPureSide ? armRaiseY * 0.5 : backWalkShiftY + armRaiseY;
+
+  const frontAx = isPureSide
+    ? torsoCx - armW * 0.5 + hx * 0.75
+    : isDiag
+      ? diagNearArmX
+      : torsoCx + torsoW * 0.5 - 1.3;
+  const frontYShift = frontWalkShiftY + armRaiseY;
+
+  const getHandPos = (ax, yShift, rot) => {
+    const halfW = armW * 0.5;
+    const shX = ax + halfW;
+    const shY = -20.8 + yShift;
+    const reach = 6.1;
+    return {
+      shX,
+      shY,
+      x: shX - Math.sin(rot) * reach,
+      y: shY + Math.cos(rot) * reach
+    };
+  };
+
+  const frontHand = getHandPos(frontAx, frontYShift, frontArmRot);
+  if (twoHandedGrip) {
+    const backShX = backAx + armW * 0.5;
+    const backShY = -20.8 + backYShift;
+    const grip2X = frontHand.x + Math.sin(toolAngle) * 3.4;
+    const grip2Y = frontHand.y - Math.cos(toolAngle) * 3.4;
+    backArmRot = Math.atan2(-(grip2X - backShX), grip2Y - backShY);
+  }
+
   const drawArm = (ax, yShift, rot = 0, armored = false) => {
     const halfW = armW * 0.5;
     ctx.save();
@@ -520,18 +661,13 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     ctx.restore();
   };
 
-  const frontWalkShiftY = (!actKind && !isPureSide && !isDiag && moving) ? -walkSin * 1.4 : 0;
-  const backWalkShiftY = (!actKind && !isPureSide && !isDiag && moving) ? walkSin * 1.4 : 0;
-  const diagFarArmX = torsoCx - nearSign * (torsoW * 0.5 + 0.25) - armW * 0.5;
-  const diagNearArmX = torsoCx + nearSign * (torsoW * 0.5 - 0.35) - armW * 0.5;
-
   if (isPureSide) {
-    drawArm(torsoCx - armW * 0.5 - hx * 0.5, armRaiseY * 0.5, backArmRot, false);
+    drawArm(backAx, backYShift, backArmRot, false);
   } else if (isDiag) {
-    drawArm(diagFarArmX, armRaiseY, backArmRot, false);
+    drawArm(backAx, backYShift, backArmRot, false);
   } else {
-    drawArm(torsoCx - torsoW * 0.5 - 2.3, backWalkShiftY + armRaiseY, backArmRot, true);
-    drawArm(torsoCx + torsoW * 0.5 - 1.3, frontWalkShiftY + armRaiseY, frontArmRot, true);
+    drawArm(backAx, backYShift, backArmRot, true);
+    drawArm(frontAx, frontYShift, frontArmRot, true);
   }
 
   // Sculpted Torso / Tunic with shoulder yoke & layered hemline
@@ -682,10 +818,8 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   }
 
   // Near-camera arm rendered cleanly over torso in side and all 4 diagonal views
-  if (isPureSide) {
-    drawArm(torsoCx - armW * 0.5 + hx * 0.75, armRaiseY, frontArmRot, true);
-  } else if (isDiag) {
-    drawArm(diagNearArmX, armRaiseY, frontArmRot, true);
+  if (isPureSide || isDiag) {
+    drawArm(frontAx, frontYShift, frontArmRot, true);
   }
 
   // Neck + under-chin shadow
@@ -940,92 +1074,265 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     }
   }
 
-  // Active tool / action prop overlay
-  const diagPitch = isDiag ? (isDown ? 0.22 : -0.22) : 0;
-  if (actKind === "mine" || actKind === "chop") {
-    const sgn = isLeft ? -1 : 1;
-    const toolSpec = action?.toolId ? TOOLS[action.toolId.split("--")[0]] : null;
-    const headCol = toolSpec?.bladeColor || (actKind === "chop" ? "#b0bec5" : "#cfd8dc");
-    const headHi = toolSpec?.bladeHi || "#ffffff";
+  // Hand-gripped weapon / tool / rod rendering (handle anchored directly inside frontHand)
+  const drawGripFist = (lx, ly, r = 1.9) => {
+    circle(lx, ly, r, skin, outline, 0.75);
+    circle(lx - 0.32 * sgn, ly - 0.32, r * 0.38, skinLight);
+    ctx.strokeStyle = skinDark;
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(lx - r * 0.42, ly - 0.48); ctx.lineTo(lx + r * 0.42, ly - 0.48);
+    ctx.moveTo(lx - r * 0.42, ly + 0.52); ctx.lineTo(lx + r * 0.42, ly + 0.52);
+    ctx.stroke();
+  };
 
-    let toolAngle;
-    if (actT < 0.40) {
-      const w = actT / 0.40;
-      toolAngle = -sgn * (0.45 + w * 1.45);
-    } else if (actT < 0.68) {
-      const p = (actT - 0.40) / 0.28;
-      toolAngle = sgn * (-1.9 + p * 2.95 + diagPitch);
-    } else {
-      const r = 1 - (actT - 0.68) / 0.32;
-      toolAngle = sgn * ((1.05 + diagPitch) * r - 0.35 * (1 - r));
-    }
+  if (heldCategory === "pickaxe" || heldCategory === "axe") {
+    const headCol = activeItemSpec?.bladeColor || (heldCategory === "axe" ? "#b8c4cc" : "#aebbc4");
+    const headHi = activeItemSpec?.bladeHi || "#ffffff";
+    const isMine = heldCategory === "pickaxe";
 
-    const pivotX = torsoCx + (isLeft ? -torsoW * 0.44 : torsoW * 0.44);
-    const pivotY = isUp ? -21 : -17 + armRaiseY * 0.6;
-
-    if (actT >= 0.38 && actT <= 0.68) {
-      const arcAlpha = Math.sin(((actT - 0.38) / 0.30) * Math.PI) * 0.72;
+    if (actKind && actT >= 0.34 && actT <= 0.68) {
+      const arcAlpha = Math.sin(((actT - 0.34) / 0.34) * Math.PI) * 0.76;
       ctx.save();
       ctx.globalAlpha = arcAlpha;
-      ctx.strokeStyle = actKind === "chop" ? "#e6ffe0" : "#fff5c0";
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = isMine ? "#fff5b8" : "#d9ffd1";
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      if (isLeft) ctx.arc(pivotX, pivotY, 17, Math.PI * 0.85, Math.PI * 1.45);
-      else ctx.arc(pivotX, pivotY, 17, -Math.PI * 0.45, Math.PI * 0.15);
+      if (isLeft) ctx.arc(frontHand.x, frontHand.y, 18.5, Math.PI * 0.84, Math.PI * 1.48);
+      else ctx.arc(frontHand.x, frontHand.y, 18.5, -Math.PI * 0.48, Math.PI * 0.16);
+      ctx.stroke();
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = headHi;
+      ctx.beginPath();
+      if (isLeft) ctx.arc(frontHand.x, frontHand.y, 15.5, Math.PI * 0.9, Math.PI * 1.42);
+      else ctx.arc(frontHand.x, frontHand.y, 15.5, -Math.PI * 0.42, Math.PI * 0.1);
       ctx.stroke();
       ctx.restore();
     }
 
     ctx.save();
-    ctx.translate(pivotX, pivotY);
+    ctx.translate(frontHand.x, frontHand.y);
     ctx.rotate(toolAngle);
-    rrect(-1.3, -15.5, 2.6, 16.5, 1, "#7c4a21", outline, 0.7);
+    // Butt cap & full shaft centered through the hands at y = 0 and y = -3.4
+    rrect(-1.45, 1.9, 2.9, 1.5, 0.7, "#4d2b12", outline, 0.6);
+    rrect(-1.25, -16.8, 2.5, 19.2, 1.0, "#7c4a21", outline, 0.7);
+    rrect(-1.4, -4.6, 2.8, 6.2, 0.85, "#422714", outline, 0.55);
 
-    if (actKind === "mine") {
+    if (isMine) {
+      // Twin-faceted pickaxe head + edge gleam
       ctx.fillStyle = headCol;
       ctx.strokeStyle = outline;
       ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.moveTo(-8 * sgn, -13);
-      ctx.quadraticCurveTo(0, -18.5, 9.5 * sgn, -11.5);
-      ctx.lineTo(7.5 * sgn, -9.8);
-      ctx.quadraticCurveTo(0, -14.8, -6.2 * sgn, -11.2);
+      ctx.moveTo(-8.5 * sgn, -13.4);
+      ctx.quadraticCurveTo(0, -19.2, 10.2 * sgn, -11.6);
+      ctx.lineTo(8.0 * sgn, -9.8);
+      ctx.quadraticCurveTo(0, -15.0, -6.5 * sgn, -11.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      rrect(-1.6, -16.4, 3.2, 3.2, 0.8, "#5a3c24", outline, 0.55);
       ctx.fillStyle = headHi;
       ctx.beginPath();
-      ctx.arc(8.2 * sgn, -11.4, 1.2, 0, Math.PI * 2);
+      ctx.arc(8.6 * sgn, -11.5, 1.3, 0, Math.PI * 2);
       ctx.fill();
     } else {
+      // Heavy bearded axe head + rear hammer poll + razor edge
+      rrect(-3.0 * sgn - (sgn > 0 ? 0 : -1.2), -15.4, 2.4, 3.6, 0.7, headCol, outline, 0.65);
       ctx.fillStyle = headCol;
       ctx.strokeStyle = outline;
       ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.moveTo(-1.2 * sgn, -15.2);
-      ctx.lineTo(7.5 * sgn, -17.5);
-      ctx.quadraticCurveTo(9.8 * sgn, -13.2, 6.8 * sgn, -8.5);
-      ctx.lineTo(-1.2 * sgn, -10.8);
+      ctx.moveTo(-1.1 * sgn, -16.2);
+      ctx.lineTo(8.2 * sgn, -18.4);
+      ctx.quadraticCurveTo(10.6 * sgn, -13.6, 7.4 * sgn, -8.4);
+      ctx.lineTo(-1.1 * sgn, -11.2);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = headHi;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
-      ctx.moveTo(6.8 * sgn, -16.8);
-      ctx.quadraticCurveTo(8.8 * sgn, -13.2, 6.4 * sgn, -9.2);
+      ctx.moveTo(7.4 * sgn, -17.6);
+      ctx.quadraticCurveTo(9.5 * sgn, -13.6, 6.9 * sgn, -9.2);
       ctx.stroke();
     }
+
+    // Gripping hands wrapped directly over the shaft!
+    if (twoHandedGrip) drawGripFist(0, -3.4, 1.65);
+    drawGripFist(0, 0, 1.9);
     ctx.restore();
+  } else if (heldCategory === "sword") {
+    const bladeCol = activeItemSpec?.bladeColor || "#c5d1db";
+    const bladeHi = activeItemSpec?.bladeHi || "#ffffff";
+
+    if (actKind === "attack" && actT >= 0.20 && actT <= 0.68) {
+      const slashAlpha = Math.sin(((actT - 0.20) / 0.48) * Math.PI);
+      ctx.save();
+      ctx.globalAlpha = slashAlpha * 0.84;
+      ctx.strokeStyle = bladeHi;
+      ctx.lineWidth = 2.9;
+      ctx.beginPath();
+      if (isLeft) ctx.arc(frontHand.x, frontHand.y, 20.5, Math.PI * 0.72, Math.PI * 1.48);
+      else ctx.arc(frontHand.x, frontHand.y, 20.5, -Math.PI * 0.48, Math.PI * 0.28);
+      ctx.stroke();
+      ctx.globalAlpha = slashAlpha * 0.5;
+      ctx.strokeStyle = bladeCol;
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      if (isLeft) ctx.arc(frontHand.x, frontHand.y, 17.5, Math.PI * 0.78, Math.PI * 1.42);
+      else ctx.arc(frontHand.x, frontHand.y, 17.5, -Math.PI * 0.42, Math.PI * 0.22);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(frontHand.x, frontHand.y);
+    ctx.rotate(toolAngle);
+    // Pommel, wrapped grip centered at (0, 0), ornate crossguard, beveled RPG blade
+    rrect(-1.15, -3.4, 2.3, 6.2, 0.8, "#5c3a21", outline, 0.65);
+    circle(0, 3.3, 1.4, bladeHi, outline, 0.6);
+    rrect(-3.8, -4.6, 7.6, 2.1, 0.75, "#f5c518", outline, 0.65);
+    ctx.fillStyle = bladeCol;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-1.95, -4.6);
+    ctx.lineTo(-1.5, -19.2);
+    ctx.lineTo(0, -23.4);
+    ctx.lineTo(1.5, -19.2);
+    ctx.lineTo(1.95, -4.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = bladeHi;
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    ctx.moveTo(0, -5.8);
+    ctx.lineTo(0, -20.5);
+    ctx.stroke();
+    // Gripping fingers & thumb knuckle over leather hilt
+    drawGripFist(0, 0, 1.9);
+    ctx.restore();
+  } else if (heldCategory === "rod") {
+    const rodCol = activeItemSpec?.bladeColor || "#9c6b3f";
+    const rodHi = activeItemSpec?.bladeHi || "#e6c89c";
+    const rodLen = 25.0;
+    const flexAmt = actKind === "fish"
+      ? (actT < 0.18
+        ? -sgn * 2.2 * (actT / 0.18)
+        : actT < 0.36
+          ? sgn * 3.0 * ((actT - 0.18) / 0.18)
+          : sgn * (4.4 + Math.sin(((actT - 0.36) / 0.64) * Math.PI * 5) * 1.4))
+      : sgn * 1.6;
+    const tipLocalX = flexAmt;
+    const tipLocalY = -rodLen;
+
+    const cosA = Math.cos(toolAngle);
+    const sinA = Math.sin(toolAngle);
+    const tipX = frontHand.x + tipLocalX * cosA - tipLocalY * sinA;
+    const tipY = frontHand.y + tipLocalX * sinA + tipLocalY * cosA;
+
+    ctx.save();
+    ctx.translate(frontHand.x, frontHand.y);
+    ctx.rotate(toolAngle);
+    // Cork rod grip centered at (0, 0) + butt cap + reel spool
+    rrect(-1.45, -2.6, 2.9, 5.5, 1.0, "#cfa36b", outline, 0.65);
+    rrect(-1.55, 2.5, 3.1, 1.2, 0.5, "#3e2716", outline, 0.55);
+    circle(1.95 * sgn, -3.7, 1.65, "#cfd8dc", outline, 0.6);
+    circle(1.95 * sgn, -3.7, 0.68, "#f5c518");
+
+    // Tapered flexible rod blank curving toward tipLocal
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 3.0;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, -2.5);
+    ctx.quadraticCurveTo(flexAmt * 0.25, -rodLen * 0.55, tipLocalX, tipLocalY);
+    ctx.stroke();
+
+    ctx.strokeStyle = rodCol;
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.moveTo(0, -2.5);
+    ctx.quadraticCurveTo(flexAmt * 0.25, -rodLen * 0.55, tipLocalX, tipLocalY);
+    ctx.stroke();
+
+    ctx.strokeStyle = rodHi;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, -3.5);
+    ctx.quadraticCurveTo(flexAmt * 0.25, -rodLen * 0.55, tipLocalX, tipLocalY);
+    ctx.stroke();
+
+    // Guide eyelets & glowing tip eyelet
+    circle(flexAmt * 0.14, -10.5, 0.75, "#eceff1", outline, 0.45);
+    circle(flexAmt * 0.42, -17.5, 0.65, "#eceff1", outline, 0.45);
+    circle(tipLocalX, tipLocalY, 0.95, "#fff59d", outline, 0.45);
+
+    // Gripping hand over the cork handle
+    drawGripFist(0, 0, 1.9);
+    ctx.restore();
+
+    // Fishing line + red/white bobber + concentric water ripples
+    if (actKind === "fish") {
+      if (actT >= 0.22) {
+        const castSpread = actT < 0.36 ? (actT - 0.22) / 0.14 : 1;
+        const biteDip = actT >= 0.36 ? Math.sin(((actT - 0.36) / 0.64) * Math.PI * 5) * 1.6 : 0;
+        const lineDx = (isLeft ? -14 : isRight ? 14 : (isUp ? 0 : 7)) * castSpread;
+        const lineDy = (isUp ? -11 : 13) * castSpread;
+        const bobX = tipX + lineDx;
+        const bobY = frontHand.y + lineDy + biteDip;
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(225, 245, 254, 0.9)";
+        ctx.lineWidth = 0.95;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.quadraticCurveTo((tipX + bobX) * 0.5, (tipY + bobY) * 0.5 + 4, bobX, bobY);
+        ctx.stroke();
+
+        // Water ripples when float hits surface
+        if (actT >= 0.34) {
+          const rProg = ((actT - 0.34) * 2.2) % 1;
+          ctx.strokeStyle = `rgba(179, 229, 252, ${(1 - rProg) * 0.8})`;
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.ellipse(bobX, bobY + 1.2, 2.5 + rProg * 7.5, 1.1 + rProg * 3.2, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Red-and-white cork bobber float
+        circle(bobX, bobY, 2.2, "#ffffff", outline, 0.65);
+        ctx.fillStyle = "#ff5252";
+        ctx.beginPath();
+        ctx.arc(bobX, bobY, 2.0, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else {
+      // Idle carried rod: gentle hanging line + red bobber
+      const restBobX = tipX + sgn * 1.5;
+      const restBobY = tipY + 11.5;
+      ctx.save();
+      ctx.strokeStyle = "rgba(225, 245, 254, 0.78)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(restBobX, restBobY);
+      ctx.stroke();
+      circle(restBobX, restBobY, 1.75, "#ff5252", "#ffffff", 0.6);
+      ctx.restore();
+    }
   } else if (actKind === "plant" && actT < 0.75) {
-    const sgn = isLeft ? -1 : isRight ? 1 : 0.4;
+    const pSgn = isLeft ? -1 : isRight ? 1 : 0.4;
     const drop = Math.sin((actT / 0.75) * Math.PI);
-    const hxPos = torsoCx + sgn * (5 + drop * 3);
+    const hxPos = torsoCx + pSgn * (5 + drop * 3);
     const hyPos = -14 + drop * 6;
     ctx.fillStyle = "#ffe066";
     ctx.beginPath(); ctx.arc(hxPos, hyPos, 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#95ed7b";
-    ctx.beginPath(); ctx.arc(hxPos + sgn * 2.2, hyPos + 2.5, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hxPos + pSgn * 2.2, hyPos + 2.5, 1.3, 0, Math.PI * 2); ctx.fill();
   } else if (actKind === "harvest" && actT >= 0.35) {
     const lift = Math.sin(((actT - 0.35) / 0.65) * Math.PI);
     const bxPos = sx * 2.2;
@@ -1036,79 +1343,6 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     ctx.beginPath(); ctx.ellipse(bxPos - 2, byPos, 4.2, 2.4, -0.4, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#ffe066";
     ctx.beginPath(); ctx.ellipse(bxPos + 2, byPos - 1, 3.6, 2.2, 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  } else if (actKind === "attack") {
-    const sgn = isLeft ? -1 : 1;
-    const toolSpec = action?.toolId ? TOOLS[action.toolId.split("--")[0]] : swordMeta;
-    const bladeCol = toolSpec?.bladeColor || "#dce6ed";
-    const bladeHi = toolSpec?.bladeHi || "#ffffff";
-    const pivotX = torsoCx + (isLeft ? -torsoW * 0.45 : torsoW * 0.45);
-    const pivotY = isUp ? -20 : -16;
-    const swAngle = sgn * (-1.35 + actT * 2.75 + diagPitch);
-
-    if (actT >= 0.2 && actT <= 0.8) {
-      ctx.save();
-      ctx.globalAlpha = Math.sin(((actT - 0.2) / 0.6) * Math.PI) * 0.78;
-      ctx.strokeStyle = bladeHi;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      if (isLeft) ctx.arc(pivotX, pivotY, 19, Math.PI * 0.75, Math.PI * 1.45);
-      else ctx.arc(pivotX, pivotY, 19, -Math.PI * 0.45, Math.PI * 0.25);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    ctx.save();
-    ctx.translate(pivotX, pivotY);
-    ctx.rotate(swAngle);
-    rrect(-1.1, -3.5, 2.2, 5.5, 0.8, "#5c3a21", outline, 0.6);
-    rrect(-3.6, -4.4, 7.2, 2.0, 0.7, "#f5c518", outline, 0.6);
-    ctx.fillStyle = bladeCol;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    ctx.moveTo(-1.8, -4.4);
-    ctx.lineTo(-1.4, -18.5);
-    ctx.lineTo(0, -22.2);
-    ctx.lineTo(1.4, -18.5);
-    ctx.lineTo(1.8, -4.4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = bladeHi;
-    ctx.lineWidth = 0.9;
-    ctx.beginPath(); ctx.moveTo(0, -5.5); ctx.lineTo(0, -19.5); ctx.stroke();
-    ctx.restore();
-  } else if (actKind === "fish") {
-    const sgn = isLeft ? -1 : 1;
-    const rodBaseId = action?.toolId ? action.toolId.split("--")[0] : "";
-    const toolSpec = rodBaseId ? TOOLS[rodBaseId] : null;
-    const rodCol = toolSpec?.bladeColor || "#8d582c";
-    const pivotX = torsoCx + (isLeft ? -torsoW * 0.44 : torsoW * 0.44);
-    const pivotY = isUp ? -19 : -15.5;
-    const castAng = actT < 0.35 ? sgn * (-0.9 + (actT / 0.35) * 1.55) : sgn * (0.65 + Math.sin(actT * Math.PI * 3) * 0.08);
-    const tipDist = 23;
-    const tipX = pivotX + Math.sin(castAng) * tipDist;
-    const tipY = pivotY - Math.cos(castAng) * tipDist;
-
-    ctx.save();
-    ctx.translate(pivotX, pivotY);
-    ctx.rotate(castAng);
-    rrect(-1.2, -tipDist, 2.4, tipDist + 1, 1, rodCol, outline, 0.65);
-    ctx.restore();
-
-    const lineDx = isLeft ? -14 : isRight ? 14 : (isUp ? 0 : 8);
-    const lineDy = isUp ? -10 : 12;
-    const bobX = tipX + lineDx;
-    const bobY = pivotY + lineDy;
-    ctx.save();
-    ctx.strokeStyle = "rgba(225, 245, 254, 0.85)";
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.quadraticCurveTo((tipX + bobX) / 2, tipY + 6, bobX, bobY);
-    ctx.stroke();
-    circle(bobX, bobY, 2.0, "#ff5252", "#ffffff", 0.7);
     ctx.restore();
   } else if (actKind === "exhausted") {
     const dropY = -33 + (actT * 10) % 8;

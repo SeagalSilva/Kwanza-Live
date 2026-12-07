@@ -2,6 +2,8 @@ import { loginWithGoogle } from "../systems/auth.js";
 import { queuePendingLoginAdClick } from "../systems/rewards.js";
 import { t } from "../i18n.js";
 import { $ } from "../utils.js";
+import { initLoginShowcase } from "./loginShowcase.js";
+import { initLoginCityTour } from "./loginCityTour.js";
 
 function fitLoginBannerSlot(slot) {
   if (!slot) return;
@@ -168,6 +170,8 @@ export function initLogin() {
   const btn = $("#btn-google");
   const msg = $("#login-msg");
 
+  initLoginShowcase();
+  initLoginCityTour();
   const refreshLoginFrames = wireLoginAdBoxes();
   const slots = [
     document.getElementById("login-bauval-banner"),

@@ -297,6 +297,10 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
     if (!rock || rock.hp <= 0) return;
     const cfg = rockConfigs[rock.tier] || { cost: 10 };
     const pickId = equippedTool("pickaxe");
+    if (!pickId) {
+      toast(t("mines.needPickaxe"), "bad");
+      return;
+    }
     const skills = getPlayerSkillSummary();
     const stats = getEffectiveActionStats("pickaxe", cfg.cost, pickId, skills);
     const curEnergy = energy().current;
@@ -949,7 +953,8 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
         phase: o.p.phase,
         moving: !!o.p.m,
         action: getActivePlayerAction(o.p, nowMs),
-        equipped: o.p.eq
+        equipped: o.p.eq,
+        holdTool: "pickaxe"
       })
     });
   }
@@ -960,7 +965,8 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
       phase: g.me.phase,
       moving: g.me.moving,
       action: getActivePlayerAction(g.me, nowMs),
-      equipped: getLocalEquippedGear()
+      equipped: getLocalEquippedGear(),
+      holdTool: "pickaxe"
     })
   });
 

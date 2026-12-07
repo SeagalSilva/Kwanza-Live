@@ -32,6 +32,25 @@ export const isForestExitTile = (tx, ty) => {
   return tx >= ex.tx0 && tx <= ex.tx1 && ty >= ex.ty0 && ty <= ex.ty1;
 };
 
+export const getDungeonExit = () => {
+  const ry = getMainRoadY();
+  return {
+    tx0: 0,
+    tx1: 1,
+    ty0: ry,
+    ty1: ry + 1,
+    portalX: 1.15,
+    portalY: ry + 1.0,
+    returnX: 2.85,
+    returnY: ry + 1.0
+  };
+};
+
+export const isDungeonExitTile = (tx, ty) => {
+  const ex = getDungeonExit();
+  return tx >= ex.tx0 && tx <= ex.tx1 && ty >= ex.ty0 && ty <= ex.ty1;
+};
+
 export const AD_SIGNS = [
   { id: "sign_center", x: 23, y: 19, labelKey: "ad.signCenter" },
   { id: "sign_west",   x: 11, y: 19, labelKey: "ad.signWest" },
@@ -48,7 +67,6 @@ const BASE_BUILDINGS = [
   { id: "casino",      x: 30, y: 4,  w: 6, h: 4, roof: "#b81d3a", body: "#2c1e2e" },
   { id: "mines",       x: 6,  y: 4,  w: 6, h: 4, roof: "#4f5d65", body: "#bfc9ca" },
   { id: "postOffice",  x: 38, y: 4,  w: 6, h: 4, roof: "#2980b9", body: "#fef9e7" },
-  { id: "dungeon",     x: 42, y: 12, w: 4, h: 4, roof: "#1e5631", body: "#354a3a" },
   { id: "restaurant",  x: 13, y: 4,  w: 5, h: 4, roof: "#d35400", body: "#f5e6cb" },
   { id: "blacksmith",  x: 2,  y: 12, w: 4, h: 4, roof: "#a83823", body: "#cfc7ba" }
 ];
@@ -177,6 +195,10 @@ function rebuildGrid() {
     if (border) GRID[y][x] = T.TREE;
     else if (GRID[y][x] === T.GRASS && !reserved[y][x] && hash2(x, y) < 0.05) GRID[y][x] = T.TREE;
   }
+
+  // Western road gateway to the Dungeons (y = roadY..roadY+1, x = 0..1)
+  fill(0, roadY, 2, 2, T.PATH);
+  reserve(0, roadY - 1, 2, 4, 0);
 
   // Eastern road gateway to the Forest (y = roadY..roadY+1, x = W-2..W-1)
   fill(W - 2, roadY, 2, 2, T.PATH);

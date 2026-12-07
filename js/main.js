@@ -22,6 +22,8 @@ import { startMailSync, stopMailSync } from "./systems/mail.js";
 import { startRewardsSync, stopRewardsSync } from "./systems/rewards.js";
 import { restorePendingPtcOnEnter } from "./systems/ptc.js";
 import { openPtcTasksModal } from "./ui/modals/ptcTasks.js";
+import { maybeAutoStartTutorial, closeTutorial, setTutorialPlayer } from "./ui/tutorial.js";
+import { me } from "./world/player.js";
 
 let hudReady = false;
 
@@ -37,6 +39,7 @@ setTimeout(() => {
 }, 2500);
 
 function teardown() {
+  closeTutorial({ keepProgress: true });
   stopGame();
   stopAdScheduler();
   stopMailSync();
@@ -87,6 +90,10 @@ async function enterGame() {
   if (!hudReady) { initHud(); hudReady = true; }
   startGame();
   try {
+    setTutorialPlayer(me);
+    maybeAutoStartTutorial();
+  } catch (_) {}
+  try {
     restorePendingPtcOnEnter(openPtcTasksModal);
   } catch (_) {}
 }
@@ -102,6 +109,7 @@ setTimeout(() => {
 watchAuth(async (user) => {
   authResolved = true;
   if (!user) { teardown(); showScreen("login"); return; }
+  if (S.uid && S.uid !== user.uid) { teardown(); }
 
   S.uid = user.uid;
   S.user = user;

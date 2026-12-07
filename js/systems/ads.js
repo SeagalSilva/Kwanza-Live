@@ -240,6 +240,7 @@ export async function buyAdExemption() {
 }
 
 async function showInterstitialAd({ force = false } = {}) {
+  if (!force && S._tutorialActive) return false;
   if (interstitialBusy) return false;
   interstitialBusy = true;
   try {
@@ -268,6 +269,10 @@ async function showInterstitialAd({ force = false } = {}) {
 }
 
 export async function triggerMandatoryAd() {
+  if (S._tutorialActive) {
+    scheduleNextAd(60000);
+    return;
+  }
   // Always double-check VIP exemption against server & Firebase before showing ad
   if (S.uid && !isAdExempt()) {
     await verifyAdExemptionOnLogin(S.uid);

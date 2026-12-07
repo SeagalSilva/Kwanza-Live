@@ -24,6 +24,7 @@ import { drawSpeechBubble } from "./renderer.js";
 import { triggerPlayerAction, getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { drawDungeonEnemy, drawPlayerDungeonHpBar, drawDungeonDropBag } from "./dungeonSprites.js";
+import { getDungeonExit } from "./map.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
 
@@ -189,14 +190,24 @@ export function enterDungeonRoomWithRun(me, run, exitEditFn, floorDrops = null) 
   toast(t("dun.enteredFloor", { phase: phaseName, floor: floorNum, total: run?.totalFloors || 10 }), "good");
 }
 
-export function exitDungeonRoom(me, exitBuilding) {
+let worldDungeonReturnedAt = 0;
+
+export function canAutoEnterDungeon() {
+  return Date.now() - worldDungeonReturnedAt > 1200;
+}
+
+export function markDungeonModalClosed() {
+  worldDungeonReturnedAt = Date.now();
+}
+
+export function exitDungeonRoom(me) {
   S.room = "world";
   enemyAiState.clear();
-  if (exitBuilding) {
-    me.x = exitBuilding.front.x;
-    me.y = exitBuilding.front.y + 0.6;
-    me.dir = "down";
-  }
+  worldDungeonReturnedAt = Date.now();
+  const de = getDungeonExit();
+  me.x = de.returnX;
+  me.y = de.returnY;
+  me.dir = "right";
   me.target = null;
   me.pending = null;
 }
@@ -640,6 +651,12 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
     const run = S.dungeon?.activeRun;
     const enemy = (run?.enemies || []).find((e) => e.id === f.enemyId);
     if (!enemy || enemy.hp <= 0) return;
+
+    const swordId = equippedTool("sword");
+    if (!swordId) {
+      toast(t("dun.needSword"), "bad");
+      return;
+    }
 
     const curEnergy = energy().current;
     if (curEnergy < 1) {
@@ -1376,7 +1393,7 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     entities.push({
       y: o.p.dy * TILE,
       draw: () => drawCharacter(ctx, o.p.dx * TILE, o.p.dy * TILE, o.p.look, {
-        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, nowMs), equipped: o.p.eq
+        dir: o.p.d || "down", phase: o.p.phase, moving: !!o.p.m, action: getActivePlayerAction(o.p, nowMs), equipped: o.p.eq, holdTool: "sword"
       })
     });
   }
@@ -1392,7 +1409,7 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
         ctx.restore();
       }
       drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
-        dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, nowMs), equipped: getLocalEquippedGear()
+        dir: g.me.dir, phase: g.me.phase, moving: g.me.moving, action: getActivePlayerAction(g.me, nowMs), equipped: getLocalEquippedGear(), holdTool: "sword"
       });
     }
   });

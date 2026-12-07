@@ -40,6 +40,14 @@ export function initChatUI() {
         e.preventDefault();
       };
       btnChat.onclick = () => {
+        const hub = btnChat.closest(".hud-hub");
+        if (hub) {
+          hub.classList.remove("open");
+          const trigger = hub.querySelector(".hud-hub-btn");
+          const menu = hub.querySelector(".hud-hub-menu");
+          if (trigger) trigger.setAttribute("aria-expanded", "false");
+          if (menu) menu.setAttribute("aria-hidden", "true");
+        }
         const widget = $("#chat-widget");
         const nextOpen = !(widget && widget.classList.contains("active"));
         setChatOpen(nextOpen);

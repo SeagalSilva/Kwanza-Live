@@ -3726,7 +3726,62 @@
   }
 }
 
-
-
-
-
+/* ─── Comprehensive Game Guide Modal ─── */
+.guide-content-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.guide-sect {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.guide-sect h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.guide-sect p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--txt);
+  padding: 0;
+}
+.guide-sect ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.8px;
+  line-height: 1.45;
+  color: #dcebe0;
+}
+.guide-sect li b {
+  color: #fff;
+}
+.guide-tip {
+  padding: 9px 11px !important;
+  border-radius: 10px;
+  background: rgba(245, 197, 24, 0.08);
+  border: 1px solid rgba(245, 197, 24, 0.28);
+  color: #ffe88f !important;
+  font-size: 12.2px !important;
+}
+.guide-foot-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}

@@ -1,5 +1,5 @@
 // Always-on heads-up display: character portrait, wallet, seed hotbar, UTC clock, sound toggle, coin FX, buttons.
-import { S, now, inv, bal, selectSeed, getLocalEquippedGear } from "../state.js";
+import { S, now, inv, bal, selectSeed, getLocalEquippedGear, isTutorialDone } from "../state.js";
 import { on, emit } from "../bus.js";
 import { t, fmtNum } from "../i18n.js";
 import { $, esc, isTouch } from "../utils.js";
@@ -23,6 +23,8 @@ import { registerSpeechBubble } from "../systems/chat.js";
 import { me } from "../world/player.js";
 import { triggerPlayerAction } from "../world/actionFx.js";
 import { initChatUI } from "./chat.js";
+import { startTutorial } from "./tutorial.js";
+import { openGuideModal } from "./modals/guide.js";
 
 let lastLabel = null;
 let utcTimer = null;
@@ -38,9 +40,26 @@ function formatUtcClock() {
 function setBtnIcon(sel, svg) {
   const btn = $(sel);
   if (!btn) return;
-  const dot = btn.querySelector(".hud-mail-dot, .hud-skills-dot, .hud-rewards-dot");
+  const icoSlot = btn.querySelector(".hud-hub-opt-ico, .hud-btn-ico");
+  if (icoSlot) {
+    icoSlot.innerHTML = svg;
+    return;
+  }
+  const dot = btn.querySelector(".hud-mail-dot, .hud-skills-dot, .hud-rewards-dot, .hud-hub-dot");
   btn.innerHTML = `<span class="hud-btn-ico">${svg}</span>`;
   if (dot) btn.appendChild(dot);
+}
+
+function closeAllHudHubs(exceptHub = null) {
+  document.querySelectorAll("#hud-side .hud-hub").forEach((hub) => {
+    const keep = exceptHub && hub === exceptHub;
+    const isOpen = keep ? hub.classList.contains("open") : false;
+    if (!keep) hub.classList.remove("open");
+    const trigger = hub.querySelector(".hud-hub-btn");
+    const menu = hub.querySelector(".hud-hub-menu");
+    if (trigger) trigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    if (menu) menu.setAttribute("aria-hidden", isOpen ? "false" : "true");
+  });
 }
 
 function updateUtcClock() {
@@ -56,7 +75,13 @@ function updateUtcClock() {
 }
 
 function updateSoundButton() {
-  setBtnIcon("#btn-sound", svgUiIcon(isMuted() ? "sound_off" : "sound_on"));
+  const muted = isMuted();
+  setBtnIcon("#btn-sound", svgUiIcon(muted ? "sound_off" : "sound_on"));
+  const stateTag = $("#hud-sound-state");
+  if (stateTag) {
+    stateTag.textContent = muted ? t("hud.soundOff") : t("hud.soundOn");
+    stateTag.classList.toggle("off", muted);
+  }
 }
 
 function pulseWalletCard() {
@@ -143,32 +168,91 @@ function animatePpReceived({ pp = 0 }) {
   setTimeout(() => badge.remove(), 1300);
 }
 
+function updatePlayerHubIndicator() {
+  const hubDot = $("#hub-player-dot");
+  if (!hubDot) return;
+  const rewardsCount = getClaimableRewardsCount();
+  const skillPts = Number(S.save?.skills?.points) || 0;
+  const total = rewardsCount + skillPts;
+  hubDot.hidden = total <= 0;
+  hubDot.textContent = total > 9 ? "9+" : (total > 0 ? String(total) : "");
+}
+
+function updateTutorialButtonVisibility() {
+  const tutBtn = $("#btn-tutorial");
+  if (tutBtn) tutBtn.hidden = isTutorialDone();
+}
+
 export function initHud() {
   initAudio();
+  setBtnIcon("#btn-hub-player", svgUiIcon("profile"));
+  setBtnIcon("#btn-hub-finance", svgUiIcon("wallet"));
+  setBtnIcon("#btn-hub-social", svgUiIcon("chat"));
+  setBtnIcon("#btn-hub-help", svgUiIcon("guide"));
+
   setBtnIcon("#btn-inv", svgUiIcon("inv"));
   setBtnIcon("#btn-rewards", svgUiIcon("rewards"));
   setBtnIcon("#btn-skills", svgUiIcon("skills"));
+  setBtnIcon("#btn-profile-menu", svgUiIcon("profile"));
   setBtnIcon("#btn-wallet", svgUiIcon("wallet"));
   setBtnIcon("#btn-mail", svgUiIcon("mail"));
   setBtnIcon("#btn-chat", svgUiIcon("chat"));
+  setBtnIcon("#btn-tutorial", svgUiIcon("tutorial"));
+  setBtnIcon("#btn-guide", svgUiIcon("guide"));
   setBtnIcon("#logoutBtn", svgUiIcon("logout"));
 
-  $("#btn-inv").onclick = openInventory;
+  const hudSide = $("#hud-side");
+  if (hudSide) {
+    hudSide.querySelectorAll(".hud-hub-btn").forEach((trigger) => {
+      trigger.onclick = (e) => {
+        e.stopPropagation();
+        const hub = trigger.closest(".hud-hub");
+        if (!hub) return;
+        const nextOpen = !hub.classList.contains("open");
+        closeAllHudHubs();
+        if (nextOpen) {
+          hub.classList.add("open");
+          trigger.setAttribute("aria-expanded", "true");
+          const menu = hub.querySelector(".hud-hub-menu");
+          if (menu) menu.setAttribute("aria-hidden", "false");
+        }
+      };
+    });
+
+    document.addEventListener("pointerdown", (e) => {
+      if (!hudSide.contains(e.target)) closeAllHudHubs();
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAllHudHubs();
+    });
+  }
+
+  $("#btn-inv").onclick = () => { closeAllHudHubs(); openInventory(); };
+  const tutBtn = $("#btn-tutorial");
+  if (tutBtn) {
+    updateTutorialButtonVisibility();
+    tutBtn.onclick = () => { closeAllHudHubs(); startTutorial(); };
+  }
+  const guideBtn = $("#btn-guide");
+  if (guideBtn) guideBtn.onclick = () => { closeAllHudHubs(); openGuideModal("farm"); };
   const rewardsBtn = $("#btn-rewards");
-  if (rewardsBtn) rewardsBtn.onclick = () => openRewardsModal("daily");
+  if (rewardsBtn) rewardsBtn.onclick = () => { closeAllHudHubs(); openRewardsModal("daily"); };
   const skillsBtn = $("#btn-skills");
-  if (skillsBtn) skillsBtn.onclick = openSkillTreeModal;
-  $("#btn-wallet").onclick = openWallet;
+  if (skillsBtn) skillsBtn.onclick = () => { closeAllHudHubs(); openSkillTreeModal(); };
+  const profileMenuBtn = $("#btn-profile-menu");
+  if (profileMenuBtn) profileMenuBtn.onclick = () => { closeAllHudHubs(); openProfileModal(); };
+  $("#btn-wallet").onclick = () => { closeAllHudHubs(); openWallet(); };
   const mailBtn = $("#btn-mail");
-  if (mailBtn) mailBtn.onclick = openPostOffice;
+  if (mailBtn) mailBtn.onclick = () => { closeAllHudHubs(); openPostOffice(); };
   $("#btn-interact").onclick = () => emit("interact");
 
   const profileBtn = $("#hud-me-btn");
   if (profileBtn) {
-    profileBtn.onclick = openProfileModal;
+    profileBtn.onclick = () => { closeAllHudHubs(); openProfileModal(); };
     profileBtn.onkeydown = (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
+        closeAllHudHubs();
         openProfileModal();
       }
     };
@@ -253,8 +337,10 @@ export function initHud() {
     animatePpReceived(data);
   });
 
-  on("save", refreshHud);
-  on("lang", () => { refreshHud(); updateUtcClock(); });
+  on("modal", (open) => { if (open) closeAllHudHubs(); });
+  on("save", () => { refreshHud(); updateTutorialButtonVisibility(); });
+  on("tutorial:stateChanged", updateTutorialButtonVisibility);
+  on("lang", () => { refreshHud(); updateUtcClock(); updateSoundButton(); });
   on("selected", refreshHud);
   on("selectSlot", (i) => selectSeed(CROP_IDS[i]));
   on("mail", updateMailIndicator);
@@ -265,21 +351,30 @@ export function initHud() {
 }
 
 function updateMailIndicator(mailState = getMailState()) {
-  const dot = $("#mail-unread-dot");
-  if (!dot) return;
   const count = mailState?.unreadCount || 0;
-  dot.hidden = count <= 0;
-  dot.textContent = count > 9 ? "9+" : (count > 0 ? String(count) : "");
+  const text = count > 9 ? "9+" : (count > 0 ? String(count) : "");
+  const dot = $("#mail-unread-dot");
+  if (dot) {
+    dot.hidden = count <= 0;
+    dot.textContent = text;
+  }
+  const hubDot = $("#hub-finance-dot");
+  if (hubDot) {
+    hubDot.hidden = count <= 0;
+    hubDot.textContent = text;
+  }
 }
 
 function updateRewardsIndicator(snapshot = null) {
   const dot = $("#rewards-claim-dot");
-  if (!dot) return;
   const count = snapshot && typeof snapshot.claimableCount === "number"
     ? snapshot.claimableCount
     : getClaimableRewardsCount();
-  dot.hidden = count <= 0;
-  dot.textContent = count > 9 ? "9+" : (count > 0 ? String(count) : "");
+  if (dot) {
+    dot.hidden = count <= 0;
+    dot.textContent = count > 9 ? "9+" : (count > 0 ? String(count) : "");
+  }
+  updatePlayerHubIndicator();
 }
 
 export function refreshHud() {
@@ -315,6 +410,7 @@ export function refreshHud() {
     ptsDot.hidden = pts < 1;
     ptsDot.textContent = pts > 9 ? "9+" : (pts > 0 ? String(pts) : "");
   }
+  updatePlayerHubIndicator();
 }
 
 /** Contextual action label on the interact button (null hides it). */

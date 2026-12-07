@@ -1,5 +1,6 @@
 // Planting and harvesting, on the public farm and on private lands.
 import { S, now, inv } from "../state.js";
+import { emit } from "../bus.js";
 import { serverTimestamp, increment } from "../firebase.js";
 import { CROPS, getCropPhase, evaluateCropState } from "../data/crops.js";
 import { seedId, cropItemId } from "../data/items.js";
@@ -95,6 +96,7 @@ async function plant(scope, key, actor = null) {
       spawnPlantFx({ room: "world", tx, ty, cropId, fromX: actor?.x, fromY: actor?.y });
       await grantSkillXp(4);
       toast(t("msg.planted", { crop: t(`crop.${cropId}`) }), "good");
+      emit("tutorial:plant", { scope, key, cropId, tx, ty });
     }
   });
 }
@@ -124,6 +126,7 @@ async function harvest(scope, key, tile, actor = null) {
       });
       toast(t("msg.harvested", { n: yieldQty, crop: t(`crop.${tile.crop}`), icon: c.emoji }), "good");
       await grantSkillXp(7);
+      emit("tutorial:harvest", { scope, key, cropId: tile.crop, yieldQty });
     }
   });
 }

@@ -17,7 +17,6 @@ const BUILDING_DIMS = {
   casino:      { w: 6, h: 4 },
   mines:       { w: 6, h: 4 },
   postOffice:  { w: 6, h: 4 },
-  dungeon:     { w: 4, h: 4 },
   restaurant:  { w: 5, h: 4 },
   blacksmith:  { w: 4, h: 4 }
 };
@@ -233,7 +232,9 @@ router.post("/admin/update-map", async (req, res) => {
   }
 
   if (buildings && typeof buildings === "object") {
+    delete cfg.buildings.dungeon;
     for (const [id, pos] of Object.entries(buildings)) {
+      if (id === "dungeon") continue;
       if (pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.y))) {
         const dims = BUILDING_DIMS[id] || { w: 6, h: 4 };
         const maxX = Math.max(2, cfg.width - 2 - dims.w);

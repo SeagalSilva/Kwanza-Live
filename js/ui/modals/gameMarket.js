@@ -1,6 +1,7 @@
 // The Game Market (NPC): buy seed packs (min 5 seeds) & backpacks, sell crops/resources for Pool Points,
 // store/withdraw items in persistent Market Storage, and allow Admin configuration.
 import { S, bal, inv, storedInv, equippedTool } from "../../state.js";
+import { emit } from "../../bus.js";
 import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { FREE_SEED_LINK } from "../../config.js";
@@ -101,7 +102,7 @@ export function openGameMarket(initialTab = "buy") {
           ${statusHtml}
         </div>`;
 
-      const buy = freeSeedBox + CROP_IDS.map((id) => {
+      const buy = (S._tutorialActive ? "" : freeSeedBox) + CROP_IDS.map((id) => {
         const c = CROPS[id];
         const packSize = Math.max(MIN_SEED_PACK, Math.floor(Number(c.packSize) || MIN_SEED_PACK));
         const packPrice = Math.max(1, Math.floor(Number(c.packPrice) || 1));
@@ -361,6 +362,7 @@ export function openGameMarket(initialTab = "buy") {
       else if (tab === "backpacks") contentHtml = backpacksHtml;
       else if (tab === "admin" && admin) contentHtml = adminHtml;
 
+      body.dataset.gmTab = tab;
       body.innerHTML = `
         <div class="balance" style="gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">
           <span>${esc(t("gm.balance"))}</span>
@@ -369,6 +371,7 @@ export function openGameMarket(initialTab = "buy") {
           ${money(bal("pp"), "pp")}
         </div>
         ${contentHtml}`;
+      emit("tutorial:modalPaint", { kind: "gameMarket", tab });
 
 
       const linkBtn = body.querySelector("#gm-free-seed-btn");

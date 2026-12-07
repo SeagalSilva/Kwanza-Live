@@ -365,7 +365,10 @@ export async function buySeeds(cropId, packs = 1) {
     [savePath(S.uid, "wallet/bronze")]: increment(-finalCost),
     [savePath(S.uid, `inv/${seedId(cropId)}`)]: increment(finalQty)
   });
-  if (ok) toast(t("msg.boughtSeeds", { n: finalQty, crop: t(`crop.${cropId}`) }), "good");
+  if (ok) {
+    toast(t("msg.boughtSeeds", { n: finalQty, crop: t(`crop.${cropId}`) }), "good");
+    emit("tutorial:buySeeds", { cropId, qty: finalQty });
+  }
   return ok;
 }
 
@@ -489,6 +492,7 @@ export async function sellCrops(cropId, qty) {
   if (ok) {
     await confirmMarketSell(S.uid, sellTxId);
     toast(t("msg.soldCrops", { n: qty, crop: t(`crop.${cropId}`), gain }), "good");
+    emit("tutorial:sellPP", { kind: "crop", cropId, qty, gain });
   }
   return ok;
 }
@@ -529,6 +533,7 @@ export async function sellResource(itemId, qty) {
   if (ok) {
     await confirmMarketSell(S.uid, sellTxId);
     toast(t("msg.soldCrops", { n: qty, crop: itemName(itemId), gain }), "good");
+    emit("tutorial:sellPP", { kind: "resource", itemId, qty, gain });
   }
   return ok;
 }

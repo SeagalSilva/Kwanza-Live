@@ -73,7 +73,22 @@
 .hud-emote-btn:active { transform: scale(0.94); }
 
 .hud-side {
-  position: absolute; top: calc(60px + var(--safe-t)); right: 10px; display: flex; flex-direction: column; gap: 8px;
+  position: absolute; top: calc(60px + var(--safe-t)); right: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+  z-index: 75;
+}
+.hud-hub {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+.hud-hub-btn {
+  position: relative;
+}
+.hud-hub.open .hud-hub-btn {
+  border-color: var(--gold);
+  background: #233c2b;
+  box-shadow: 0 0 0 2px rgba(245, 197, 24, 0.25), 0 8px 20px rgba(0, 0, 0, 0.5);
 }
 .hud-side .round,
 .topbar .round {
@@ -81,7 +96,7 @@
 }
 @media (hover: hover) {
   .hud-side .round:hover {
-    transform: scale(1.16) translateX(-3px);
+    transform: scale(1.1) translateX(-2px);
     border-color: var(--gold);
     box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
   }
@@ -90,23 +105,132 @@
     border-color: var(--gold);
   }
 }
-#btn-mail, #btn-skills, #btn-rewards { position: relative; }
-.hud-mail-dot, .hud-skills-dot, .hud-rewards-dot {
-  position: absolute; top: -4px; right: -4px;
+
+.hud-hub-dot,
+.hud-mail-dot,
+.hud-skills-dot,
+.hud-rewards-dot {
   min-width: 18px; height: 18px; padding: 0 4px;
   border-radius: 999px; background: #e74c3c; color: #fff;
   font-size: 10px; font-weight: 800; line-height: 18px; text-align: center;
   border: 2px solid var(--bg, #0e1712);
   box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+  font-variant-numeric: tabular-nums;
 }
-.hud-skills-dot {
-  background: #27ae60;
+.hud-hub-dot {
+  position: absolute; top: -4px; right: -4px;
+  background: #f59e0b; color: #1f1400;
 }
-.hud-rewards-dot {
-  background: #f59e0b;
-  color: #1f1400;
+.hud-hub-dot.mail { background: #e74c3c; color: #fff; }
+.hud-skills-dot { background: #27ae60; color: #fff; }
+.hud-rewards-dot { background: #f59e0b; color: #1f1400; }
+.hud-hub-dot[hidden],
+.hud-mail-dot[hidden],
+.hud-skills-dot[hidden],
+.hud-rewards-dot[hidden] { display: none; }
+
+.hud-hub-menu {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 10px);
+  min-width: 215px;
+  max-width: min(260px, calc(100vw - 76px));
+  background: rgba(14, 24, 18, 0.97);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--gold);
+  border-radius: 14px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.62);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(8px) scale(0.96);
+  transform-origin: top right;
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1.25, 0.36, 1), visibility 0s linear 0.18s;
+  z-index: 82;
 }
-.hud-mail-dot[hidden], .hud-skills-dot[hidden], .hud-rewards-dot[hidden] { display: none; }
+.hud-hub.open .hud-hub-menu {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0) scale(1);
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1.25, 0.36, 1), visibility 0s linear 0s;
+}
+.hud-hub-head {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+  padding: 4px 8px 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-hub-opt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  color: var(--txt);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+.hud-hub-opt:hover,
+.hud-hub-opt:focus-visible {
+  background: rgba(245, 197, 24, 0.12);
+  border-color: rgba(245, 197, 24, 0.45);
+  outline: none;
+}
+.hud-hub-opt:active { transform: scale(0.98); }
+.hud-hub-opt-ico {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 16px;
+}
+.hud-hub-opt-ico .gi-svg { width: 100%; height: 100%; }
+.hud-hub-opt-lbl {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-hub-opt-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(89, 209, 122, 0.18);
+  border: 1px solid rgba(89, 209, 122, 0.45);
+  color: var(--ok);
+  white-space: nowrap;
+}
+.hud-hub-opt-tag.off {
+  background: rgba(255, 107, 107, 0.16);
+  border-color: rgba(255, 107, 107, 0.45);
+  color: var(--bad);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-hub-menu { transition: none; }
+}
+
 
 /* seed hotbar */
 .hotbar {
@@ -603,6 +727,183 @@ body.is-touch .chat-widget:not(.active) .chat-messages {
   }
 }
 
+/* ─── Real-Time Interactive Tutorial Coach (non-blocking) ─── */
+.tut-coach {
+  position: fixed;
+  top: calc(10px + var(--safe-t));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 124px));
+  z-index: 90;
+  pointer-events: auto;
+  background: rgba(12, 22, 16, 0.96);
+  border: 1.5px solid var(--gold);
+  border-radius: 14px;
+  padding: 9px 12px 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 232, 138, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: tutCoachIn 0.24s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+.tut-coach.is-minimized {
+  width: auto;
+  max-width: min(260px, calc(100vw - 124px));
+  padding: 6px 11px;
+  border-radius: 999px;
+}
+.tut-coach-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tut-coach-ico {
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.tut-coach-titles {
+  flex: 1;
+  min-width: 0;
+}
+.tut-coach-step {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gold);
+  display: block;
+  line-height: 1.15;
+}
+.tut-coach-titles h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tut-coach-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tut-coach-iconbtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--txt);
+  font-size: 12px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+.tut-coach-iconbtn:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.tut-coach-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #dcebe0;
+}
+.tut-coach-live {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(89, 209, 122, 0.1);
+  border: 1px solid rgba(89, 209, 122, 0.35);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #a9f5be;
+  line-height: 1.3;
+}
+.tut-coach-live.is-wait {
+  background: rgba(245, 197, 24, 0.1);
+  border-color: rgba(245, 197, 24, 0.38);
+  color: #ffe88f;
+}
+.tut-coach-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tut-progress-bar {
+  flex: 1;
+  min-width: 72px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.tut-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold), var(--ok));
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.tut-coach-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tut-coach-btns .btn.small {
+  padding: 5px 9px;
+  font-size: 11.5px;
+  min-height: 28px;
+  white-space: nowrap;
+}
+.tut-mini-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+  white-space: nowrap;
+}
 
+.tut-spotlight {
+  position: fixed;
+  z-index: 95;
+  pointer-events: none;
+  border: 2.5px solid var(--gold);
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px rgba(14, 23, 18, 0.65), 0 0 18px rgba(245, 197, 24, 0.65);
+  animation: tutSpotPulse 1.4s ease-in-out infinite;
+}
+@keyframes tutCoachIn {
+  0% { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes tutSpotPulse {
+  0%, 100% { opacity: 0.9; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
 
-
+@media (max-width: 780px) {
+  .tut-coach:not(.is-minimized) {
+    top: calc(74px + var(--safe-t));
+    width: calc(100vw - 24px);
+    left: 50%;
+  }
+  .tut-coach.is-minimized {
+    top: calc(12px + var(--safe-t));
+    left: 50%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tut-coach,
+  .tut-spotlight {
+    animation: none !important;
+  }
+}

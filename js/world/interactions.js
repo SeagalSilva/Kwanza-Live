@@ -5,7 +5,8 @@ import { itemName } from "../data/items.js";
 import { pickupGroundDrop } from "../systems/groundDrops.js";
 import { findNearbyGroundDrop, findGroundDropAtPoint } from "./groundDropVisuals.js";
 import { me, DIRV, vectorToDir8 } from "./player.js";
-import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, adSignAtWorld, getForestExit, isBlockedStatic } from "./map.js";
+import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, adSignAtWorld, getForestExit, isForestExitTile, getDungeonExit, isDungeonExitTile, isBlockedStatic } from "./map.js";
+import { isModalOpen } from "../ui/modal.js";
 import { exitMapEditMode } from "./editor.js";
 import {
   enterCasinoRoom,
@@ -27,6 +28,8 @@ import {
 } from "./minesRoom.js";
 import {
   exitDungeonRoom,
+  canAutoEnterDungeon,
+  markDungeonModalClosed,
   computeDungeonFocus,
   focusLabelDungeon,
   performDungeonAction,
@@ -62,14 +65,14 @@ import {
   tickBlacksmithPending
 } from "./blacksmithRoom.js";
 import {
-  enterMarketRoom,
-  exitMarketRoom,
-  computeMarketFocus,
-  focusLabelMarket,
-  performMarketAction,
-  handleMarketTap,
-  tickMarketPending
-} from "./marketRoom.js";
+  enterRestaurantRoom,
+  exitRestaurantRoom,
+  computeRestaurantFocus,
+  focusLabelRestaurant,
+  performRestaurantAction,
+  handleRestaurantTap,
+  tickRestaurantPending
+} from "./restaurantRoom.js";
 import {
   enterGameMarketRoom,
   exitGameMarketRoom,
@@ -205,8 +208,7 @@ function handleLeaveMines() {
 }
 
 export function handleLeaveDungeon() {
-  const b = BUILDINGS.find((x) => x.id === "dungeon");
-  exitDungeonRoom(me, b);
+  exitDungeonRoom(me);
 }
 
 function handleLeaveWorkstation() {
@@ -238,6 +240,11 @@ function handleLeavePostOffice() {
   exitPostOfficeRoom(me, b);
 }
 
+function handleLeaveRestaurant() {
+  const b = BUILDINGS.find((x) => x.id === "restaurant");
+  exitRestaurantRoom(me, b);
+}
+
 /** Best thing to interact with right now (or null). */
 export function computeFocus() {
   const room = S.room || "world";
@@ -256,6 +263,7 @@ export function computeFocus() {
   else if (room === "marketRoom") roomFocus = computeMarketFocus(me);
   else if (room === "gameMarket") roomFocus = computeGameMarketFocus(me);
   else if (room === "postOffice") roomFocus = computePostOfficeFocus(me);
+  else if (room === "restaurant") roomFocus = computeRestaurantFocus(me);
 
   if (room !== "world") {
     if (roomFocus) return roomFocus;
@@ -290,6 +298,10 @@ export function computeFocus() {
     const fe = getForestExit();
     if (Math.hypot(me.x - fe.portalX, me.y - fe.portalY) < 2.3) {
       return { kind: "forestExit" };
+    }
+    const de = getDungeonExit();
+    if (Math.hypot(me.x - de.portalX, me.y - de.portalY) < 2.3) {
+      return { kind: "dungeonExit" };
     }
   }
   {
@@ -329,10 +341,12 @@ export function focusLabel(f) {
   if (S.room === "marketRoom") return focusLabelMarket(f);
   if (S.room === "gameMarket") return focusLabelGameMarket(f);
   if (S.room === "postOffice") return focusLabelPostOffice(f);
+  if (S.room === "restaurant") return focusLabelRestaurant(f);
   if (f.kind === "building") return t("act.open", { place: t(`place.${f.id}`) });
   if (f.kind === "land") return t("act.viewLand", { id: f.id });
   if (f.kind === "adSign") return `🪧 ${t("ad.signInspect")}`;
   if (f.kind === "forestExit") return `🌲 ${t("forest.enterFromTown")}`;
+  if (f.kind === "dungeonExit") return `⚔️ ${t("dun.enterFromTown")}`;
   if (f.kind === "water") {
     const rodStats = getEffectiveActionStats("rod", 2, equippedTool("rod"), getPlayerSkillSummary());
     return `🎣 ${t("fish.cast")} [⚡${rodStats.energyCost}]`;
@@ -380,8 +394,16 @@ export function perform(f) {
   if (S.room === "postOffice") {
     return performPostOfficeAction(f, handleLeavePostOffice, openPostOffice);
   }
+  if (S.room === "restaurant") {
+    return performRestaurantAction(f, handleLeaveRestaurant, openRestaurantModal);
+  }
   if (f.kind === "forestExit") {
     enterForestRoom(me, exitMapEditMode);
+    return;
+  }
+  if (f.kind === "dungeonExit") {
+    markDungeonModalClosed();
+    openDungeonModal({ me, exitEditFn: exitMapEditMode });
     return;
   }
   if (f.kind === "building") {
@@ -393,8 +415,7 @@ export function perform(f) {
     if (f.id === "workstation") return enterWorkstationRoom(me, exitMapEditMode);
     if (f.id === "government") return openGovernment();
     if (f.id === "postOffice") return enterPostOfficeRoom(me, exitMapEditMode);
-    if (f.id === "dungeon") return openDungeonModal({ me, exitEditFn: exitMapEditMode });
-    if (f.id === "restaurant") return openRestaurantModal();
+    if (f.id === "restaurant") return enterRestaurantRoom(me, exitMapEditMode);
     if (f.id === "blacksmith") return enterBlacksmithRoom(me, exitMapEditMode);
     return;
   }
@@ -408,6 +429,7 @@ export function perform(f) {
       openPlayerMarket("billboard");
       return;
     }
+    if (S._tutorialActive) return;
     const labelKey = s?.labelKey || "ad.signTitle";
     showAdCountdownAndTrigger(t(labelKey), { manual: true, labelKey });
     return;
@@ -440,6 +462,7 @@ export function handleTap(wx, wy) {
   if (S.room === "marketRoom") return handleMarketTap(wx, wy, me);
   if (S.room === "gameMarket") return handleGameMarketTap(wx, wy, me);
   if (S.room === "postOffice") return handlePostOfficeTap(wx, wy, me);
+  if (S.room === "restaurant") return handleRestaurantTap(wx, wy, me);
 
   const tx = Math.floor(wx), ty = Math.floor(wy), key = `${tx}_${ty}`;
 
@@ -465,6 +488,7 @@ export function handleTap(wx, wy) {
       openPlayerMarket("billboard");
       return;
     }
+    if (S._tutorialActive) return;
     showAdCountdownAndTrigger(t(sign.labelKey), { manual: true, labelKey: sign.labelKey });
     return;
   }
@@ -474,6 +498,12 @@ export function handleTap(wx, wy) {
     if (tx >= fe.tx0 - 0.5 && (ty === fe.ty0 || ty === fe.ty1)) {
       me.target = { x: fe.portalX, y: fe.portalY };
       me.pending = { kind: "forestExit" };
+      return;
+    }
+    const de = getDungeonExit();
+    if (tx <= de.tx1 + 0.5 && (ty === de.ty0 || ty === de.ty1)) {
+      me.target = { x: de.portalX, y: de.portalY };
+      me.pending = { kind: "dungeonExit" };
       return;
     }
   }
@@ -531,6 +561,7 @@ export function tickPending() {
   if (S.room === "marketRoom") return tickMarketPending(me, handleLeaveMarket);
   if (S.room === "gameMarket") return tickGameMarketPending(me, handleLeaveGameMarket, openGameMarket);
   if (S.room === "postOffice") return tickPostOfficePending(me, handleLeavePostOffice, openPostOffice);
+  if (S.room === "restaurant") return tickRestaurantPending(me, handleLeaveRestaurant, openRestaurantModal);
 
   const p = me.pending;
   if (!p) return;
@@ -546,6 +577,7 @@ export function tickPending() {
     return;
   }
   else if (p.kind === "forestExit") { const fe = getForestExit(); px = fe.portalX; py = fe.portalY; range = 1.1; }
+  else if (p.kind === "dungeonExit") { const de = getDungeonExit(); px = de.portalX; py = de.portalY; range = 1.1; }
   else if (p.kind === "water") { px = p.standX ?? (p.tx + 0.5); py = p.standY ?? (p.ty + 0.5); range = 0.95; }
   else {
     const l = LAND_META.find((x) => x.id === p.id);
@@ -555,5 +587,25 @@ export function tickPending() {
   if (Math.hypot(me.x - px, me.y - py) <= range) {
     me.pending = null; me.target = null;
     perform(p);
+  }
+}
+
+export function tickWorldPassages(player) {
+  if (S.room !== "world" || !player || isModalOpen()) return;
+  const tx = Math.floor(player.x);
+  const ty = Math.floor(player.y);
+  const fe = getForestExit();
+  if (isForestExitTile(tx, ty) && player.x >= fe.tx0 + 0.65 && canAutoEnterForest()) {
+    player.target = null;
+    player.pending = null;
+    enterForestRoom(player, exitMapEditMode);
+    return;
+  }
+  const de = getDungeonExit();
+  if (isDungeonExitTile(tx, ty) && player.x <= de.tx1 + 0.25 && canAutoEnterDungeon()) {
+    markDungeonModalClosed();
+    player.target = null;
+    player.pending = null;
+    openDungeonModal({ me: player, exitEditFn: exitMapEditMode });
   }
 }

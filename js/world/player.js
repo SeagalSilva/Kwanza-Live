@@ -14,6 +14,7 @@ import { isBlacksmithBlocked } from "./blacksmithRoom.js";
 import { isMarketRoomBlocked } from "./marketRoom.js";
 import { isGameMarketBlocked } from "./gameMarketRoom.js";
 import { isPostOfficeBlocked } from "./postOfficeRoom.js";
+import { isRestaurantBlocked } from "./restaurantRoom.js";
 import { getSkillBonuses } from "../data/skills.js";
 import { DIRV, vectorToDir8 } from "./character.js";
 
@@ -58,7 +59,9 @@ export const blocked = (tx, ty) =>
                   ? isGameMarketBlocked(tx, ty)
                   : S.room === "postOffice"
                     ? isPostOfficeBlocked(tx, ty)
-                    : (isBlockedStatic(tx, ty) || gateClosed(tx, ty));
+                    : S.room === "restaurant"
+                      ? isRestaurantBlocked(tx, ty)
+                      : (isBlockedStatic(tx, ty) || gateClosed(tx, ty));
 
 function hits(px, py) {
   const r = 0.26, h = 0.18;

@@ -257,6 +257,8 @@ router.post("/attack", (req, res) => {
   const gear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
   run.gearBonus = gear;
 
+
+
   if (gear.swordId) {
     const dur = getToolDurability(uid, gear.swordId);
     if (dur.broken) {

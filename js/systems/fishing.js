@@ -44,6 +44,10 @@ export async function fishAtPond(tx, ty, actor = null) {
   lastFishAt = nowMs;
 
   const rodId = equippedTool("rod");
+  if (!rodId) {
+    toast(t("fish.needRod"), "bad");
+    return false;
+  }
   const skills = getPlayerSkillSummary();
   const stats = getEffectiveActionStats("rod", 2, rodId, skills);
   const curEnergy = energy().current;

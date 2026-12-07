@@ -271,6 +271,8 @@ router.post("/chop", async (req, res) => {
   const toolStats = getEffectiveActionStats("axe", cfg.cost, toolId, boundedSkill);
   const energyCost = toolStats.energyCost;
 
+
+
   if (Number(energyCurrent) < energyCost) {
     return res.status(400).json({ allowed: false, error: "Insufficient energy", energyCost });
   }

@@ -324,6 +324,10 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
     if (!tree || tree.hp <= 0) return;
     const cfg = treeConfigs[tree.tier] || { cost: 10 };
     const axeId = equippedTool("axe");
+    if (!axeId) {
+      toast(t("forest.needAxe"), "bad");
+      return;
+    }
     const skills = getPlayerSkillSummary();
     const stats = getEffectiveActionStats("axe", cfg.cost, axeId, skills);
     const curEnergy = energy().current;
@@ -917,7 +921,8 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
         phase: o.p.phase,
         moving: !!o.p.m,
         action: getActivePlayerAction(o.p, nowMs),
-        equipped: o.p.eq
+        equipped: o.p.eq,
+        holdTool: "axe"
       })
     });
   }
@@ -928,7 +933,8 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
       phase: g.me.phase,
       moving: g.me.moving,
       action: getActivePlayerAction(g.me, nowMs),
-      equipped: getLocalEquippedGear()
+      equipped: getLocalEquippedGear(),
+      holdTool: "axe"
     })
   });
 

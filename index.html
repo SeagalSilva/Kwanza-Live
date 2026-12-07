@@ -37,52 +37,164 @@
 
   <!-- Login -->
   <main id="screen-login" class="screen">
-    <div class="panel hero">
-      <div class="logo">Kwanza <span>Live</span></div>
-      <p class="tag" data-i18n="login.tag"></p>
+    <div class="login-stage">
+      <section class="panel login-showcase" aria-label="Game Showcase">
+        <div class="login-showcase-head">
+          <div class="login-showcase-heading">
+            <h2 data-i18n="login.showcase.title"></h2>
+            <p class="login-showcase-sub" data-i18n="login.showcase.subtitle"></p>
+          </div>
+          <div class="login-showcase-tools">
+            <button id="showcase-skin-btn" class="sc-tool-btn" type="button" data-i18n="login.showcase.changeSkin"></button>
+            <button id="showcase-turn-btn" class="sc-tool-btn" type="button" data-i18n="login.showcase.turnBtn"></button>
+            <button id="showcase-pause-btn" class="sc-tool-btn" type="button" aria-pressed="false" data-i18n="login.showcase.pauseBtn"></button>
+          </div>
+        </div>
 
-      <div class="login-actions">
-        <button id="btn-google" class="btn gold big" type="button">
-          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
-          <span data-i18n="login.google"></span>
-        </button>
-      </div>
-      <p id="login-msg" class="status bad" role="alert"></p>
+        <div class="login-trailer-frame">
+          <canvas id="login-trailer-canvas" width="560" height="300"></canvas>
+          <div class="login-trailer-scrim">
+            <p id="login-showcase-caption" class="login-trailer-caption"></p>
+            <span id="login-showcase-skin-label" class="login-trailer-skin"></span>
+          </div>
+          <div class="login-trailer-track" aria-hidden="true">
+            <div id="login-showcase-progress" class="login-trailer-progress"></div>
+          </div>
+        </div>
 
-      <div class="login-guide">
-        <p class="login-guide-title" data-i18n="login.guideTitle"></p>
-        <ul class="login-features">
-          <li class="login-feat">
-            <span class="login-feat-ico" aria-hidden="true">🌱</span>
-            <div>
-              <strong data-i18n="login.how1Title"></strong>
-              <p data-i18n="login.how1"></p>
-            </div>
-          </li>
-          <li class="login-feat">
-            <span class="login-feat-ico" aria-hidden="true">⚒️</span>
-            <div>
-              <strong data-i18n="login.how2Title"></strong>
-              <p data-i18n="login.how2"></p>
-            </div>
-          </li>
-          <li class="login-feat">
-            <span class="login-feat-ico" aria-hidden="true">🏪</span>
-            <div>
-              <strong data-i18n="login.how3Title"></strong>
-              <p data-i18n="login.how3"></p>
-            </div>
-          </li>
-          <li class="login-feat withdraw">
-            <span class="login-feat-ico" aria-hidden="true">💸</span>
-            <div>
-              <strong data-i18n="login.how4Title"></strong>
-              <p data-i18n="login.how4"></p>
-            </div>
-          </li>
-        </ul>
+        <div id="login-showcase-tabs" class="login-showcase-tabs" role="tablist">
+          <button class="sc-tab on" data-scene="dungeon" type="button" role="tab" aria-selected="true">
+            <span aria-hidden="true">⚔️</span>
+            <span class="sc-tab-lbl" data-i18n="login.showcase.sceneDungeon"></span>
+          </button>
+          <button class="sc-tab" data-scene="farm" type="button" role="tab" aria-selected="false">
+            <span aria-hidden="true">🌱</span>
+            <span class="sc-tab-lbl" data-i18n="login.showcase.sceneFarm"></span>
+          </button>
+          <button class="sc-tab" data-scene="gather" type="button" role="tab" aria-selected="false">
+            <span aria-hidden="true">⛏️</span>
+            <span class="sc-tab-lbl" data-i18n="login.showcase.sceneGather"></span>
+          </button>
+          <button class="sc-tab" data-scene="skins" type="button" role="tab" aria-selected="false">
+            <span aria-hidden="true">🎭</span>
+            <span class="sc-tab-lbl" data-i18n="login.showcase.sceneSkins"></span>
+          </button>
+        </div>
+
+        <div class="login-showcase-try">
+          <span class="login-showcase-try-lbl" data-i18n="login.showcase.tryActions"></span>
+          <div id="login-showcase-actions" class="login-showcase-actions">
+            <button class="sc-act-btn" data-showcase-act="attack" type="button" data-i18n="login.showcase.actAttack"></button>
+            <button class="sc-act-btn" data-showcase-act="plant" type="button" data-i18n="login.showcase.actPlant"></button>
+            <button class="sc-act-btn" data-showcase-act="harvest" type="button" data-i18n="login.showcase.actHarvest"></button>
+            <button class="sc-act-btn" data-showcase-act="fish" type="button" data-i18n="login.showcase.actFish"></button>
+            <button class="sc-act-btn" data-showcase-act="mine" type="button" data-i18n="login.showcase.actMine"></button>
+            <button class="sc-act-btn" data-showcase-act="chop" type="button" data-i18n="login.showcase.actChop"></button>
+            <button class="sc-act-btn" data-showcase-act="wave" type="button" data-i18n="login.showcase.actWave"></button>
+          </div>
+        </div>
+      </section>
+
+      <div class="panel hero">
+        <div class="logo">Kwanza <span>Live</span></div>
+        <p class="tag" data-i18n="login.tag"></p>
+
+        <div class="login-actions">
+          <button id="btn-google" class="btn gold big" type="button">
+            <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+            <span data-i18n="login.google"></span>
+          </button>
+        </div>
+        <p id="login-msg" class="status bad" role="alert"></p>
+
+        <div class="login-guide">
+          <p class="login-guide-title" data-i18n="login.guideTitle"></p>
+          <ul class="login-features">
+            <li class="login-feat">
+              <span class="login-feat-ico" aria-hidden="true">🌱</span>
+              <div>
+                <strong data-i18n="login.how1Title"></strong>
+                <p data-i18n="login.how1"></p>
+              </div>
+            </li>
+            <li class="login-feat">
+              <span class="login-feat-ico" aria-hidden="true">⚒️</span>
+              <div>
+                <strong data-i18n="login.how2Title"></strong>
+                <p data-i18n="login.how2"></p>
+              </div>
+            </li>
+            <li class="login-feat">
+              <span class="login-feat-ico" aria-hidden="true">🏪</span>
+              <div>
+                <strong data-i18n="login.how3Title"></strong>
+                <p data-i18n="login.how3"></p>
+              </div>
+            </li>
+            <li class="login-feat withdraw">
+              <span class="login-feat-ico" aria-hidden="true">💸</span>
+              <div>
+                <strong data-i18n="login.how4Title"></strong>
+                <p data-i18n="login.how4"></p>
+              </div>
+            </li>
+          </ul>
+        </div>
       </div>
     </div>
+    <section class="panel login-city-showcase" aria-label="Real Town Walking Example">
+      <div class="login-showcase-head">
+        <div class="login-showcase-heading">
+          <div class="login-showcase-title-row">
+            <h2 data-i18n="login.cityTour.title"></h2>
+            <span class="login-example-badge" data-i18n="login.cityTour.exampleBadge"></span>
+          </div>
+          <p class="login-showcase-sub" data-i18n="login.cityTour.subtitle"></p>
+        </div>
+        <div class="login-showcase-tools">
+          <button id="city-tour-next-btn" class="sc-tool-btn" type="button" data-i18n="login.cityTour.nextStop"></button>
+          <button id="city-tour-pause-btn" class="sc-tool-btn" type="button" aria-pressed="false" data-i18n="login.showcase.pauseBtn"></button>
+        </div>
+      </div>
+
+      <div class="login-city-frame">
+        <canvas id="login-city-tour-canvas" width="960" height="300"></canvas>
+        <div class="login-trailer-scrim">
+          <p id="login-city-caption" class="login-trailer-caption"></p>
+          <span id="login-city-landmark" class="login-trailer-skin"></span>
+        </div>
+        <div class="login-trailer-track" aria-hidden="true">
+          <div id="login-city-progress" class="login-trailer-progress"></div>
+        </div>
+      </div>
+
+      <div id="login-city-stops" class="login-city-stops" role="tablist">
+        <button class="sc-tab on" data-city-stop="plaza" type="button" role="tab" aria-selected="true">
+          <span aria-hidden="true">🏛️</span>
+          <span class="city-stop-lbl" data-i18n="login.cityTour.stopPlaza"></span>
+        </button>
+        <button class="sc-tab" data-city-stop="farm" type="button" role="tab" aria-selected="false">
+          <span aria-hidden="true">🌾</span>
+          <span class="city-stop-lbl" data-i18n="login.cityTour.stopFarm"></span>
+        </button>
+        <button class="sc-tab" data-city-stop="dungeonGate" type="button" role="tab" aria-selected="false">
+          <span aria-hidden="true">⚔️</span>
+          <span class="city-stop-lbl" data-i18n="login.cityTour.stopDungeon"></span>
+        </button>
+        <button class="sc-tab" data-city-stop="pond" type="button" role="tab" aria-selected="false">
+          <span aria-hidden="true">🎣</span>
+          <span class="city-stop-lbl" data-i18n="login.cityTour.stopPond"></span>
+        </button>
+        <button class="sc-tab" data-city-stop="market" type="button" role="tab" aria-selected="false">
+          <span aria-hidden="true">🏪</span>
+          <span class="city-stop-lbl" data-i18n="login.cityTour.stopMarket"></span>
+        </button>
+        <button class="sc-tab" data-city-stop="forestGate" type="button" role="tab" aria-selected="false">
+          <span aria-hidden="true">🌲</span>
+          <span class="city-stop-lbl" data-i18n="login.cityTour.stopForest"></span>
+        </button>
+      </div>
+    </section>
     <div class="login-banner-wrap">
       <div class="ad-spot-box" data-ad-provider="bauval" tabindex="0">
         <div class="ad-spot-head">
@@ -229,14 +341,88 @@
         <div class="game-ad-sign-posts" aria-hidden="true"><span></span><span></span></div>
       </aside>
 
-      <div class="hud-side">
-        <button id="btn-inv" class="round" type="button" data-i18n-title="hud.inventory">🎒</button>
-        <button id="btn-rewards" class="round" type="button" data-i18n-title="hud.rewards">🎁<span id="rewards-claim-dot" class="hud-rewards-dot" hidden></span></button>
-        <button id="btn-skills" class="round" type="button" data-i18n-title="hud.skills">🌟<span id="skills-pts-dot" class="hud-skills-dot" hidden></span></button>
-        <button id="btn-wallet" class="round" type="button" data-i18n-title="hud.wallet">👛</button>
-        <button id="btn-mail" class="round" type="button" data-i18n-title="hud.mail">📮<span id="mail-unread-dot" class="hud-mail-dot" hidden></span></button>
-        <button id="btn-chat" class="round" type="button" data-i18n-title="hud.chat">💬</button>
-        <button id="btn-sound" class="round" type="button" data-i18n-title="hud.sound">🔊</button>
+      <div class="hud-side" id="hud-side">
+        <div class="hud-hub" data-hub="player">
+          <button id="btn-hub-player" class="round hud-hub-btn" type="button" data-i18n-title="hud.hubPlayer" aria-expanded="false" aria-haspopup="true">
+            <span class="hud-btn-ico">👤</span>
+            <span id="hub-player-dot" class="hud-hub-dot" hidden></span>
+          </button>
+          <div class="hud-hub-menu" data-hub-menu="player" role="menu" aria-hidden="true">
+            <div class="hud-hub-head" data-i18n="hud.hubPlayer"></div>
+            <button id="btn-inv" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">🎒</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.inventory"></span>
+            </button>
+            <button id="btn-skills" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">🌟</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.skills"></span>
+              <span id="skills-pts-dot" class="hud-skills-dot" hidden></span>
+            </button>
+            <button id="btn-rewards" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">🎁</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.rewards"></span>
+              <span id="rewards-claim-dot" class="hud-rewards-dot" hidden></span>
+            </button>
+            <button id="btn-profile-menu" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">🪪</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.profile"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hud-hub" data-hub="finance">
+          <button id="btn-hub-finance" class="round hud-hub-btn" type="button" data-i18n-title="hud.hubFinance" aria-expanded="false" aria-haspopup="true">
+            <span class="hud-btn-ico">👛</span>
+            <span id="hub-finance-dot" class="hud-hub-dot mail" hidden></span>
+          </button>
+          <div class="hud-hub-menu" data-hub-menu="finance" role="menu" aria-hidden="true">
+            <div class="hud-hub-head" data-i18n="hud.hubFinance"></div>
+            <button id="btn-wallet" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">👛</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.wallet"></span>
+            </button>
+            <button id="btn-mail" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">📮</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.mail"></span>
+              <span id="mail-unread-dot" class="hud-mail-dot" hidden></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hud-hub" data-hub="social">
+          <button id="btn-hub-social" class="round hud-hub-btn" type="button" data-i18n-title="hud.hubSocial" aria-expanded="false" aria-haspopup="true">
+            <span class="hud-btn-ico">💬</span>
+          </button>
+          <div class="hud-hub-menu" data-hub-menu="social" role="menu" aria-hidden="true">
+            <div class="hud-hub-head" data-i18n="hud.hubSocial"></div>
+            <button id="btn-chat" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">💬</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.chat"></span>
+            </button>
+            <button id="btn-sound" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">🔊</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.sound"></span>
+              <span id="hud-sound-state" class="hud-hub-opt-tag">ON</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hud-hub" data-hub="help">
+          <button id="btn-hub-help" class="round hud-hub-btn" type="button" data-i18n-title="hud.hubHelp" aria-expanded="false" aria-haspopup="true">
+            <span class="hud-btn-ico">📖</span>
+          </button>
+          <div class="hud-hub-menu" data-hub-menu="help" role="menu" aria-hidden="true">
+            <div class="hud-hub-head" data-i18n="hud.hubHelp"></div>
+            <button id="btn-tutorial" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">✨</span>
+              <span class="hud-hub-opt-lbl" data-i18n="tut.title"></span>
+            </button>
+            <button id="btn-guide" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">📖</span>
+              <span class="hud-hub-opt-lbl" data-i18n="guide.title"></span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="hotbar" id="hotbar"></div>

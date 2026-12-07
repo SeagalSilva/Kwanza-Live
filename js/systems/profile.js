@@ -20,7 +20,8 @@ export const defaultSave = () => ({
   tools: { pickaxe: null, axe: null, rod: null, sword: null, armor: null },
   skills: { xp: 0, level: 1, points: 1, unlocked: {} },
   energy: { current: 100, max: 100, lastRegen: Date.now() },
-  adExemptUntil: 0
+  adExemptUntil: 0,
+  tutorial: { completed: false, step: 0, updatedAt: 0 }
 });
 
 /** Reserve the username, store the profile and give the starter kit — atomically. */

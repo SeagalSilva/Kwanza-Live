@@ -9,7 +9,8 @@ const blankSave = () => ({
   skills: { xp: 0, level: 1, points: 1, unlocked: {} },
   energy: { current: 100, max: 100, lastRegen: Date.now() },
   adExemptUntil: 0,
-  workstation: { claimedDailyDates: {}, claimedShiftCycles: {} }
+  workstation: { claimedDailyDates: {}, claimedShiftCycles: {} },
+  tutorial: { completed: false, step: 0, updatedAt: 0 }
 });
 
 export const S = {
@@ -34,8 +35,20 @@ export const S = {
   casino: { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, slotSession: { machineId: null, freeSpins: 0, lockedBet: 0, mode: null }, recentWins: [] },
   mines: { rocks: {}, activeHits: {} },
   dungeon: { phases: [], activeRun: null, progress: null, floorDrops: [] },
-  lastAdAt: 0
+  lastAdAt: 0,
+  _tutorialActive: false,
+  _currentFocus: null
 };
+
+export function isTutorialDone(uid = S.uid) {
+  if (S.save?.tutorial?.completed) return true;
+  if (!uid || typeof localStorage === "undefined") return false;
+  try {
+    return localStorage.getItem(`kwanza_tut_done_${uid}`) === "1";
+  } catch (_) {
+    return false;
+  }
+}
 
 /** Server-corrected current time (ms). */
 export const now = () => Date.now() + S.offset;
@@ -73,4 +86,6 @@ export function resetState() {
   S.room = "world";
   S.casino = { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, slotSession: { machineId: null, freeSpins: 0, lockedBet: 0, mode: null }, recentWins: [] };
   S.dungeon = { phases: [], activeRun: null, progress: null, floorDrops: [] };
+  S._tutorialActive = false;
+  S._currentFocus = null;
 }

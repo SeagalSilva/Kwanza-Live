@@ -5,7 +5,7 @@ import { $ } from "./utils.js";
 import { resize, render, screenToWorld } from "./world/renderer.js";
 import { me, resetMe, updateMe } from "./world/player.js";
 import { input, initInput, setInputActive } from "./world/input.js";
-import { computeFocus, focusLabel, perform, handleTap, tickPending, handleLeaveDungeon } from "./world/interactions.js";
+import { computeFocus, focusLabel, perform, handleTap, tickPending, handleLeaveDungeon, tickWorldPassages } from "./world/interactions.js";
 import { triggerPlayerAction } from "./world/actionFx.js";
 import { updateDungeon } from "./world/dungeonRoom.js";
 import { tickForestAutoExit, stopForestSync } from "./world/forestRoom.js";
@@ -103,8 +103,10 @@ function loop(ts) {
   tickPending();
   if (S.room === "dungeon") updateDungeon(dt, me, handleLeaveDungeon);
   else if (S.room === "forest") tickForestAutoExit(me);
+  else if (S.room === "world") tickWorldPassages(me);
 
   focus = computeFocus();
+  S._currentFocus = focus;
   setInteractLabel(focusLabel(focus));
 
   // smooth other players in the same room and city

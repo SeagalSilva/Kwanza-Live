@@ -129,7 +129,18 @@ const UI_SVGS = {
     <rect x="13.8" y="10" width="4.4" height="17" fill="#d93829" stroke="#5e1209" stroke-width="1.2"/>
     <path d="M16 10c-2.6 0-5.4-1.5-5.4-3.7A2.4 2.4 0 0 1 13 4c1.6 0 2.5 1.7 3 6Z" fill="#ff5a4a" stroke="#5e1209" stroke-width="1.3"/>
     <path d="M16 10c2.6 0 5.4-1.5 5.4-3.7A2.4 2.4 0 0 0 19 4c-1.6 0-2.5 1.7-3 6Z" fill="#ff5a4a" stroke="#5e1209" stroke-width="1.3"/>
-  `, "gi-ui-rewards")
+  `, "gi-ui-rewards"),
+  guide: wrapSvg("0 0 32 32", `
+    <path d="M5 7.5C5 6.1 6.1 5 7.5 5h6.5c1.1 0 2 .9 2 2v18.5c0-.8-.9-1.5-2-1.5H7.5A2.5 2.5 0 0 1 5 21.5v-14Z" fill="#f5ecd6" stroke="#6b4423" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M27 7.5C27 6.1 25.9 5 24.5 5H18c-1.1 0-2 .9-2 2v18.5c0-.8.9-1.5 2-1.5h6.5A2.5 2.5 0 0 0 27 21.5v-14Z" fill="#fff7e2" stroke="#6b4423" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M8.5 10h4.5M8.5 14h4.5M19 10h4.5M19 14h4.5" stroke="#a67c52" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M21 5v6.5l1.8-1.3 1.7 1.3V5" fill="#e65100" stroke="#6b2500" stroke-width="1"/>
+  `, "gi-ui-guide"),
+  tutorial: wrapSvg("0 0 32 32", `
+    <circle cx="16" cy="16" r="11.5" fill="#183827" stroke="#f5c518" stroke-width="1.8"/>
+    <path d="M16 7.5l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5 2.5-6Z" fill="#f5c518" stroke="#fff3b0" stroke-width="1"/>
+    <circle cx="16" cy="16" r="2" fill="#183827"/>
+  `, "gi-ui-tutorial")
 };
 
 export function svgUiIcon(kind) {

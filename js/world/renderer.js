@@ -2,7 +2,7 @@
 import { TILE } from "../config.js";
 import { S, getLocalEquippedGear } from "../state.js";
 import { t, fmtNum } from "../i18n.js";
-import { mapSize, GRID, T, PUBLIC_FARM, BUILDINGS, LAND_META, AD_SIGNS, fenceIndex, farmIndex } from "./map.js";
+import { mapSize, GRID, T, PUBLIC_FARM, BUILDINGS, LAND_META, AD_SIGNS, fenceIndex, farmIndex, getForestExit, getDungeonExit } from "./map.js";
 import { LAND_SIZE, LAND_PRICE_GOLD } from "../data/lands.js";
 import { CROPS } from "../data/crops.js";
 import { cropState, tileData } from "../systems/farming.js";
@@ -17,6 +17,7 @@ import { renderBlacksmithRoom } from "./blacksmithRoom.js";
 import { renderMarketRoom } from "./marketRoom.js";
 import { renderGameMarketRoom } from "./gameMarketRoom.js";
 import { renderPostOfficeRoom } from "./postOfficeRoom.js";
+import { renderRestaurantRoom } from "./restaurantRoom.js";
 import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisuals.js";
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
@@ -25,6 +26,7 @@ import { drawGroundDrops } from "./groundDropVisuals.js";
 import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBillboardAds, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji, getBillboardDesign } from "../data/billboard.js";
 import { itemIcon, itemName } from "../data/items.js";
 import { hash2 } from "../utils.js";
+import { drawTutorialCanvasGuidance } from "../ui/tutorial.js";
 
 export const view = { cw: 0, ch: 0, zoom: 1, dpr: 1, camX: 0, camY: 0 };
 
@@ -510,68 +512,99 @@ function drawForestExitArch(ctx, fe, time, focused) {
   drawPost(x + 2, y + h - 8);
 }
 
+function drawDungeonExitArch(ctx, de, time, focused) {
+  const x = de.tx0 * TILE;
+  const y = de.ty0 * TILE;
+  const h = TILE * 2;
+  // Mysterious emerald-stone dungeon mist leading west off the map
+  const glow = ctx.createLinearGradient(x, y, x + TILE * 2, y);
+  glow.addColorStop(0, focused ? "rgba(110, 255, 165, 0.48)" : "rgba(70, 210, 125, 0.30)");
+  glow.addColorStop(1, "rgba(40, 120, 75, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(x, y, TILE * 2, h);
+
+  // Animated directional arrow pointing west into the Dungeon passage
+  const slide = Math.sin(time * 3.5) * 3;
+  ctx.fillStyle = "rgba(212, 255, 223, 0.92)";
+  ctx.beginPath();
+  ctx.moveTo(x + TILE * 0.65 - slide, y + TILE);
+  ctx.lineTo(x + TILE * 1.0 - slide, y + TILE - 7);
+  ctx.lineTo(x + TILE * 1.0 - slide, y + TILE + 7);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2.5D mossy stone dungeon gate pillars with flickering torch sconces
+  const drawStonePillar = (px, py) => {
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.beginPath(); ctx.ellipse(px + 6, py + 12, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#36453b";
+    ctx.fillRect(px, py - 15, 10, 26);
+    ctx.fillStyle = "#566b5c";
+    ctx.fillRect(px, py - 15, 6, 26);
+    const flicker = 0.78 + Math.sin(time * 8 + py) * 0.22;
+    ctx.fillStyle = `rgba(255, 178, 56, ${(0.35 * flicker).toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(px + 5, py - 13, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffca28";
+    ctx.fillRect(px + 3, py - 15, 4, 4.5);
+  };
+  drawStonePillar(x + TILE * 2 - 12, y - 2);
+  drawStonePillar(x + TILE * 2 - 12, y + h - 8);
+}
+
 // ── main render ──────────────────────────────────────────────
 /**
  * g = { me, others: [{p, id}], focus, time }
  */
 export function render(ctx, g) {
   if (S.room === "casino") {
-    return renderCasinoRoom(ctx, view, g, {
-      sanitizeLook,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderCasinoRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
   if (S.room === "mines") {
-    return renderMinesRoom(ctx, view, g, {
-      sanitizeLook,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderMinesRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
   if (S.room === "dungeon") {
-    return renderDungeonRoom(ctx, view, g, {
-      sanitizeLook,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderDungeonRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
   if (S.room === "workstation") {
-    return renderWorkstationRoom(ctx, view, g, {
-      sanitizeLook,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderWorkstationRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
   if (S.room === "forest") {
-    return renderForestRoom(ctx, view, g, {
-      sanitizeLook,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderForestRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
   if (S.room === "blacksmith") {
-    return renderBlacksmithRoom(ctx, view, g, {
-      sanitizeLook,
-      drawSpeechBubble,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderBlacksmithRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
   if (S.room === "marketRoom") {
-    return renderMarketRoom(ctx, view, g, {
-      sanitizeLook,
-      drawSpeechBubble,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
   if (S.room === "gameMarket") {
-    return renderGameMarketRoom(ctx, view, g, {
-      sanitizeLook,
-      drawSpeechBubble,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderGameMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
   if (S.room === "postOffice") {
-    return renderPostOfficeRoom(ctx, view, g, {
-      sanitizeLook,
-      drawSpeechBubble,
-      myLook: sanitizeLook(S.profile?.look)
-    });
+    renderPostOfficeRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
+  }
+  if (S.room === "restaurant") {
+    renderRestaurantRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
   }
 
   const { cw, ch, zoom, dpr } = view;
@@ -674,6 +707,8 @@ export function render(ctx, g) {
       })
     });
   }
+  const myEq = getLocalEquippedGear();
+  const nearPondWithRod = Boolean(myEq?.rod && g.focus?.kind === "water");
   entities.push({
     y: g.me.y * TILE,
     draw: () => drawCharacter(ctx, g.me.x * TILE, g.me.y * TILE, look, {
@@ -681,7 +716,8 @@ export function render(ctx, g) {
       phase: g.me.phase,
       moving: g.me.moving,
       action: getActivePlayerAction(g.me, actNowMs),
-      equipped: getLocalEquippedGear()
+      equipped: myEq,
+      holdTool: nearPondWithRod ? "rod" : null
     })
   });
 
@@ -692,12 +728,19 @@ export function render(ctx, g) {
     drawCentralBillboardOverhead(ctx, centerSignToDraw.sign, g.time, centerSignToDraw.isFocused);
   }
 
+  const fe = getForestExit();
+  const de = getDungeonExit();
+  drawDungeonExitArch(ctx, de, g.time, g.focus?.kind === "dungeonExit");
+  drawForestExitArch(ctx, fe, g.time, g.focus?.kind === "forestExit");
+
   // ── labels (drawn on top; signs intentionally have no floating pill labels) ──
   const f = PUBLIC_FARM;
   pill(ctx, `🌾 ${t("place.publicFarm")}`, (f.x0 + f.w / 2) * TILE, (f.y0 - 0.45) * TILE, { size: 12, border: "#59d17a" });
+  pill(ctx, `⚔️ ${t("place.dungeon")}`, (de.tx0 + 1.35) * TILE, (de.ty0 - 0.35) * TILE, { size: 12, border: "#59d17a" });
+  pill(ctx, `🌲 ${t("forest.enterFromTown")}`, (fe.tx0 + 0.55) * TILE, (fe.ty0 - 0.35) * TILE, { size: 12, border: "#59d17a" });
   for (const b of BUILDINGS) {
-    const icon = b.id === "gameMarket" ? "🏪" : b.id === "bazaar" ? "🧺" : b.id === "government" ? "🏛️" : b.id === "casino" ? "🎰" : b.id === "mines" ? "⛏️" : b.id === "postOffice" ? "📮" : b.id === "dungeon" ? "🌲" : b.id === "restaurant" ? "🍳" : b.id === "blacksmith" ? "⚒️" : "🔨";
-    pill(ctx, `${icon} ${t(`place.${b.id}`)}`, (b.x + b.w / 2) * TILE, (b.y - 0.35) * TILE, { size: 12, border: b.id === "dungeon" ? "#59d17a" : "#f5c518" });
+    const icon = b.id === "gameMarket" ? "🏪" : b.id === "bazaar" ? "🧺" : b.id === "government" ? "🏛️" : b.id === "casino" ? "🎰" : b.id === "mines" ? "⛏️" : b.id === "postOffice" ? "📮" : b.id === "restaurant" ? "🍳" : b.id === "blacksmith" ? "⚒️" : "🔨";
+    pill(ctx, `${icon} ${t(`place.${b.id}`)}`, (b.x + b.w / 2) * TILE, (b.y - 0.35) * TILE, { size: 12, border: "#f5c518" });
   }
   for (const l of LAND_META) {
     if (l.x0 > x1 + 1 || l.x0 + LAND_SIZE < x0 - 1 || l.y0 > y1 + 1 || l.y0 + LAND_SIZE < y0 - 1) continue;
@@ -765,4 +808,6 @@ export function render(ctx, g) {
       drawSpeechBubble(ctx, myBubble.text, g.me.x * TILE, g.me.y * TILE - 48, alpha);
     }
   }
+
+  drawTutorialCanvasGuidance(ctx, g, view);
 }

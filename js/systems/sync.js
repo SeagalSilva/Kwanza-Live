@@ -1,7 +1,8 @@
 // Realtime subscriptions that keep the shared state S up to date.
 import { db, ref, onValue, onChildAdded, query, orderByChild, limitToLast } from "../firebase.js";
 import { S } from "../state.js";
-import { emit } from "../bus.js";
+import { on, emit } from "../bus.js";
+import { commit, savePath } from "./db.js";
 import { collectSale, mergeBillboardAds } from "./market.js";
 import { applyServerMapIfChanged, syncMapFromServer } from "./government.js";
 import { applyServerMarketIfChanged } from "./economy.js";
@@ -84,7 +85,14 @@ export function startSync(uid) {
                   ? v.workstation.claimedShiftCycles
                   : {}
               }
-            : { claimedDailyDates: {}, claimedShiftCycles: {} }
+            : { claimedDailyDates: {}, claimedShiftCycles: {} },
+          tutorial: v.tutorial && typeof v.tutorial === "object"
+            ? {
+                completed: Boolean(v.tutorial.completed),
+                step: Math.max(0, Math.floor(Number(v.tutorial.step) || 0)),
+                updatedAt: Number(v.tutorial.updatedAt) || 0
+              }
+            : { completed: false, step: 0, updatedAt: 0 }
         };
         emit("save");
         if (S.save.cityId && S.save.cityId !== S.currentCity) {
@@ -136,3 +144,8 @@ export function stopSync() {
   offs.forEach((off) => { try { off(); } catch (_) {} });
   offs = [];
 }
+
+on("tutorial:persist", ({ uid, payload }) => {
+  if (!uid || !payload) return;
+  commit({ [savePath(uid, "tutorial")]: payload }).catch(() => {});
+});

@@ -157,9 +157,9 @@ test("plant, harvest, clear, mining, and tree chop FX render cleanly and prune e
   assert.equal(getEffectCount("forest"), 0);
 });
 
-test("drawCharacter renders plant, harvest, mine, and chop poses across all facing directions", () => {
+test("drawCharacter renders plant, harvest, mine, chop, attack, fish, and holdTool poses across all facing directions", () => {
   const look = { skin: 1, hairColor: 2, hairStyle: 3, shirt: 4 };
-  const dirs = ["down", "up", "left", "right"];
+  const dirs = ["down", "down-left", "left", "up-left", "up", "up-right", "right", "down-right"];
   const actions = [
     { kind: "plant", t: 0.45 },
     { kind: "harvest", t: 0.65 },
@@ -167,7 +167,13 @@ test("drawCharacter renders plant, harvest, mine, and chop poses across all faci
     { kind: "mine", t: 0.52, toolId: "tool_pickaxe_diamond" },
     { kind: "chop", t: 0.30, toolId: "tool_axe_wood" },
     { kind: "chop", t: 0.52, toolId: "tool_axe_gold" },
-    { kind: "chop", t: 0.85, toolId: "tool_axe_diamond" }
+    { kind: "chop", t: 0.85, toolId: "tool_axe_diamond" },
+    { kind: "attack", t: 0.15, toolId: "tool_sword_iron" },
+    { kind: "attack", t: 0.42, toolId: "tool_sword_diamond" },
+    { kind: "attack", t: 0.52, toolId: null },
+    { kind: "fish", t: 0.12, toolId: "tool_rod_wood" },
+    { kind: "fish", t: 0.55, toolId: "tool_rod_diamond" },
+    { kind: "fish", t: 0.72, toolId: null }
   ];
 
   for (const dir of dirs) {
@@ -175,10 +181,27 @@ test("drawCharacter renders plant, harvest, mine, and chop poses across all faci
       const ctx = createMockCtx();
       drawCharacter(ctx, 160, 160, look, { dir, phase: 1.2, moving: false, action });
       assert.ok(ctx.calls.includes("fill"), `expected fills for ${action.kind} facing ${dir}`);
-      if (action.kind === "mine" || action.kind === "chop") {
-        assert.ok(ctx.calls.includes("rotate"), `expected tool rotation facing ${dir}`);
-        assert.ok(ctx.calls.includes("stroke"), `expected tool stroke facing ${dir}`);
+      if (action.kind === "mine" || action.kind === "chop" || action.kind === "attack" || action.kind === "fish") {
+        assert.ok(ctx.calls.includes("rotate"), `expected tool rotation for ${action.kind} facing ${dir}`);
+        assert.ok(ctx.calls.includes("stroke"), `expected tool stroke for ${action.kind} facing ${dir}`);
       }
+    }
+    for (const holdTool of ["sword", "pickaxe", "axe", "rod"]) {
+      const ctx = createMockCtx();
+      drawCharacter(ctx, 160, 160, look, {
+        dir,
+        phase: 2.1,
+        moving: true,
+        holdTool,
+        equipped: {
+          sword: "tool_sword_diamond",
+          pickaxe: "tool_pickaxe_gold",
+          axe: "tool_axe_diamond",
+          rod: "tool_rod_diamond"
+        }
+      });
+      assert.ok(ctx.calls.includes("rotate"), `expected held ${holdTool} rotation facing ${dir}`);
+      assert.ok(ctx.calls.includes("fill"));
     }
   }
 });

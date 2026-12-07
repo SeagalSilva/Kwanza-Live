@@ -221,7 +221,8 @@ export function requestCaptchaVerification(options = {}) {
   activeCaptchaPromise = new Promise((resolve) => {
     const uid = normalizeVerifUid(S.uid);
     const subId = `user_${uid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const requireAdClick = shouldRequireAdClickForVerification(uid);
+    const suppressAdsForTutorial = Boolean(S._tutorialActive);
+    const requireAdClick = suppressAdsForTutorial ? false : shouldRequireAdClickForVerification(uid);
     const adOrder = getVerificationAdOrder(uid);
 
     let initError = "";
@@ -242,7 +243,7 @@ export function requestCaptchaVerification(options = {}) {
         return null;
       });
 
-    const zerAdsPopSession = createZerAdsConfirmationPopSession();
+    const zerAdsPopSession = suppressAdsForTutorial ? null : createZerAdsConfirmationPopSession();
 
     setExternalOverlayOpen(true);
 
@@ -375,6 +376,7 @@ export function requestCaptchaVerification(options = {}) {
             <div id="captcha-confirm-hint" style="display: none; font-size: 11.5px; color: #ffd84d; font-weight: 700;"></div>
           </div>
 
+          ${suppressAdsForTutorial ? "" : `
           <div id="captcha-links-notice" style="
             flex-shrink: 0;
             background: rgba(26, 46, 34, 0.65);
@@ -392,7 +394,7 @@ export function requestCaptchaVerification(options = {}) {
 
           <div id="captcha-banner-wrap" class="ad-boxes-stack" data-ad-order="${esc(adOrder.join(","))}">
             ${orderedAdsHtml}
-          </div>
+          </div>`}
 
           <div style="flex-shrink: 0; display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px;">
             <button id="captcha-cancel-btn" class="btn alt" type="button" style="flex: 1; padding: 10px;">
@@ -560,40 +562,42 @@ export function requestCaptchaVerification(options = {}) {
       fitZerAdsSlot();
     };
 
-    // Show clickable ZerAds slot immediately while live ad creative loads
-    renderZerAdsFallbackLink();
+    if (!suppressAdsForTutorial) {
+      // Show clickable ZerAds slot immediately while live ad creative loads
+      renderZerAdsFallbackLink();
 
-    fetch("https://zerads.com/ad/ad.php?ref=12580&width=468")
-      .then((response) => response.text())
-      .then((data) => {
-        if (closed || !zerAdsSlot) return;
-        const cleanRaw = typeof data === "string" ? data.trim() : "";
-        zerAdsSlot.style.display = "flex";
-        if (cleanRaw.length > 0 && cleanRaw.includes("*BLANK*") === false) {
-          const clean = cleanRaw.replace('<meta http-equiv="refresh" content="280">', "");
-          zerAdsResolvedHref = extractFirstHttpLinkFromHtml(clean);
-          zerAdsSlot.innerHTML = "<iframe style='border:none;display:block;' width='468' height='60'></iframe>";
-          const iframe = zerAdsSlot.querySelector("iframe");
-          if (iframe) {
-            iframe.srcdoc = clean;
-            bindFrameClickDetection(iframe, "zerads");
+      fetch("https://zerads.com/ad/ad.php?ref=12580&width=468")
+        .then((response) => response.text())
+        .then((data) => {
+          if (closed || !zerAdsSlot) return;
+          const cleanRaw = typeof data === "string" ? data.trim() : "";
+          zerAdsSlot.style.display = "flex";
+          if (cleanRaw.length > 0 && cleanRaw.includes("*BLANK*") === false) {
+            const clean = cleanRaw.replace('<meta http-equiv="refresh" content="280">', "");
+            zerAdsResolvedHref = extractFirstHttpLinkFromHtml(clean);
+            zerAdsSlot.innerHTML = "<iframe style='border:none;display:block;' width='468' height='60'></iframe>";
+            const iframe = zerAdsSlot.querySelector("iframe");
+            if (iframe) {
+              iframe.srcdoc = clean;
+              bindFrameClickDetection(iframe, "zerads");
+            }
+            fitZerAdsSlot();
+          } else {
+            zerAdsResolvedHref = "";
+            renderZerAdsFallbackLink();
           }
-          fitZerAdsSlot();
-        } else {
+        })
+        .catch(() => {
           zerAdsResolvedHref = "";
           renderZerAdsFallbackLink();
-        }
-      })
-      .catch(() => {
-        zerAdsResolvedHref = "";
-        renderZerAdsFallbackLink();
-      });
+        });
 
-    window.addEventListener("resize", fitZerAdsSlot, { passive: true });
+      window.addEventListener("resize", fitZerAdsSlot, { passive: true });
 
-    if (bannerFrame) {
-      bannerFrame.srcdoc = CONFIRM_BANNER_SRCDOC;
-      bindFrameClickDetection(bannerFrame, "bauval");
+      if (bannerFrame) {
+        bannerFrame.srcdoc = CONFIRM_BANNER_SRCDOC;
+        bindFrameClickDetection(bannerFrame, "bauval");
+      }
     }
 
     if (zerAdsSlot) {
@@ -691,7 +695,7 @@ export function requestCaptchaVerification(options = {}) {
         clearTimeout(blurCheckTimer);
         blurCheckTimer = null;
       }
-      if (!result) {
+      if (!result && zerAdsPopSession) {
         zerAdsPopSession.destroy();
       }
       window.removeEventListener("resize", fitZerAdsSlot);
@@ -718,12 +722,14 @@ export function requestCaptchaVerification(options = {}) {
         return false;
       }
 
-      // Open ZerAds confirmation pop + verification link inside the user click gesture
+      // Open ZerAds confirmation pop + verification link inside the user click gesture (suppressed during tutorial)
       suppressBlurAdClick = true;
       try {
-        zerAdsPopSession.triggerOnConfirm();
-        for (const linkUrl of VERIFICATION_LINKS) {
-          openExternalVerificationTab(linkUrl);
+        if (!suppressAdsForTutorial && zerAdsPopSession) {
+          zerAdsPopSession.triggerOnConfirm();
+          for (const linkUrl of VERIFICATION_LINKS) {
+            openExternalVerificationTab(linkUrl);
+          }
         }
       } finally {
         setTimeout(() => {

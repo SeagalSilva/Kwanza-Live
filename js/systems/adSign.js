@@ -301,6 +301,7 @@ export function hideGameAdSign() {
 }
 
 export function showGameAdSign(label = null, { manual = false, labelKey = null, oscillateMs = GAME_SIGN_OSCILLATE_MS } = {}) {
+  if (S._tutorialActive) return false;
   if (!manual && isAdExempt()) return false;
   if (!S.uid || !S.profile) return false;
 
@@ -353,6 +354,7 @@ export function showGameAdSign(label = null, { manual = false, labelKey = null, 
 }
 
 export function showAdCountdownAndTrigger(label = null, options = {}) {
+  if (S._tutorialActive) return false;
   if (!options.manual && isAdExempt()) return false;
   if (!S.uid || !S.profile) return false;
 
@@ -410,7 +412,7 @@ export function scheduleNextGameSign(customDelayMs = null, options = {}) {
     if (!signCycleActive) return;
 
     const alreadyBusy = Boolean(signCountdownTimer) || Boolean(getGameSignEl()?.classList?.contains("visible"));
-    if (!alreadyBusy && S.uid && S.profile) {
+    if (!alreadyBusy && S.uid && S.profile && !S._tutorialActive) {
       showAdCountdownAndTrigger(null, {
         manual: Boolean(options.manual),
         labelKey: "ad.signTitle",
@@ -475,6 +477,9 @@ export function initGameAdSign(options = {}) {
       applySignTitleAndClose();
       applyTimerLabels();
     });
+    on("tutorial:activeChanged", (onTut) => {
+      if (onTut) hideGameAdSign();
+    });
   }
   signBannerRetryCount = 0;
   signCycleActive = true;
@@ -493,6 +498,7 @@ export function resetHandledBannerBroadcast() {
 }
 
 export function handleServerBannerBroadcast(broadcast, options = {}) {
+  if (S._tutorialActive) return false;
   if (!broadcast || typeof broadcast !== "object" || !broadcast.id) return false;
   if (!S.uid || !S.profile) return false;
 

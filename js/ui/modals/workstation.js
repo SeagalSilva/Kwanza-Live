@@ -1,5 +1,5 @@
 import { bal } from "../../state.js";
-import { on } from "../../bus.js";
+import { on, emit } from "../../bus.js";
 import { t } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { money } from "../../data/currencies.js";
@@ -142,6 +142,7 @@ export function openWorkstation() {
         const shiftClaim = cachedStatus.readyToClaimBronze || 0;
         const dailyClaim = cachedStatus.dailyPool?.dailyReadyToClaimBronze || 0;
 
+        body.dataset.wsTab = activeTab;
         body.innerHTML = `
           <div class="tabs">
             <button type="button" data-ws-tab="shift" class="${activeTab === "shift" ? "on" : ""}">
@@ -160,6 +161,7 @@ export function openWorkstation() {
             ? renderDailyTab(cachedStatus, dailyResetLocalMs)
             : renderShiftTab(cachedStatus, remainingLocalMs, serverClockOffsetMs)}
         `;
+        emit("tutorial:modalPaint", { kind: "workstation", tab: activeTab });
 
         body.scrollTop = prevScrollTop;
         body.querySelectorAll(".ws-lb").forEach((el, idx) => {
