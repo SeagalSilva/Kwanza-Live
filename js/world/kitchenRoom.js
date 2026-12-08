@@ -365,10 +365,10 @@ export function renderKitchenRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble
   // 2. Depth-Sorted Entities
   const entities = [];
 
-  // Chef Mateus standing behind the right prep counter
+  // Chef Mateus standing naturally in front of the prep counter so he is fully visible
   const chefEmotion = getNpcEmotion(KITCHEN_CHEF, nowMs);
   entities.push({
-    y: KITCHEN_CHEF.y * TILE_SIZE,
+    y: (KITCHEN_CHEF.y + 0.95) * TILE_SIZE,
     draw: () => drawCharacter(ctx, KITCHEN_CHEF.x * TILE_SIZE, KITCHEN_CHEF.y * TILE_SIZE, KITCHEN_CHEF.look, {
       dir: KITCHEN_CHEF.dir, phase: time * 0.7, moving: false, emotion: chefEmotion, npcRole: "chef"
     })
@@ -391,17 +391,19 @@ export function renderKitchenRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble
       ctx.lineWidth = 2;
       ctx.strokeRect(sx, sy, sw, sh);
 
-      // Oven Firebox Glow
-      const firePulse = 0.78 + Math.sin(time * 8) * 0.2;
-      ctx.fillStyle = `rgba(255, 110, 24, ${firePulse.toFixed(2)})`;
-      ctx.fillRect(sx + 18, sy + TILE_SIZE * 0.85, 58, 16);
+      // Enhanced Oven Firebox Glow & Flickering Flames
+      const firePulse = 0.78 + Math.sin(time * 9.5) * 0.22;
+      ctx.fillStyle = `rgba(255, 100, 18, ${firePulse.toFixed(2)})`;
+      ctx.fillRect(sx + 16, sy + TILE_SIZE * 0.82, 64, 18);
       ctx.strokeStyle = "#111";
-      ctx.strokeRect(sx + 18, sy + TILE_SIZE * 0.85, 58, 16);
-      drawEmoji(ctx, "🔥", sx + 47, sy + TILE_SIZE * 1.1, 14);
+      ctx.strokeRect(sx + 16, sy + TILE_SIZE * 0.82, 64, 18);
+      drawEmoji(ctx, "🔥", sx + 36, sy + TILE_SIZE * 1.08, 15);
+      drawEmoji(ctx, "🔥", sx + 64, sy + TILE_SIZE * 1.08, 15);
 
-      // Simmering Copper Pot & Skillet on Stove Top
-      drawEmoji(ctx, "🍲", sx + 54, sy + 12, 20);
-      drawEmoji(ctx, "🍳", sx + 124, sy + 13, 19);
+      // Simmering Copper Pots, Skillets, Whisks & Ladles on Stove Top
+      drawEmoji(ctx, "🍲", sx + 52, sy + 10, 21);
+      drawEmoji(ctx, "🍳", sx + 120, sy + 11, 20);
+      drawEmoji(ctx, "🥄", sx + 90, sy + 12, 14);
 
       drawBadge(ctx, `🔥 ${t("kitchen.stoveLabel")}`, sx + sw / 2, sy - 9, "rgba(26,14,10,0.9)", "#ffb86c", "#f5c518");
 
@@ -417,6 +419,7 @@ export function renderKitchenRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble
       ctx.strokeRect(px, sy, pw, sh);
       drawEmoji(ctx, "🥗", px + 36, sy + 12, 16);
       drawEmoji(ctx, "🔪", px + pw - 42, sy + 12, 15);
+      drawEmoji(ctx, "🧄", px + pw / 2, sy + 12, 14);
     }
   });
 

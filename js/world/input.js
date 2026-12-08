@@ -87,4 +87,59 @@ export function initInput(canvas, { onInteract, onTap, onPointerDown, onPointerM
     ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, up));
     b.addEventListener("contextmenu", (e) => e.preventDefault());
   });
+
+  const joyEl = document.getElementById("virtual-joystick");
+  const knobEl = document.getElementById("joystick-knob");
+  if (joyEl && knobEl) {
+    let joyPointerId = null;
+    let baseRect = null;
+    const maxRadius = 42;
+
+    const updateJoystick = (clientX, clientY) => {
+      if (!baseRect) return;
+      const centerX = baseRect.left + baseRect.width / 2;
+      const centerY = baseRect.top + baseRect.height / 2;
+      let dx = clientX - centerX;
+      let dy = clientY - centerY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxRadius) {
+        dx = (dx / dist) * maxRadius;
+        dy = (dy / dist) * maxRadius;
+      }
+      knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+
+      const deadzone = 10;
+      input.left = dx < -deadzone;
+      input.right = dx > deadzone;
+      input.up = dy < -deadzone;
+      input.down = dy > deadzone;
+    };
+
+    joyEl.addEventListener("pointerdown", (e) => {
+      if (!active || isModalOpen()) return;
+      joyPointerId = e.pointerId;
+      baseRect = joyEl.getBoundingClientRect();
+      try { joyEl.setPointerCapture(e.pointerId); } catch (_) {}
+      updateJoystick(e.clientX, e.clientY);
+      e.preventDefault();
+    });
+
+    joyEl.addEventListener("pointermove", (e) => {
+      if (joyPointerId !== e.pointerId || !active) return;
+      updateJoystick(e.clientX, e.clientY);
+      e.preventDefault();
+    });
+
+    const releaseJoy = (e) => {
+      if (joyPointerId !== e.pointerId) return;
+      joyPointerId = null;
+      try { joyEl.releasePointerCapture(e.pointerId); } catch (_) {}
+      knobEl.style.transform = "translate(0px, 0px)";
+      input.up = input.down = input.left = input.right = false;
+    };
+
+    joyEl.addEventListener("pointerup", releaseJoy);
+    joyEl.addEventListener("pointercancel", releaseJoy);
+  }
 }
+
