@@ -823,6 +823,9 @@ export default {
   "rest.satAtChair": "You sat down at the table!",
   "rest.enjoyMealToast": "The waiter served your meal at the table!",
   "rest.takeAwayToast": "Take-away meal eaten! You recovered +{energy} energy! ⚡",
+  "rest.noTakeAwayNotice": "No take away: after buying, pick a free table and chair so the waiter serves your dish.",
+  "rest.waitDiningFinish": "Finish your meal before leaving the table!",
+  "rest.alreadyOrdering": "You already have an active meal order! Pick a table or finish eating.",
 
   // Blacksmith
   "smith.subtitle": "Forge pickaxes and axes with your mined ores and timber, or buy them with bronze to mine and chop faster!",

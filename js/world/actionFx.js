@@ -10,6 +10,7 @@ export const ACTION_DURATIONS = {
   chop: 450,
   attack: 390,
   fish: 1350,
+  eat: 5000,
   exhausted: 1200,
   talk: 800,
   wave: 700,

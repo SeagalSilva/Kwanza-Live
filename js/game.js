@@ -9,6 +9,7 @@ import { computeFocus, focusLabel, perform, handleTap, tickPending, handleLeaveD
 import { triggerPlayerAction } from "./world/actionFx.js";
 import { updateDungeon } from "./world/dungeonRoom.js";
 import { tickForestAutoExit, stopForestSync } from "./world/forestRoom.js";
+import { updateRestaurant, clearPlayerSeatState } from "./world/restaurantRoom.js";
 import { mapSize } from "./world/map.js";
 import { isMapEditMode, getDragState, startDrag, moveDrag, endDrag, exitMapEditMode } from "./world/editor.js";
 import { startPresence, stopPresence, publishPosition, isFresh } from "./systems/presence.js";
@@ -86,6 +87,8 @@ export function stopGame() {
   releaseSlotMachine();
   stopGameAdSign();
   stopGroundDropsSync();
+  clearPlayerSeatState(me);
+  S.restaurantOrder = null;
   S.room = "world";
   closeModal();
   stopPresence();
@@ -101,6 +104,7 @@ function loop(ts) {
 
   updateMe(dt, input);
   tickPending();
+  updateRestaurant(dt, me);
   if (S.room === "dungeon") updateDungeon(dt, me, handleLeaveDungeon);
   else if (S.room === "forest") tickForestAutoExit(me);
   else if (S.room === "world") tickWorldPassages(me);

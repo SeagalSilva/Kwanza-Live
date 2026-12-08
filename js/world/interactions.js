@@ -71,7 +71,8 @@ import {
   focusLabelRestaurant,
   performRestaurantAction,
   handleRestaurantTap,
-  tickRestaurantPending
+  tickRestaurantPending,
+  isPlayerDiningLocked
 } from "./restaurantRoom.js";
 import {
   enterGameMarketRoom,
@@ -395,7 +396,7 @@ export function perform(f) {
     return performPostOfficeAction(f, handleLeavePostOffice, openPostOffice);
   }
   if (S.room === "restaurant") {
-    return performRestaurantAction(f, handleLeaveRestaurant, openRestaurantModal);
+    return performRestaurantAction({ ...f, _me: me }, handleLeaveRestaurant, openRestaurantModal);
   }
   if (f.kind === "forestExit") {
     enterForestRoom(me, exitMapEditMode);
@@ -446,6 +447,9 @@ export function perform(f) {
 
 /** Tap/click on the world at tile coords (wx, wy). */
 export function handleTap(wx, wy) {
+  if (S.room === "restaurant" && isPlayerDiningLocked()) {
+    return handleRestaurantTap(wx, wy, me);
+  }
   const dropHit = findGroundDropAtPoint(wx, wy, S.room || "world", 0.72);
   if (dropHit) {
     me.target = { x: dropHit.x, y: dropHit.y };
@@ -537,6 +541,7 @@ export function handleTap(wx, wy) {
 
 /** Run the pending tap action once the player is close enough. */
 export function tickPending() {
+  if (S.room === "restaurant" && isPlayerDiningLocked()) return;
   if (me.pending?.kind === "groundDrop") {
     const drop = S.groundDrops?.[me.pending.dropId];
     if (!drop) {

@@ -1,0 +1,313 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { register } from "node:module";
+
+// Stub browser-only Firebase CDN imports when loading restaurantRoom.js -> db.js -> firebase.js in Node
+const loaderSrc = `
+export async function load(url, context, nextLoad) {
+  if (url.startsWith("https://www.gstatic.com/firebasejs/")) {
+    return {
+      format: "module",
+      shortCircuit: true,
+      source: \`
+        export const initializeApp = () => ({});
+        export const getAuth = () => ({});
+        export const onAuthStateChanged = () => () => {};
+        export const signInWithEmailAndPassword = async () => ({});
+        export const createUserWithEmailAndPassword = async () => ({});
+        export const signOut = async () => {};
+        export const sendPasswordResetEmail = async () => {};
+        export const GoogleAuthProvider = function(){ this.setCustomParameters = () => {}; };
+        export const signInWithPopup = async () => ({});
+        export const signInWithRedirect = async () => ({});
+        export const signInAnonymously = async () => ({});
+        export const getDatabase = () => ({});
+        export const ref = () => ({});
+        export const get = async () => ({ val: () => null });
+        export const set = async () => {};
+        export const update = async () => {};
+        export const onValue = () => () => {};
+        export const onChildAdded = () => () => {};
+        export const onChildChanged = () => () => {};
+        export const onChildRemoved = () => () => {};
+        export const onDisconnect = () => ({ remove: () => {}, set: () => {} });
+        export const push = async () => ({ key: "k" });
+        export const remove = async () => {};
+        export const query = () => ({});
+        export const orderByChild = () => ({});
+        export const limitToLast = () => ({});
+        export const serverTimestamp = () => 0;
+        export const increment = (n) => n;
+      \`
+    };
+  }
+  return nextLoad(url, context);
+}
+`;
+register(`data:text/javascript;base64,${Buffer.from(loaderSrc).toString("base64")}`, import.meta.url);
+
+if (typeof globalThis.localStorage === "undefined") {
+  globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+}
+
+const { S } = await import("../js/state.js");
+const { BUILDINGS, GRID, T, isBlockedStatic } = await import("../js/world/map.js");
+const {
+  RESTAURANT_TABLES,
+  RESTAURANT_WAITER,
+  isRestaurantBlocked,
+  enterRestaurantRoom,
+  exitRestaurantRoom,
+  startRestaurantDiningOrder,
+  handleRestaurantTap,
+  tickRestaurantPending,
+  updateRestaurant,
+  isPlayerDiningLocked,
+  isPlayerSitting,
+  clearPlayerSeatState
+} = await import("../js/world/restaurantRoom.js");
+
+function resetDiningTestState(me) {
+  for (const tbl of RESTAURANT_TABLES) {
+    for (const seat of tbl.seats) {
+      seat.occupied = false;
+      seat.occupant = null;
+      seat.plate = null;
+      seat.dirty = false;
+    }
+  }
+  clearPlayerSeatState(me);
+  S.restaurantOrder = null;
+  S.uid = null; // avoid Firebase network writes during unit tests
+  S.save = {
+    currencies: { bronze: 100, silver: 0, gold: 0 },
+    energy: { current: 20, max: 100 },
+    inv: {}
+  };
+  RESTAURANT_WAITER.location = "restaurant";
+  RESTAURANT_WAITER.x = 7.0;
+  RESTAURANT_WAITER.y = 5.2;
+  RESTAURANT_WAITER.dir = "right";
+  RESTAURANT_WAITER.moving = false;
+  RESTAURANT_WAITER.state = "idle";
+  RESTAURANT_WAITER.subPhase = null;
+  RESTAURANT_WAITER.taskTimer = 0;
+  RESTAURANT_WAITER.idleCycleIdx = -1;
+  RESTAURANT_WAITER.idleCooldown = 1.0;
+  RESTAURANT_WAITER.waypoints = [];
+  RESTAURANT_WAITER.waiterTray = null;
+  RESTAURANT_WAITER.waiterTool = null;
+  RESTAURANT_WAITER.action = null;
+  RESTAURANT_WAITER.bubble = null;
+  RESTAURANT_WAITER.orderKey = null;
+  RESTAURANT_WAITER.activeOrder = null;
+  RESTAURANT_WAITER.activeCleanup = null;
+  RESTAURANT_WAITER.pendingCleanups = [];
+}
+
+function stepSeconds(me, totalSec, dt = 0.05) {
+  const steps = Math.ceil(totalSec / dt);
+  for (let i = 0; i < steps; i++) {
+    updateRestaurant(dt, me);
+  }
+}
+
+function hitsRestaurantCollision(px, py) {
+  const r = 0.26;
+  const h = 0.18;
+  return (
+    isRestaurantBlocked(Math.floor(px - r), Math.floor(py - h)) ||
+    isRestaurantBlocked(Math.floor(px + r), Math.floor(py - h)) ||
+    isRestaurantBlocked(Math.floor(px - r), Math.floor(py + h)) ||
+    isRestaurantBlocked(Math.floor(px + r), Math.floor(py + h))
+  );
+}
+
+test("All 8 restaurant chairs and their auto-exit spots stay completely free of table/wall collisions", () => {
+  for (const tbl of RESTAURANT_TABLES) {
+    assert.equal(isRestaurantBlocked(tbl.blockTx, tbl.blockTy), true);
+    for (let i = 0; i < tbl.seats.length; i++) {
+      const seat = tbl.seats[i];
+      assert.equal(
+        hitsRestaurantCollision(seat.x, seat.y),
+        false,
+        `Seat ${tbl.id}[${i}] at (${seat.x}, ${seat.y}) must NOT overlap table collision`
+      );
+      assert.equal(
+        hitsRestaurantCollision(seat.exitX, seat.exitY),
+        false,
+        `Exit spot for ${tbl.id}[${i}] at (${seat.exitX}, ${seat.exitY}) must be clear`
+      );
+    }
+  }
+});
+
+test("Restaurant dine-in flow: choose table -> sit -> waiter order -> 5s kitchen prep -> exact meal -> 5s eating -> auto-exit table -> cleanup", () => {
+  const me = { x: 10, y: 14, dir: "up", moving: false, phase: 0, target: null, pending: null, action: null };
+  resetDiningTestState(me);
+
+  enterRestaurantRoom(me);
+  assert.equal(S.room, "restaurant");
+
+  startRestaurantDiningOrder({
+    foodId: "fish_stew",
+    foodEmoji: "🍲",
+    foodName: "Caldeirada de Peixe",
+    energyGain: 35
+  });
+  assert.equal(S.save.energy.current, 20);
+  assert.equal(S.restaurantOrder.stage, "choose_seat");
+  assert.equal(isPlayerDiningLocked(), false);
+
+  // Pick right-hand seat (index 1) of table_1 (previously trapped in collision!)
+  const tbl = RESTAURANT_TABLES[0];
+  const seat = tbl.seats[1];
+  handleRestaurantTap(seat.x, seat.y, me);
+  assert.equal(S.restaurantOrder.stage, "walking_to_seat");
+  assert.deepEqual(me.target, { x: seat.x, y: seat.y });
+
+  // Simulate player arriving at chair and sitting down
+  me.x = seat.x;
+  me.y = seat.y;
+  tickRestaurantPending(me, () => {}, () => {});
+
+  assert.equal(seat.occupied, true);
+  assert.equal(me.dir, seat.dir);
+  assert.equal(S.restaurantOrder.stage, "seated_waiting");
+  assert.equal(isPlayerDiningLocked(), true);
+  assert.equal(isPlayerSitting(), true);
+
+  // Step Waiter: walks to table, takes order, walks to kitchen, enters 5s prep
+  const seenStates = new Set();
+  for (let i = 0; i < 120; i++) {
+    updateRestaurant(0.05, me);
+    seenStates.add(RESTAURANT_WAITER.state);
+    if (RESTAURANT_WAITER.state === "preparing_in_kitchen") break;
+  }
+  assert.ok(seenStates.has("to_customer_order"));
+  assert.ok(seenStates.has("going_to_kitchen"));
+  assert.equal(RESTAURANT_WAITER.state, "preparing_in_kitchen");
+
+  // Confirm kitchen prep does NOT finish prematurely at 4.0s
+  stepSeconds(me, 4.0, 0.05);
+  assert.equal(RESTAURANT_WAITER.state, "preparing_in_kitchen");
+  assert.equal(S.restaurantOrder.stage, "seated_waiting");
+
+  // Complete remaining prep -> waiter carries exact ordered food emoji on tray
+  stepSeconds(me, 1.1, 0.05);
+  assert.equal(RESTAURANT_WAITER.state, "serving_food");
+  assert.equal(RESTAURANT_WAITER.waiterTray, "🍲");
+
+  // Waiter walks back to customer seat and places plate on table in front of seat
+  for (let i = 0; i < 120; i++) {
+    updateRestaurant(0.05, me);
+    if (S.restaurantOrder?.stage === "eating") break;
+  }
+  assert.equal(S.restaurantOrder.stage, "eating");
+  assert.equal(seat.plate, "🍲");
+  assert.equal(RESTAURANT_WAITER.waiterTray, null);
+  assert.equal(me.action?.kind, "eat");
+
+  // Eating takes 5 seconds; energy is not credited at 4.0s
+  stepSeconds(me, 4.0, 0.05);
+  assert.equal(S.restaurantOrder?.stage, "eating");
+  assert.equal(S.save.energy.current, 20);
+
+  // Finish 5s eating -> energy granted, player released & automatically steps away from chair/table
+  stepSeconds(me, 1.15, 0.05);
+  assert.equal(S.save.energy.current, 55);
+  assert.equal(S.restaurantOrder, null);
+  assert.equal(isPlayerDiningLocked(), false);
+  assert.equal(isPlayerSitting(), false);
+  assert.equal(seat.occupied, false);
+  assert.equal(seat.plate, null);
+  assert.equal(seat.dirty, true);
+  assert.equal(me.action, null);
+  assert.ok(me.y > seat.y, "Player must step out below chair after meal finishes");
+  assert.deepEqual(me.target, { x: seat.exitX, y: seat.exitY });
+  assert.equal(hitsRestaurantCollision(me.x, me.y), false);
+
+  // Waiter cleans dirty table and returns dishes to kitchen
+  const cleanStates = new Set();
+  for (let i = 0; i < 240; i++) {
+    updateRestaurant(0.05, me);
+    cleanStates.add(RESTAURANT_WAITER.state);
+    if (RESTAURANT_WAITER.state === "returning_dishes") {
+      assert.equal(seat.dirty, false);
+      assert.equal(RESTAURANT_WAITER.waiterTray, "🍽️");
+    }
+    if (cleanStates.has("returning_dishes") && RESTAURANT_WAITER.state === "idle") break;
+  }
+  assert.ok(cleanStates.has("cleaning_table"));
+  assert.ok(cleanStates.has("returning_dishes"));
+  assert.equal(seat.dirty, false);
+  assert.equal(RESTAURANT_WAITER.waiterTray, null);
+
+  exitRestaurantRoom(me);
+  assert.equal(S.room, "world");
+});
+
+test("Waiter outdoor routines follow the main road cleanly without crossing over or behind any building", () => {
+  const me = { x: 10, y: 14, dir: "up", moving: false, phase: 0, target: null, pending: null, action: null };
+  resetDiningTestState(me);
+
+  const visitedRoutines = new Set();
+  const visitedWorldLocations = new Set();
+  const observedTools = new Set();
+  let usedMainRoadTiles = 0;
+
+  for (let i = 0; i < 3200; i++) {
+    updateRestaurant(0.08, me);
+    if (RESTAURANT_WAITER.state.startsWith("idle_")) {
+      visitedRoutines.add(RESTAURANT_WAITER.state);
+    }
+    if (RESTAURANT_WAITER.location === "world") {
+      visitedWorldLocations.add(RESTAURANT_WAITER.state);
+      const tx = Math.floor(RESTAURANT_WAITER.x);
+      const ty = Math.floor(RESTAURANT_WAITER.y);
+      assert.equal(
+        isBlockedStatic(tx, ty),
+        false,
+        `Waiter must never walk over blocked/building tile (${tx}, ${ty}) during ${RESTAURANT_WAITER.state}`
+      );
+      assert.notEqual(GRID[ty]?.[tx], T.BUILDING);
+      // Verify Waiter never sneaks behind buildings (north row immediately behind any building)
+      for (const b of BUILDINGS) {
+        const behindBuilding = tx >= b.x && tx < b.x + b.w && ty >= b.y - 2 && ty < b.y;
+        assert.equal(
+          behindBuilding,
+          false,
+          `Waiter walked behind building ${b.id} at (${tx}, ${ty})`
+        );
+      }
+      if (GRID[ty]?.[tx] === T.PATH) usedMainRoadTiles++;
+    }
+    if (RESTAURANT_WAITER.waiterTool) {
+      observedTools.add(RESTAURANT_WAITER.waiterTool);
+    }
+    if (visitedRoutines.size === 5 && RESTAURANT_WAITER.state === "idle") break;
+  }
+
+  assert.equal(visitedRoutines.has("idle_counter"), true);
+  assert.equal(visitedRoutines.has("idle_manager"), true);
+  assert.equal(visitedRoutines.has("idle_notes"), true);
+  assert.equal(visitedRoutines.has("idle_outside_clients"), true);
+  assert.equal(visitedRoutines.has("idle_outside_water"), true);
+  assert.equal(visitedWorldLocations.has("idle_outside_clients"), true);
+  assert.equal(visitedWorldLocations.has("idle_outside_water"), true);
+  assert.ok(usedMainRoadTiles > 40, "Waiter should use paved main road paths outdoors");
+  assert.equal(observedTools.has("cleaning"), true);
+  assert.equal(observedTools.has("notes"), true);
+  assert.equal(observedTools.has("water"), true);
+
+  resetDiningTestState(me);
+});
+
+test("Restaurant UI enforces no take away by triggering dine-in table choice instead of direct energy add", () => {
+  const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/restaurant.js"), "utf8");
+  assert.match(modalSrc, /startRestaurantDiningOrder/);
+  assert.match(modalSrc, /rest\.noTakeAwayNotice/);
+  assert.match(modalSrc, /closeModal/);
+});

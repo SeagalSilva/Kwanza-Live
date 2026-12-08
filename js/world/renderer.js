@@ -17,7 +17,7 @@ import { renderBlacksmithRoom } from "./blacksmithRoom.js";
 import { renderMarketRoom } from "./marketRoom.js";
 import { renderGameMarketRoom } from "./gameMarketRoom.js";
 import { renderPostOfficeRoom } from "./postOfficeRoom.js";
-import { renderRestaurantRoom } from "./restaurantRoom.js";
+import { renderRestaurantRoom, pushWorldWaiterEntity, drawWorldWaiterOverlays } from "./restaurantRoom.js";
 import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisuals.js";
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
@@ -721,7 +721,9 @@ export function render(ctx, g) {
     })
   });
 
+  pushWorldWaiterEntity(entities, ctx, actNowMs, g.time, drawSpeechBubble);
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
+  drawWorldWaiterOverlays(ctx, actNowMs, drawSpeechBubble);
   drawGroundDrops(ctx, "world", TILE, actNowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
   drawActionEffects(ctx, "world", actNowMs);
   if (centerSignToDraw) {

@@ -279,3 +279,38 @@ test("chat message deduplication reconciles optimistic message by clientMsgId an
   assert.equal(existingIdx, 0);
   assert.equal(messages.length, 1);
 });
+
+test("drawCharacter renders sitting, eating animation, and waiter trays/tools cleanly", () => {
+  const look = { skin: 2, hairColor: 1, hairStyle: 2, shirt: 3 };
+  for (const dir of ["left", "right", "down", "up"]) {
+    const eatCtx = createMockCtx();
+    drawCharacter(eatCtx, 120, 120, look, {
+      dir,
+      phase: 0.4,
+      moving: false,
+      sitting: true,
+      action: { kind: "eat", t: 0.45, emoji: "🍲" }
+    });
+    assert.ok(eatCtx.calls.includes("fill"));
+    assert.ok(eatCtx.calls.includes("stroke"));
+  }
+
+  for (const extra of [
+    { waiterTray: "🍲" },
+    { waiterTray: true },
+    { waiterTool: "cleaning" },
+    { waiterTool: "notes" },
+    { waiterTool: "water" }
+  ]) {
+    const wCtx = createMockCtx();
+    drawCharacter(wCtx, 140, 140, look, {
+      dir: "down-right",
+      phase: 1.8,
+      moving: true,
+      npcRole: "waiter",
+      ...extra
+    });
+    assert.ok(wCtx.calls.includes("fill"));
+  }
+});
+

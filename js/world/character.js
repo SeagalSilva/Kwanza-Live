@@ -186,15 +186,20 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     const armW = Math.sin(actT * Math.PI * 4);
     bodyTilt = armW * 0.08;
   } else if (actKind === "eat") {
-    const chew = Math.sin(actT * Math.PI * 12);
-    actionBob = chew * 0.7;
+    const bitePos = (actT * 5) % 1;
+    const chewPhase = bitePos > 0.52 ? Math.sin(((bitePos - 0.52) / 0.48) * Math.PI * 3) : 0;
+    const dip = bitePos < 0.35 ? Math.sin((bitePos / 0.35) * Math.PI) * 1.1 : 0;
+    actionBob = chewPhase * 0.85 - dip;
+    leanX = hx * (1.2 + (bitePos < 0.55 ? 0.9 : 0));
+    bodyTilt = faceDirSign * (bitePos < 0.45 ? 0.08 : 0.02);
   }
 
   const emoBob = !actKind && (emoKey === "excited" || emoKey === "coins" || emoKey === "chatty")
     ? Math.abs(Math.sin(phase * 1.4)) * 0.85
     : 0;
   const walkBob = moving ? Math.abs(walkSin) * (isDiag ? 1.45 : isPureSide ? 1.5 : 1.65) : Math.sin(phase * 0.6) * 0.32;
-  const sitDrop = sitting ? 3.0 : 0;
+  const sitDrop = sitting ? 2.6 : 0;
+  if (sitting && !actKind) leanX += hx * 1.1;
   const bob = (sitting ? 0 : walkBob) + actionBob + emoBob - sitDrop;
 
   // Harmonized 8-direction proportions & perspective anchors
@@ -452,13 +457,37 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   };
 
   if (sitting) {
-    const legW = 4.2;
+    const legW = 4.1;
     if (isPureSide) {
       const thighDir = isRight ? 1 : -1;
-      drawLeg(torsoCx - legW * 0.5 + thighDir * 1.5, thighDir * 2.0, 1.2, legW, 7.8, true, thighDir * 0.35);
+      const drawSeatedSideLeg = (ox, oy, isFront) => {
+        const pantCol = isFront ? pantMain : pantDark;
+        const hipX = torsoCx + ox;
+        const hipY = -10.5 + oy;
+        const kneeX = hipX + thighDir * 4.8;
+        // Horizontal thigh extending toward table
+        const tx = Math.min(hipX, kneeX) - 1.2;
+        rrect(tx, hipY - 0.6, 7.2, 4.0, 1.5, pantCol, outline, 0.75);
+        // Vertical shin dropping from knee
+        const shinX = kneeX - 1.6;
+        rrect(shinX, hipY + 1.2, 3.8, 6.2, 1.3, pantCol, outline, 0.75);
+        if (isFront) {
+          ctx.fillStyle = "rgba(255,255,255,0.14)";
+          ctx.fillRect(tx + 1.2, hipY, 4.4, 1.0);
+        }
+        // Seated boot resting cleanly forward
+        const bootX = thighDir > 0 ? shinX - 0.3 : shinX - 1.4;
+        rrect(bootX, hipY + 5.8, 5.4, 3.4, 1.2, bootLeather, outline, 0.75);
+        ctx.fillStyle = bootHi;
+        ctx.fillRect(bootX + 0.5, hipY + 6.2, 4.2, 1.0);
+      };
+      drawSeatedSideLeg(-thighDir * 0.6, -0.5, false);
+      drawSeatedSideLeg(thighDir * 0.6, 0.35, true);
     } else {
-      drawLeg(torsoCx - 4.5, 0, 1.2, legW, 7.8, true, 0);
-      drawLeg(torsoCx + 0.3, 0, 1.2, legW, 7.8, true, 0);
+      // Front / back / diagonal tucked seated posture
+      const kSpread = isDiag ? 2.4 : 2.8;
+      drawLeg(torsoCx - kSpread - legW * 0.5, hx * 0.6, 0.6, legW, 6.8, true, hx * 0.14);
+      drawLeg(torsoCx + kSpread - legW * 0.5, hx * 0.6, 0.6, legW, 6.8, true, hx * 0.14);
     }
   } else if (isPureSide) {
     const legW = 4.2;
@@ -604,27 +633,55 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     }
     backArmRot = moving ? -sgn * 0.2 : sgn * 0.15;
   } else if (actKind === "eat") {
-    const cycle = Math.sin(actT * Math.PI * 8);
-    frontArmRot = -1.9 + cycle * 0.45;
-    armRaiseY = -3.5 + cycle * 0.9;
-    backArmRot = 0.25;
+    const bitePos = (actT * 5) % 1;
+    const fDir = isLeft ? -1 : 1;
+    // Bite cycle: 0..0.32 reach plate, 0.32..0.58 lift bite to mouth, 0.58..1.0 chew/rest
+    let liftAngle;
+    let raiseDelta;
+    if (bitePos < 0.32) {
+      const k = Math.sin((bitePos / 0.32) * Math.PI * 0.5);
+      liftAngle = 1.45 - k * 0.42; // extend toward table plate
+      raiseDelta = -1.2 + k * 0.8;
+    } else if (bitePos < 0.58) {
+      const k = (bitePos - 0.32) / 0.26;
+      const smooth = k * k * (3 - 2 * k);
+      liftAngle = 1.03 + smooth * 1.32; // sweep fork up to mouth
+      raiseDelta = -0.4 - smooth * 2.8;
+    } else {
+      const k = (bitePos - 0.58) / 0.42;
+      liftAngle = 2.35 - Math.sin(k * Math.PI * 0.5) * 0.9;
+      raiseDelta = -3.2 + Math.sin(k * Math.PI * 0.5) * 2.0;
+    }
+    frontArmRot = -fDir * liftAngle;
+    armRaiseY = raiseDelta;
+    backArmRot = -fDir * (0.95 + Math.sin(bitePos * Math.PI * 2) * 0.1);
+    toolAngle = -fDir * (liftAngle - 0.35);
   } else if (waiterTray) {
-    frontArmRot = -1.35;
-    armRaiseY = -2.6;
+    frontArmRot = -(isLeft ? -1 : 1) * 1.35;
+    armRaiseY = -2.4;
     backArmRot = moving ? -sgn * 0.2 : 0.1;
   } else if (waiterTool === "cleaning") {
-    const wipe = Math.sin(phase * 4);
-    frontArmRot = -0.9 + wipe * 0.35;
-    armRaiseY = -1.5 + Math.cos(phase * 4) * 0.5;
-    backArmRot = 0.15;
+    const fDir = isLeft ? -1 : 1;
+    const wipe = Math.sin(phase * 4.5);
+    frontArmRot = -fDir * (1.05 + wipe * 0.38);
+    armRaiseY = -1.4 + Math.cos(phase * 4.5) * 0.65;
+    backArmRot = fDir * 0.18;
   } else if (waiterTool === "notes") {
-    frontArmRot = -1.5;
-    armRaiseY = -2.8;
-    backArmRot = -1.2;
+    const fDir = isLeft ? -1 : 1;
+    const scribble = Math.sin(phase * 3.8) * 0.18;
+    frontArmRot = -fDir * 1.38;
+    armRaiseY = -2.6 + scribble;
+    backArmRot = -fDir * (1.05 + scribble);
   } else if (waiterTool === "water") {
-    frontArmRot = 0.18;
-    armRaiseY = 2.4;
+    frontArmRot = sgn * 0.18;
+    armRaiseY = 2.2;
     backArmRot = moving ? -sgn * 0.3 : 0.1;
+  } else if (sitting && !actKind) {
+    // Relaxed hands resting near table edge while waiting for meal
+    const fDir = isLeft ? -1 : 1;
+    frontArmRot = -fDir * 0.85;
+    backArmRot = -fDir * 0.72;
+    armRaiseY = -0.8 + Math.sin(phase * 0.9) * 0.25;
   } else if (actKind === "wave") {
     const waveOsc = Math.sin(actT * Math.PI * 5);
     frontArmRot = -2.45 + waveOsc * 0.45;
@@ -1326,11 +1383,30 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     circle(dirSign * 1.8, -0.6, 1.1, "#ffffff", null, 0);
     ctx.restore();
   } else if (actKind === "eat") {
+    const bitePos = (actT * 5) % 1;
+    const fDir = isLeft ? -1 : 1;
+    const backHand = getHandPos(backAx, backYShift, backArmRot);
+    // Subtle knife held in back hand near table
+    ctx.save();
+    ctx.translate(backHand.x, backHand.y);
+    ctx.rotate(-fDir * 0.75);
+    rrect(-0.5, -5.2, 1.0, 5.2, 0.35, "#cfd8dc", outline, 0.45);
+    drawGripFist(0, 0, 1.5);
+    ctx.restore();
+
+    // Main fork with 3 tines + delicious morsel lifted to mouth during scoop/lift beat
     ctx.save();
     ctx.translate(frontHand.x, frontHand.y);
-    ctx.rotate(-1.2);
-    rrect(-0.6, -7.5, 1.2, 7.5, 0.4, "#cfd8dc", outline, 0.5);
-    rrect(-1.3, -9.8, 2.6, 2.6, 0.6, "#eceff1", outline, 0.5);
+    ctx.rotate(toolAngle);
+    rrect(-0.55, -7.2, 1.1, 7.2, 0.35, "#b0bec5", outline, 0.45);
+    rrect(-1.4, -9.5, 2.8, 2.4, 0.5, "#eceff1", outline, 0.45);
+    ctx.fillStyle = "#455a64";
+    ctx.fillRect(-0.8, -9.4, 0.45, 1.3);
+    ctx.fillRect(0.35, -9.4, 0.45, 1.3);
+    if (bitePos >= 0.22 && bitePos <= 0.62) {
+      circle(0, -9.9, 1.8, "#f5b041", "#935116", 0.5);
+      circle(-0.4, -10.3, 0.6, "#fdebd0");
+    }
     drawGripFist(0, 0, 1.8);
     ctx.restore();
   } else if (heldCategory === "rod") {

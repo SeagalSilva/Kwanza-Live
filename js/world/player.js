@@ -14,7 +14,7 @@ import { isBlacksmithBlocked } from "./blacksmithRoom.js";
 import { isMarketRoomBlocked } from "./marketRoom.js";
 import { isGameMarketBlocked } from "./gameMarketRoom.js";
 import { isPostOfficeBlocked } from "./postOfficeRoom.js";
-import { isRestaurantBlocked } from "./restaurantRoom.js";
+import { isRestaurantBlocked, isPlayerDiningLocked, clearPlayerSeatState } from "./restaurantRoom.js";
 import { getSkillBonuses } from "../data/skills.js";
 import { DIRV, vectorToDir8 } from "./character.js";
 
@@ -78,10 +78,18 @@ export function getPlayerMovementWeight() {
 }
 
 export function updateMe(dt, input) {
+  if (isPlayerDiningLocked()) {
+    me.moving = false;
+    me.target = null;
+    me.pending = null;
+    return;
+  }
+
   let vx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   let vy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
 
   if (vx || vy) {
+    if (S.diningSeat && !S.restaurantOrder) clearPlayerSeatState(me);
     me.target = null; me.pending = null; stuck = 0;
   } else if (me.target) {
     const dx = me.target.x - me.x, dy = me.target.y - me.y;

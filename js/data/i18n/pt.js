@@ -823,6 +823,9 @@ export default {
   "rest.satAtChair": "Sentaste-te à mesa!",
   "rest.enjoyMealToast": "O garçom entregou o teu pedido na mesa!",
   "rest.takeAwayToast": "Refeição para viagem consumida! Recuperaste +{energy} de energia! ⚡",
+  "rest.noTakeAwayNotice": "Sem take away: após comprar, escolhe uma mesa e cadeira vaga para o garçom servir o teu prato.",
+  "rest.waitDiningFinish": "Termina a tua refeição antes de saíres da mesa!",
+  "rest.alreadyOrdering": "Já tens um pedido em andamento! Escolhe uma mesa ou termina a refeição.",
 
   // Ferreiro (Blacksmith)
   "smith.subtitle": "Forja picaretas e machados com os teus minérios e madeiras, ou compra com bronze para cortar e minerar mais rápido!",

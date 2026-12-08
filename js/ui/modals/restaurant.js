@@ -7,13 +7,14 @@ import { S, energy, bal, inv } from "../../state.js";
 import { t, fmtNum, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { toast } from "../toast.js";
-import { openModal } from "../modal.js";
+import { openModal, closeModal } from "../modal.js";
 import { playEnterBuilding, playDungeonHeal } from "../../systems/audio.js";
 import { requestCaptchaVerification } from "./captchaModal.js";
 import { commit, savePath } from "../../systems/db.js";
 import { CROPS, CROP_IDS } from "../../data/crops.js";
 import { RESOURCES, ANIMAL_PRODUCT_IDS } from "../../data/resources.js";
 import { cropItemId, itemName, itemIcon, itemEmoji } from "../../data/items.js";
+import { startRestaurantDiningOrder } from "../../world/restaurantRoom.js";
 
 function localizedCropLabel(foodId) {
   if (RESOURCES[foodId]) return itemName(foodId);
@@ -94,6 +95,12 @@ export function openRestaurantModal() {
       `;
 
       if (activeTab === "eat") {
+        contentHtml += `
+          <div style="background: rgba(245,197,24,0.10); border: 1px solid rgba(245,197,24,0.35); border-radius: 10px; padding: 8px 11px; margin-bottom: 10px; font-size: 12px; color: #ffe599; display: flex; align-items: center; gap: 8px;">
+            <span>🍽️</span>
+            <span>${esc(t("rest.noTakeAwayNotice"))}</span>
+          </div>
+        `;
         // 1. System Bread Quota Box
         contentHtml += `
           <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px;">
@@ -251,6 +258,11 @@ export function openRestaurantModal() {
             toast(t("rest.signInBuy"), "bad");
             return;
           }
+          if (S.restaurantOrder) {
+            toast(t("rest.alreadyOrdering"), "bad");
+            closeModal();
+            return;
+          }
           if (bal("bronze") < breadCost) {
             toast(t("msg.notEnough"), "bad");
             return;
@@ -276,18 +288,18 @@ export function openRestaurantModal() {
             });
             const data = await res.json();
             if (data && data.success) {
-              playDungeonHeal();
               const newBronze = Math.max(0, bal("bronze") - (data.cost || breadCost));
-              const curEnergy = energy().current;
-              const newEnergy = Math.min(energy().max, curEnergy + (data.energyGain || breadEnergy));
               S.save.wallet.bronze = newBronze;
-              S.save.energy.current = newEnergy;
               await commit({
-                [savePath(S.uid, "wallet/bronze")]: newBronze,
-                [savePath(S.uid, "energy/current")]: newEnergy
+                [savePath(S.uid, "wallet/bronze")]: newBronze
               });
-              toast(t("rest.breadSuccess", { n: data.energyGain || breadEnergy }), "good");
-              fetchState(() => api.repaint());
+              startRestaurantDiningOrder({
+                foodId: "bread",
+                foodEmoji: "🥖",
+                foodName: t("rest.systemBreadTitle"),
+                energyGain: Number(data.energyGain) || breadEnergy
+              });
+              closeModal();
             } else {
               toast(data.error || t("rest.breadError"), "bad");
             }
@@ -302,6 +314,11 @@ export function openRestaurantModal() {
         btn.onclick = async () => {
           if (!S.uid) {
             toast(t("rest.signInBuy"), "bad");
+            return;
+          }
+          if (S.restaurantOrder) {
+            toast(t("rest.alreadyOrdering"), "bad");
+            closeModal();
             return;
           }
           const listingId = btn.getAttribute("data-buy-listing");
@@ -329,19 +346,22 @@ export function openRestaurantModal() {
             });
             const data = await res.json();
             if (data && data.success) {
-              playDungeonHeal();
               const cost = Number(data.cost) || 15;
               const newBronze = Math.max(0, bal("bronze") - cost);
-              const curEnergy = energy().current;
-              const newEnergy = Math.min(energy().max, curEnergy + (data.energyGain || 35));
               S.save.wallet.bronze = newBronze;
-              S.save.energy.current = newEnergy;
               await commit({
-                [savePath(S.uid, "wallet/bronze")]: newBronze,
-                [savePath(S.uid, "energy/current")]: newEnergy
+                [savePath(S.uid, "wallet/bronze")]: newBronze
               });
-              toast(t("rest.foodSuccess", { n: data.energyGain || 35 }), "good");
-              fetchState(() => api.repaint());
+              const cInfo = CROPS[foodId];
+              const foodEmoji = cInfo ? cInfo.emoji : (itemEmoji(foodId) || "🍲");
+              const foodName = localizedCropLabel(foodId);
+              startRestaurantDiningOrder({
+                foodId,
+                foodEmoji,
+                foodName,
+                energyGain: Number(data.energyGain) || 35
+              });
+              closeModal();
             } else {
               toast(data.error || t("rest.buyError"), "bad");
             }
