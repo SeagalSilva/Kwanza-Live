@@ -1,16 +1,31 @@
-// Chat UI controller: wires message feed, input submit, and shortcuts.
+// Chat UI controller: wires message feed, input submit, presets, and unread badges.
 import { S } from "../state.js";
 import { on } from "../bus.js";
 import { $, colorFromString, esc } from "../utils.js";
 import { sendChat } from "../systems/chat.js";
 
 let bound = false;
+let unreadCount = 0;
+
+function updateChatBadge() {
+  const dot = $("#chat-unread-dot");
+  if (dot) {
+    dot.hidden = unreadCount <= 0;
+    dot.textContent = unreadCount > 9 ? "9+" : String(unreadCount);
+  }
+}
 
 function setChatOpen(open) {
   const widget = $("#chat-widget");
   const hud = $(".hud");
+  const presets = $("#chat-presets");
   if (widget) widget.classList.toggle("active", open);
   if (hud) hud.classList.toggle("chat-open", open);
+  if (presets) presets.hidden = !open;
+  if (open) {
+    unreadCount = 0;
+    updateChatBadge();
+  }
 }
 
 export function initChatUI() {
@@ -18,6 +33,7 @@ export function initChatUI() {
   const input = $("#chat-input");
   const list = $("#chat-messages");
   const btnChat = $("#btn-chat");
+  const presetsBar = $("#chat-presets");
 
   if (!form || !input || !list) return;
   if (!bound) {
@@ -34,9 +50,20 @@ export function initChatUI() {
       setChatOpen(false);
     };
 
+    if (presetsBar) {
+      presetsBar.onclick = async (e) => {
+        const btn = e.target.closest("[data-preset]");
+        if (!btn) return;
+        const text = btn.dataset.preset;
+        if (!text) return;
+        await sendChat(text);
+        renderMessages();
+        setChatOpen(false);
+      };
+    }
+
     if (btnChat) {
       btnChat.onpointerdown = (e) => {
-        // Prevent input blur from firing before click toggles chat cleanly
         e.preventDefault();
       };
       btnChat.onclick = () => {
@@ -73,7 +100,6 @@ export function initChatUI() {
       }, 120);
     };
 
-    // Enter to focus chat if not already typing
     window.addEventListener("keydown", (e) => {
       const activeTag = document.activeElement?.tagName || "";
       const isInput = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT";
@@ -89,8 +115,14 @@ export function initChatUI() {
       }
     });
 
-    on("chat", () => {
+    on("chat", (msg) => {
       renderMessages();
+      const widget = $("#chat-widget");
+      const isActive = widget && widget.classList.contains("active");
+      if (!isActive && msg && msg.uid !== S.uid) {
+        unreadCount++;
+        updateChatBadge();
+      }
     });
   }
 
@@ -106,4 +138,5 @@ export function initChatUI() {
   }
 
   renderMessages();
+  updateChatBadge();
 }

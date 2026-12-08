@@ -26,6 +26,7 @@ import { triggerPlayerAction } from "../world/actionFx.js";
 import { initChatUI } from "./chat.js";
 import { startTutorial } from "./tutorial.js";
 import { openGuideModal } from "./modals/guide.js";
+import { openOnlinePlayersModal } from "./modals/onlinePlayers.js";
 
 let lastLabel = null;
 let utcTimer = null;
@@ -198,6 +199,7 @@ export function initHud() {
   setBtnIcon("#btn-wallet", svgUiIcon("wallet"));
   setBtnIcon("#btn-mail", svgUiIcon("mail"));
   setBtnIcon("#btn-chat", svgUiIcon("chat"));
+  setBtnIcon("#btn-online-players", svgUiIcon("profile"));
   setBtnIcon("#btn-tutorial", svgUiIcon("tutorial"));
   setBtnIcon("#btn-guide", svgUiIcon("guide"));
   setBtnIcon("#logoutBtn", svgUiIcon("logout"));
@@ -245,6 +247,8 @@ export function initHud() {
   $("#btn-wallet").onclick = () => { closeAllHudHubs(); openWallet(); };
   const mailBtn = $("#btn-mail");
   if (mailBtn) mailBtn.onclick = () => { closeAllHudHubs(); openPostOffice(); };
+  const onlinePlayersBtn = $("#btn-online-players");
+  if (onlinePlayersBtn) onlinePlayersBtn.onclick = () => { closeAllHudHubs(); openOnlinePlayersModal(); };
   $("#btn-interact").onclick = () => emit("interact");
 
   const profileBtn = $("#hud-me-btn");
@@ -415,6 +419,17 @@ export function refreshHud() {
     const pts = Number(S.save?.skills?.points) || 0;
     ptsDot.hidden = pts < 1;
     ptsDot.textContent = pts > 9 ? "9+" : (pts > 0 ? String(pts) : "");
+  }
+  const onlineDot = $("#online-players-count-dot");
+  if (onlineDot) {
+    const count = 1 + (S.players ? Object.keys(S.players).length : 0);
+    onlineDot.textContent = count > 99 ? "99+" : String(count);
+  }
+  const socialOnlineDot = $("#hub-social-online-dot");
+  if (socialOnlineDot) {
+    const remoteCount = S.players ? Object.keys(S.players).length : 0;
+    socialOnlineDot.hidden = remoteCount <= 0;
+    socialOnlineDot.textContent = remoteCount > 0 ? (remoteCount > 9 ? "9+" : String(remoteCount)) : "";
   }
   updatePlayerHubIndicator();
 }

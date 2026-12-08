@@ -399,12 +399,19 @@
         <div class="hud-hub" data-hub="social">
           <button id="btn-hub-social" class="round hud-hub-btn" type="button" data-i18n-title="hud.hubSocial" aria-expanded="false" aria-haspopup="true">
             <span class="hud-btn-ico">💬</span>
+            <span id="hub-social-online-dot" class="hud-hub-dot online" hidden></span>
           </button>
           <div class="hud-hub-menu" data-hub-menu="social" role="menu" aria-hidden="true">
             <div class="hud-hub-head" data-i18n="hud.hubSocial"></div>
+            <button id="btn-online-players" class="hud-hub-opt" type="button" role="menuitem">
+              <span class="hud-hub-opt-ico">👥</span>
+              <span class="hud-hub-opt-lbl" data-i18n="hud.onlinePlayers"></span>
+              <span id="online-players-count-dot" class="hud-hub-opt-tag">1</span>
+            </button>
             <button id="btn-chat" class="hud-hub-opt" type="button" role="menuitem">
               <span class="hud-hub-opt-ico">💬</span>
               <span class="hud-hub-opt-lbl" data-i18n="hud.chat"></span>
+              <span id="chat-unread-dot" class="hud-hub-opt-tag" hidden>0</span>
             </button>
             <button id="btn-sound" class="hud-hub-opt" type="button" role="menuitem">
               <span class="hud-hub-opt-ico">🔊</span>
@@ -436,6 +443,12 @@
 
       <div id="chat-widget" class="chat-widget">
         <div id="chat-messages" class="chat-messages"></div>
+        <div id="chat-presets" class="chat-presets" hidden>
+          <button type="button" class="chat-preset-btn" data-preset="👋 Olá a todos!">👋 Olá</button>
+          <button type="button" class="chat-preset-btn" data-preset="🌾 Vamos farmar juntos?">🌾 Farm</button>
+          <button type="button" class="chat-preset-btn" data-preset="⚔️ Quem vai à Dungeon?">⚔️ Dungeon</button>
+          <button type="button" class="chat-preset-btn" data-preset="🏪 Itens novos no Bazar!">🏪 Bazar</button>
+        </div>
         <form id="chat-form" class="chat-form">
           <input id="chat-input" type="text" maxlength="120" data-i18n-ph="chat.placeholder" placeholder="Say something..." autocomplete="off" />
           <button type="submit" class="btn gold small" id="chat-send">➤</button>

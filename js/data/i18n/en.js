@@ -98,6 +98,13 @@ export default {
   "hud.sound": "Sound",
   "chat.placeholder": "Say something in chat...",
   "hud.logout": "Sign out",
+  "hud.onlinePlayers": "Online Players",
+  "onlinePlayers.title": "Online Players in World",
+  "onlinePlayers.empty": "You are the only player online right now. Invite friends!",
+  "onlinePlayers.you": "(You)",
+  "onlinePlayers.city": "City: {city}",
+  "onlinePlayers.room": "Location: {room}",
+  "onlinePlayers.status": "Active multiplayer",
   "hud.seedSlot": "{crop} seeds",
   "hint.controls": "WASD / arrows: move · E: interact · 1–6: choose seed · click: walk / use",
 
