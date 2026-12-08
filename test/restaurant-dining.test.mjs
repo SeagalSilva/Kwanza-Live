@@ -529,3 +529,384 @@ test("Server-authoritative real-time restaurant: identical SSE view, seat confli
     __resetRestaurantRealtimeForTests();
   }
 });
+
+test("Server /sit rejects stale orderId with 409 ORDER_NOT_FOUND and recalls outdoor Waiter cleanly when seated order arrives", async () => {
+  const express = (await import("express")).default;
+  const { dbState, saveDb } = await import("../server/db.js");
+  const { createRestaurantRouter } = await import("../server/routes/restaurant.js");
+  const { __resetRestaurantRealtimeForTests } = await import("../server/services/restaurantRealtime.js");
+
+  const savedRestaurantBackup = JSON.parse(JSON.stringify(dbState.restaurant || { playerBreadClaims: {}, playerStock: {} }));
+  __resetRestaurantRealtimeForTests();
+
+  let fakeNow = 1_760_000_000_000;
+  const app = express();
+  app.use(express.json());
+  app.use("/api/restaurant", createRestaurantRouter({
+    verifyCaptcha: async () => ({ valid: true }),
+    now: () => fakeNow
+  }));
+
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    // Advance clock until Waiter leaves to go outdoors (clients/water)
+    let waiterWentOutdoors = false;
+    for (let i = 0; i < 400; i++) {
+      fakeNow += 120;
+      const res = await fetch(`${baseUrl}/api/restaurant/live?cityId=kwanza_central`);
+      const { snapshot } = await res.json();
+      if (snapshot.waiter.location === "world") {
+        waiterWentOutdoors = true;
+        break;
+      }
+    }
+    assert.equal(waiterWentOutdoors, true, "Waiter should go outdoors during idle rotation");
+
+    // Stale/missing orderId MUST return 409 ORDER_NOT_FOUND with snapshot
+    const badSit = await fetch(`${baseUrl}/api/restaurant/sit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "u_stale",
+        name: "Test",
+        cityId: "kwanza_central",
+        tableId: "table_1",
+        seatIdx: 0,
+        orderId: "ord_missing_999"
+      })
+    });
+    assert.equal(badSit.status, 409);
+    const badSitData = await badSit.json();
+    assert.equal(badSitData.errorCode, "ORDER_NOT_FOUND");
+    assert.ok(badSitData.snapshot);
+
+    // Real purchase + sit recalls outdoor Waiter inside and serves meal cleanly
+    const buyRes = await (await fetch(`${baseUrl}/api/restaurant/buy`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "u_recall",
+        name: "Carlos",
+        cityId: "kwanza_central",
+        type: "system_bread",
+        captchaToken: "ok"
+      })
+    })).json();
+    assert.equal(buyRes.success, true);
+
+    const sitRes = await (await fetch(`${baseUrl}/api/restaurant/sit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "u_recall",
+        name: "Carlos",
+        cityId: "kwanza_central",
+        tableId: "table_3",
+        seatIdx: 0,
+        orderId: buyRes.order.id
+      })
+    })).json();
+    assert.equal(sitRes.success, true);
+    assert.equal(sitRes.snapshot.waiter.state, "to_customer_order");
+    assert.equal(sitRes.snapshot.waiter.subPhase, "returning_inside");
+    assert.equal(sitRes.order.stage, "being_served");
+
+    let returnedIndoors = false;
+    let served = false;
+    for (let i = 0; i < 220; i++) {
+      fakeNow += 100;
+      const { snapshot } = await (await fetch(`${baseUrl}/api/restaurant/live?cityId=kwanza_central`)).json();
+      if (snapshot.waiter.location === "restaurant") returnedIndoors = true;
+      const ord = snapshot.orders.find((o) => o.uid === "u_recall");
+      if (ord?.stage === "eating") {
+        served = true;
+        break;
+      }
+    }
+    assert.equal(returnedIndoors, true, "Outdoor Waiter must return indoors along main road");
+    assert.equal(served, true, "Recalled Waiter must deliver meal cleanly");
+  } finally {
+    await new Promise((r) => server.close(r));
+    dbState.restaurant = savedRestaurantBackup;
+    saveDb();
+    __resetRestaurantRealtimeForTests();
+  }
+});
+
+test("Server outdoor Waiter respects per-city moved restaurant (80x60) and never disappears mid-terrain on water or client trips", async () => {
+  const { dbState } = await import("../server/db.js");
+  const { buildWorldMapData } = await import("../js/world/map.js");
+  const {
+    __resetRestaurantRealtimeForTests,
+    getRestaurantSnapshot
+  } = await import("../server/services/restaurantRealtime.js");
+
+  const savedGovBackup = JSON.parse(JSON.stringify(dbState.govState || {}));
+  __resetRestaurantRealtimeForTests();
+
+  const movedMap = {
+    width: 80,
+    height: 60,
+    publicFarm: { x0: 13, y0: 13 },
+    buildings: {
+      restaurant: { x: 51, y: 15 }
+    },
+    lands: {},
+    customLands: []
+  };
+
+  dbState.govState = {
+    ...(dbState.govState || {}),
+    cities: [
+      { id: "kwanza_central", name: "Kwanza Central" },
+      { id: "lubizi", name: "Lubizi" }
+    ],
+    cityMaps: {
+      kwanza_central: movedMap,
+      lubizi: { width: 48, height: 40, publicFarm: { x0: 12, y0: 12 }, buildings: { restaurant: { x: 13, y: 4 } }, lands: {}, customLands: [] }
+    },
+    mapConfig: movedMap
+  };
+
+  const cityWorld = buildWorldMapData(movedMap, []);
+  const restBuilding = cityWorld.BUILDINGS.find((b) => b.id === "restaurant");
+  assert.deepEqual(restBuilding.front, { x: 53.5, y: 19.6 });
+
+  try {
+    let fakeNow = 1_770_000_000_000;
+    let prevLoc = "restaurant";
+    let prevX = 7.0;
+    let prevY = 5.2;
+    let prevState = "idle";
+    let sawClientsWorld = false;
+    let sawWaterWorld = false;
+    let maxWorldTripSec = 0;
+    let worldTripStartMs = 0;
+
+    for (let step = 0; step < 1200; step++) {
+      fakeNow += 200; // 240 seconds total simulated real time
+      const snap = getRestaurantSnapshot("kwanza_central", fakeNow);
+      const w = snap.waiter;
+
+      // Transition restaurant -> world MUST happen right at the moved restaurant front (53.5, 19.6), never default (15.5, 8.6)
+      if (prevLoc === "restaurant" && w.location === "world") {
+        worldTripStartMs = fakeNow;
+        const distToMovedFront = Math.hypot(w.x - restBuilding.front.x, w.y - restBuilding.front.y);
+        assert.ok(
+          distToMovedFront < 1.2,
+          `Waiter exited to world at (${w.x}, ${w.y}), expected moved restaurant front (${restBuilding.front.x}, ${restBuilding.front.y})`
+        );
+      }
+
+      // Transition world -> restaurant MUST ONLY happen after walking back to the moved restaurant front (never disappearing mid-terrain!)
+      if (prevLoc === "world" && w.location === "restaurant") {
+        const distFromMovedFront = Math.hypot(prevX - restBuilding.front.x, prevY - restBuilding.front.y);
+        assert.ok(
+          distFromMovedFront < 1.5,
+          `Waiter vanished mid-terrain during ${prevState} at (${prevX}, ${prevY}) instead of reaching front (${restBuilding.front.x}, ${restBuilding.front.y})`
+        );
+        maxWorldTripSec = Math.max(maxWorldTripSec, (fakeNow - worldTripStartMs) / 1000);
+      }
+
+      if (w.location === "world") {
+        if (w.state === "idle_outside_clients") sawClientsWorld = true;
+        if (w.state === "idle_outside_water") sawWaterWorld = true;
+        const tx = Math.floor(w.x);
+        const ty = Math.floor(w.y);
+        assert.equal(
+          cityWorld.isBlockedStatic(tx, ty),
+          false,
+          `Server waiter stepped onto blocked tile (${tx}, ${ty}) on 80x60 map`
+        );
+      }
+
+      prevLoc = w.location;
+      prevX = w.x;
+      prevY = w.y;
+      prevState = w.state;
+      if (sawClientsWorld && sawWaterWorld && w.location === "restaurant" && w.state === "idle") {
+        break;
+      }
+    }
+
+    assert.equal(sawClientsWorld, true, "Waiter must complete idle_outside_clients on 80x60 map");
+    assert.equal(sawWaterWorld, true, "Waiter must complete idle_outside_water on 80x60 map");
+    assert.ok(maxWorldTripSec > 30, "Full round-trip across 80x60 map should run uninterrupted");
+
+    // Verify secondary city 'lubizi' simultaneously uses its own 48x40 restaurant front (15.5, 8.6)
+    let lubiziExitedAtOwnFront = false;
+    let lubiziNow = 1_771_000_000_000;
+    let lubiziPrevLoc = "restaurant";
+    for (let step = 0; step < 400; step++) {
+      lubiziNow += 200;
+      const snap = getRestaurantSnapshot("lubizi", lubiziNow);
+      if (lubiziPrevLoc === "restaurant" && snap.waiter.location === "world") {
+        assert.ok(Math.hypot(snap.waiter.x - 15.5, snap.waiter.y - 8.6) < 1.2);
+        lubiziExitedAtOwnFront = true;
+        break;
+      }
+      lubiziPrevLoc = snap.waiter.location;
+    }
+    assert.equal(lubiziExitedAtOwnFront, true);
+  } finally {
+    dbState.govState = savedGovBackup;
+    __resetRestaurantRealtimeForTests();
+  }
+});
+
+test("Passive energy regeneration interval is 2 minutes (120_000ms) across config and i18n copy", async () => {
+  const { ENERGY_REGEN_INTERVAL_MS } = await import("../js/config.js");
+  assert.equal(ENERGY_REGEN_INTERVAL_MS, 120_000);
+  const { default: PT } = await import("../js/data/i18n/pt.js");
+  const { default: EN } = await import("../js/data/i18n/en.js");
+  assert.match(PT["mines.energyTitle"], /2 min/);
+  assert.match(EN["mines.energyTitle"], /2 min/);
+  assert.match(PT["guide.minesEnergyDetail"], /2 min/);
+  assert.match(EN["guide.minesEnergyDetail"], /2 min/);
+});
+
+test("Kitchen door transitions, dish cooking math, and prepared-dish-only /deposit enforcement", async () => {
+  const express = (await import("express")).default;
+  const { dbState, saveDb } = await import("../server/db.js");
+  const { createRestaurantRouter } = await import("../server/routes/restaurant.js");
+  const { __resetRestaurantRealtimeForTests } = await import("../server/services/restaurantRealtime.js");
+  const { DISHES, canCookDish, maxCookableQty, listOwnedPreparedDishes, isPreparedDish } = await import("../js/data/dishes.js");
+  const { RESTAURANT_KITCHEN_DOOR } = await import("../js/world/restaurantLayout.js");
+  const {
+    KITCHEN_H,
+    KITCHEN_EXIT,
+    isKitchenBlocked,
+    handleKitchenTap,
+    tickKitchenPending,
+    computeKitchenFocus
+  } = await import("../js/world/kitchenRoom.js");
+  const { computeRestaurantFocus } = await import("../js/world/restaurantRoom.js");
+
+  // 1. Kitchen Door -> Kitchen Room -> Back to Dining Room flow
+  const me = { x: RESTAURANT_KITCHEN_DOOR.approachX, y: RESTAURANT_KITCHEN_DOOR.approachY, dir: "up", moving: false, phase: 0, target: null, pending: null, action: null };
+  resetDiningTestState(me);
+  S.room = "restaurant";
+  assert.equal(computeRestaurantFocus(me)?.kind, "kitchenDoor");
+
+  handleRestaurantTap(RESTAURANT_KITCHEN_DOOR.x, RESTAURANT_KITCHEN_DOOR.y, me);
+  assert.equal(me.pending?.kind, "kitchenDoor");
+  me.x = RESTAURANT_KITCHEN_DOOR.approachX;
+  me.y = RESTAURANT_KITCHEN_DOOR.approachY;
+  tickRestaurantPending(me, () => {}, () => {});
+  assert.equal(S.room, "kitchen");
+  assert.equal(isKitchenBlocked(0, 0), true);
+  assert.equal(isKitchenBlocked(5, 8), false);
+
+  me.x = 4.8;
+  me.y = 5.15;
+  assert.equal(computeKitchenFocus(me)?.station?.id, "stove");
+
+  handleKitchenTap(KITCHEN_EXIT.x, KITCHEN_H - 0.5, me);
+  assert.equal(me.pending?.kind, "exit");
+  me.x = KITCHEN_EXIT.x;
+  me.y = KITCHEN_EXIT.y;
+  tickKitchenPending(me, () => {});
+  assert.equal(S.room, "restaurant");
+
+  // 2. Dish cooking helpers
+  const sampleInv = { crop_corn: 7, crop_cassava: 4, crop_beans: 2, dish_omelet: 3 };
+  assert.equal(maxCookableQty(sampleInv, "dish_grilled_corn"), 2);
+  assert.equal(canCookDish(sampleInv, "dish_grilled_corn", 2), true);
+  assert.equal(canCookDish(sampleInv, "dish_grilled_corn", 3), false);
+  assert.equal(canCookDish(sampleInv, "dish_funge_beans", 1), true);
+  assert.equal(isPreparedDish("dish_omelet"), true);
+  assert.equal(isPreparedDish("crop_corn"), false);
+  const owned = listOwnedPreparedDishes(sampleInv);
+  assert.deepEqual(owned.map((d) => [d.id, d.qty]), [["dish_omelet", 3]]);
+
+  // 3. Server /deposit rejects raw crops and accepts prepared dishes with dish energyGain
+  const savedRestaurantBackup = JSON.parse(JSON.stringify(dbState.restaurant || { playerBreadClaims: {}, playerStock: {} }));
+  __resetRestaurantRealtimeForTests();
+  const app = express();
+  app.use(express.json());
+  app.use("/api/restaurant", createRestaurantRouter({
+    verifyCaptcha: async () => ({ valid: true }),
+    now: () => 1_765_000_000_000
+  }));
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const rawReject = await fetch(`${baseUrl}/api/restaurant/deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "chef_1",
+        name: "Chef",
+        foodId: "corn",
+        qty: 2,
+        price: 15,
+        captchaToken: "ok"
+      })
+    });
+    assert.equal(rawReject.status, 400);
+    const rawJson = await rawReject.json();
+    assert.equal(rawJson.errorCode, "ONLY_PREPARED_DISHES");
+
+    const rawAnimalReject = await fetch(`${baseUrl}/api/restaurant/deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "chef_1",
+        name: "Chef",
+        foodId: "animal_egg",
+        qty: 2,
+        price: 20,
+        captchaToken: "ok"
+      })
+    });
+    assert.equal(rawAnimalReject.status, 400);
+
+    const dishOk = await fetch(`${baseUrl}/api/restaurant/deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "chef_1",
+        name: "Chef",
+        foodId: "dish_fish_caldeirada",
+        qty: 2,
+        price: 48,
+        captchaToken: "ok"
+      })
+    });
+    assert.equal(dishOk.status, 200);
+    const dishJson = await dishOk.json();
+    assert.equal(dishJson.success, true);
+    const listed = dishJson.playerStock.dish_fish_caldeirada[0];
+    assert.equal(listed.energyGain, DISHES.dish_fish_caldeirada.energyGain);
+
+    const buyDish = await (await fetch(`${baseUrl}/api/restaurant/buy`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "diner_1",
+        name: "Diner",
+        cityId: "kwanza_central",
+        type: "player_food",
+        listingId: listed.id,
+        foodId: "dish_fish_caldeirada",
+        captchaToken: "ok"
+      })
+    })).json();
+    assert.equal(buyDish.success, true);
+    assert.equal(buyDish.energyGain, DISHES.dish_fish_caldeirada.energyGain);
+    assert.equal(buyDish.sellerUid, "chef_1");
+    assert.equal(buyDish.sellerEarnings, 48);
+  } finally {
+    await new Promise((r) => server.close(r));
+    dbState.restaurant = savedRestaurantBackup;
+    saveDb();
+    __resetRestaurantRealtimeForTests();
+  }
+});

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { verifyAdsLabToken } from "./captcha.js";
+import { getDishSpec, isPreparedDish } from "../../js/data/dishes.js";
 import {
   normalizeCityId,
   getRestaurantSnapshot,
@@ -33,6 +34,7 @@ export function createRestaurantRouter({
   router.get("/live", (req, res) => {
     const cityId = normalizeCityId(req.query?.cityId);
     const snapshot = getRestaurantSnapshot(cityId, now());
+    res.set("Cache-Control", "no-cache, no-store, no-transform");
     res.json({ success: true, snapshot });
   });
 
@@ -40,15 +42,20 @@ export function createRestaurantRouter({
     const cityId = normalizeCityId(req.query?.cityId);
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
+      "Cache-Control": "no-cache, no-store, no-transform",
       "Connection": "keep-alive",
       "X-Accel-Buffering": "no"
     });
     if (typeof res.flushHeaders === "function") res.flushHeaders();
+    try {
+      res.write("retry: 1200\n\n");
+      if (typeof res.flush === "function") res.flush();
+    } catch (_) {}
 
     const writeSnap = (snap) => {
       try {
         res.write(`event: restaurant\ndata: ${JSON.stringify(snap)}\n\n`);
+        if (typeof res.flush === "function") res.flush();
       } catch (_) {}
     };
 
@@ -58,8 +65,9 @@ export function createRestaurantRouter({
     const pingTimer = setInterval(() => {
       try {
         res.write(": ping\n\n");
+        if (typeof res.flush === "function") res.flush();
       } catch (_) {}
-    }, 15_000);
+    }, 10_000);
     if (typeof pingTimer.unref === "function") pingTimer.unref();
 
     req.on("close", () => {
@@ -86,9 +94,18 @@ export function createRestaurantRouter({
   router.post("/deposit", async (req, res) => {
     ensureRestaurantState();
     const { uid, name, captchaToken, foodId, qty, price } = req.body || {};
-    if (!uid || !foodId || !qty || qty <= 0) {
+    const qtyNum = Math.floor(Number(qty) || 0);
+    if (!uid || !foodId || qtyNum <= 0 || qtyNum > 200) {
       return res.status(400).json({ success: false, error: "Parâmetros de depósito inválidos" });
     }
+    if (!isPreparedDish(foodId)) {
+      return res.status(400).json({
+        success: false,
+        errorCode: "ONLY_PREPARED_DISHES",
+        error: "Apenas pratos prontos cozinhados na Cozinha podem abastecer o restaurante!"
+      });
+    }
+    const dish = getDishSpec(foodId);
 
     const captchaCheck = await verifyCaptcha(captchaToken);
     if (!captchaCheck.valid) {
@@ -103,8 +120,10 @@ export function createRestaurantRouter({
     dbState.restaurant.playerStock[foodId].push({
       id: listingId,
       foodId,
-      qty: Number(qty),
-      price: Math.max(1, Number(price) || 12),
+      foodEmoji: dish.emoji,
+      energyGain: dish.energyGain,
+      qty: qtyNum,
+      price: Math.max(1, Math.min(10_000, Math.floor(Number(price) || dish.suggestedPrice || 15))),
       sellerUid: String(uid),
       sellerName: name || "Jogador",
       createdAt: now()
@@ -175,6 +194,9 @@ export function createRestaurantRouter({
       listing.qty -= 1;
       const totalCost = listing.price;
       const sellerUid = listing.sellerUid;
+      const dish = getDishSpec(foodId);
+      const energyGain = Number(listing.energyGain) || Number(dish?.energyGain) || 35;
+      const resolvedEmoji = dish?.emoji || listing.foodEmoji || foodEmoji || "🍲";
 
       if (listing.qty <= 0) {
         listArr.splice(idx, 1);
@@ -186,15 +208,15 @@ export function createRestaurantRouter({
         uid,
         playerName: name || "Jogador",
         foodId: foodId || "bread",
-        foodEmoji: foodEmoji || "🍲",
+        foodEmoji: resolvedEmoji,
         foodName: foodName || foodId || "Prato",
-        energyGain: 35,
+        energyGain,
         nowMs
       });
 
       return res.json({
         success: true,
-        energyGain: 35,
+        energyGain,
         cost: totalCost,
         sellerUid,
         sellerEarnings: totalCost,
@@ -222,7 +244,8 @@ export function createRestaurantRouter({
       return res.status(result.status || 400).json({
         success: false,
         errorCode: result.errorCode,
-        error: result.error
+        error: result.error,
+        ...(result.snapshot ? { snapshot: result.snapshot } : {})
       });
     }
     return res.json({

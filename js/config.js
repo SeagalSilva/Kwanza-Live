@@ -23,6 +23,7 @@ export const TILE = 32;          // pixels per tile (logical)
 export const MAP_W = 48;
 export const MAP_H = 40;
 export const SPEED = 4.2;        // tiles per second
+export const ENERGY_REGEN_INTERVAL_MS = 120_000; // +1 passive energy every 2 minutes
 
 // Farming
 export const PUBLIC_FARM_LIMIT = 8;                 // max active crops per player on public land

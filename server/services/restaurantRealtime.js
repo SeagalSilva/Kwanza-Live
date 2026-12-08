@@ -1,6 +1,8 @@
 // Server-authoritative real-time Restaurant Waiter & Dining simulation.
 // Single Waiter Carlos serves seated customers strictly one-by-one in FIFO order
 // across all players in the same city, broadcasting live state via SSE.
+import { dbState } from "../db.js";
+import { buildWorldMapData } from "../../js/world/map.js";
 import {
   RESTAURANT_SPAWN,
   RESTAURANT_KITCHEN_SPOT,
@@ -29,6 +31,60 @@ export function normalizeCityId(cityId) {
   return s || DEFAULT_CITY;
 }
 
+function computeMapConfigSignature(cityId, mapConfig, customLands) {
+  const m = mapConfig && typeof mapConfig === "object" ? mapConfig : null;
+  if (!m && (!Array.isArray(customLands) || customLands.length === 0)) return `${cityId}:default`;
+  return JSON.stringify({
+    cityId,
+    width: m?.width || 48,
+    height: m?.height || 40,
+    publicFarm: m?.publicFarm || null,
+    buildings: m?.buildings || null,
+    lands: m?.lands || null,
+    customLands: Array.isArray(customLands) ? customLands : []
+  });
+}
+
+function getCityWorldMap(city) {
+  const gov = dbState?.govState;
+  const primaryCityId = gov?.cities?.[0]?.id || DEFAULT_CITY;
+  const hasCityMap = Boolean(gov?.cityMaps && gov.cityMaps[city.cityId]);
+  const mapConfig = hasCityMap
+    ? gov.cityMaps[city.cityId]
+    : (city.cityId === primaryCityId ? (gov?.mapConfig || null) : null);
+  const customLands = hasCityMap
+    ? (Array.isArray(mapConfig?.customLands) ? mapConfig.customLands : [])
+    : (city.cityId === primaryCityId
+        ? (Array.isArray(mapConfig?.customLands) ? mapConfig.customLands : (Array.isArray(gov?.customLands) ? gov.customLands : []))
+        : []);
+
+  const sig = computeMapConfigSignature(city.cityId, mapConfig, customLands);
+  if (city.worldMap && city.worldMapSig === sig) {
+    return { worldMap: city.worldMap, mapChanged: false };
+  }
+  city.worldMap = buildWorldMapData(mapConfig, customLands);
+  city.worldMapSig = sig;
+  return { worldMap: city.worldMap, mapChanged: true };
+}
+
+function computeRouteBudgetSec(startX, startY, waypoints, speed = 3.2) {
+  let dist = 0;
+  let cx = startX;
+  let cy = startY;
+  for (const wp of waypoints || []) {
+    if (wp.location === "restaurant") break;
+    if (wp.location === "world") {
+      cx = wp.x;
+      cy = wp.y;
+      continue;
+    }
+    dist += Math.hypot(wp.x - cx, wp.y - cy);
+    cx = wp.x;
+    cy = wp.y;
+  }
+  return Math.max(120, (dist / Math.max(1, speed)) * 2.5 + 30);
+}
+
 function createInitialWaiter() {
   return {
     location: "restaurant", // "restaurant" | "world"
@@ -41,9 +97,13 @@ function createInitialWaiter() {
     subPhase: null,
     taskTimer: 0,
     taskDuration: 0,
+    routeElapsedSec: 0,
+    maxRouteSec: 120,
+    stalledSec: 0,
     idleCycleIdx: -1,
     idleCooldown: 1.5,
     waypoints: [],
+    outdoorTarget: null,
     waterBankFace: "down",
     waiterTray: null,
     waiterTool: null,
@@ -61,6 +121,8 @@ function createCityState(cityId, nowMs = Date.now()) {
     cityId,
     version: 1,
     lastTickAt: nowMs,
+    worldMap: null,
+    worldMapSig: null,
     tables: cloneRestaurantTables(),
     waiter: createInitialWaiter(),
     orders: Object.create(null),
@@ -133,18 +195,27 @@ function followWaypoints(waiter, dt, speed = 3.3) {
     waiter.location = wp.location;
     waiter.x = wp.x;
     waiter.y = wp.y;
+    waiter.stalledSec = 0;
     wps.shift();
     return wps.length === 0;
   }
+  const prevX = waiter.x;
+  const prevY = waiter.y;
   const reached = moveWaiterToward(waiter, wp.x, wp.y, speed, dt);
+  if (Math.hypot(waiter.x - prevX, waiter.y - prevY) > 0.002 * dt) {
+    waiter.stalledSec = 0;
+  } else {
+    waiter.stalledSec = (waiter.stalledSec || 0) + dt;
+  }
   if (reached) {
+    waiter.stalledSec = 0;
     if (wp.dir) waiter.dir = wp.dir;
     wps.shift();
   }
   return wps.length === 0;
 }
 
-function startNextIdleRoutine(city, nowMs) {
+function startNextIdleRoutine(city, nowMs, worldMap) {
   const w = city.waiter;
   const routines = [
     "idle_counter",
@@ -159,10 +230,14 @@ function startNextIdleRoutine(city, nowMs) {
   w.subPhase = "walk";
   w.taskTimer = 0;
   w.taskDuration = 0;
+  w.routeElapsedSec = 0;
+  w.stalledSec = 0;
+  w.maxRouteSec = 120;
+  w.outdoorTarget = null;
   w.action = null;
   w.waiterTray = null;
 
-  const front = getRestaurantBuildingFront();
+  const front = getRestaurantBuildingFront(worldMap);
 
   if (next === "idle_counter") {
     w.waiterTool = "cleaning";
@@ -180,29 +255,34 @@ function startNextIdleRoutine(city, nowMs) {
     w.waypoints = [{ x: 11.4, y: 9.2, dir: "down" }];
   } else if (next === "idle_outside_clients") {
     w.waiterTool = null;
-    const spot = findMainRoadClientsSpot(front);
-    const roadPath = buildWorldPathWaypoints(front.x, front.y, spot.x, spot.y, "down");
+    const spot = findMainRoadClientsSpot(front, worldMap);
+    w.outdoorTarget = { x: spot.x, y: spot.y, dir: "down" };
+    const roadPath = buildWorldPathWaypoints(front.x, front.y, spot.x, spot.y, "down", worldMap);
     w.waypoints = [
       { x: RESTAURANT_SPAWN.x, y: 14.6 },
       { location: "world", x: front.x, y: front.y },
       ...roadPath
     ];
+    w.maxRouteSec = computeRouteBudgetSec(front.x, front.y, roadPath, 3.2);
   } else if (next === "idle_outside_water") {
     w.waiterTool = "water";
-    const bank = findWaterBankTarget();
+    const bank = findWaterBankTarget(worldMap, front);
     w.waterBankFace = bank.faceDir;
-    const roadPath = buildWorldPathWaypoints(front.x, front.y, bank.x, bank.y, bank.faceDir);
+    w.outdoorTarget = { x: bank.x, y: bank.y, dir: bank.faceDir };
+    const roadPath = buildWorldPathWaypoints(front.x, front.y, bank.x, bank.y, bank.faceDir, worldMap);
     w.waypoints = [
       { x: RESTAURANT_SPAWN.x, y: 14.6 },
       { location: "world", x: front.x, y: front.y },
       ...roadPath
     ];
+    w.maxRouteSec = computeRouteBudgetSec(front.x, front.y, roadPath, 3.3);
   }
 }
 
-function startWaiterServingOrder(city, order, nowMs) {
+function startWaiterServingOrder(city, order, nowMs, worldMap) {
   const w = city.waiter;
   order.stage = "being_served";
+  order.servingStartedAt = nowMs;
   w.activeOrderId = order.id;
   w.activeCleanup = null;
   w.action = null;
@@ -211,16 +291,20 @@ function startWaiterServingOrder(city, order, nowMs) {
   w.state = "to_customer_order";
   w.taskTimer = 0;
   w.taskDuration = 0;
+  w.routeElapsedSec = 0;
+  w.stalledSec = 0;
+  w.outdoorTarget = null;
 
   if (w.location !== "restaurant") {
     // Walk back indoors along the real-time road path before walking to the table
-    const front = getRestaurantBuildingFront();
-    const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up");
+    const front = getRestaurantBuildingFront(worldMap);
+    const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up", worldMap);
     w.subPhase = "returning_inside";
     w.waypoints = [
       ...backPath,
       { location: "restaurant", x: RESTAURANT_SPAWN.x, y: 14.6 }
     ];
+    w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, backPath, 5.2);
     setWaiterBubble(w, "rest.waiterOrderBubble", 2400, nowMs);
   } else {
     w.subPhase = "walk";
@@ -228,7 +312,7 @@ function startWaiterServingOrder(city, order, nowMs) {
   }
 }
 
-function tryDispatchQueuedOrder(city, nowMs) {
+function tryDispatchQueuedOrder(city, nowMs, worldMap = null) {
   const w = city.waiter;
   // Waiter NEVER interrupts an active order or dish return
   const busyWithOrder =
@@ -256,7 +340,8 @@ function tryDispatchQueuedOrder(city, nowMs) {
       w.pendingCleanups.unshift(w.activeCleanup);
       w.activeCleanup = null;
     }
-    startWaiterServingOrder(city, order, nowMs);
+    const wm = worldMap || getCityWorldMap(city).worldMap;
+    startWaiterServingOrder(city, order, nowMs, wm);
     return true;
   }
   return false;
@@ -265,6 +350,64 @@ function tryDispatchQueuedOrder(city, nowMs) {
 function stepCity(city, dt, nowMs) {
   const w = city.waiter;
   let changed = false;
+  const { worldMap, mapChanged } = getCityWorldMap(city);
+
+  if (mapChanged && w.location === "world") {
+    const front = getRestaurantBuildingFront(worldMap);
+    if (w.state === "to_customer_order" && w.subPhase === "returning_inside") {
+      const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up", worldMap);
+      w.waypoints = [
+        ...backPath,
+        { location: "restaurant", x: RESTAURANT_SPAWN.x, y: 14.6 }
+      ];
+      w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, backPath, 5.2);
+      w.routeElapsedSec = 0;
+      w.stalledSec = 0;
+    } else if (w.state === "idle_outside_clients") {
+      if (w.subPhase === "return") {
+        const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up", worldMap);
+        w.waypoints = [
+          ...backPath,
+          { location: "restaurant", x: RESTAURANT_SPAWN.x, y: 14.6 },
+          { x: 10.0, y: 8.5, dir: "down" }
+        ];
+        w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, backPath, 3.2);
+        w.routeElapsedSec = 0;
+        w.stalledSec = 0;
+      } else if (w.subPhase === "walk") {
+        const spot = findMainRoadClientsSpot(front, worldMap);
+        w.outdoorTarget = { x: spot.x, y: spot.y, dir: "down" };
+        const roadPath = buildWorldPathWaypoints(w.x, w.y, spot.x, spot.y, "down", worldMap);
+        w.waypoints = roadPath;
+        w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, roadPath, 3.2);
+        w.routeElapsedSec = 0;
+        w.stalledSec = 0;
+      }
+    } else if (w.state === "idle_outside_water") {
+      if (w.subPhase === "return") {
+        const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up", worldMap);
+        w.waypoints = [
+          ...backPath,
+          { location: "restaurant", x: RESTAURANT_SPAWN.x, y: 14.6 },
+          { x: RESTAURANT_KITCHEN_SPOT.x, y: RESTAURANT_KITCHEN_SPOT.y, dir: "up" }
+        ];
+        w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, backPath, 3.3);
+        w.routeElapsedSec = 0;
+        w.stalledSec = 0;
+      } else if (w.subPhase === "walk") {
+        const bank = findWaterBankTarget(worldMap, front);
+        w.waterBankFace = bank.faceDir;
+        w.outdoorTarget = { x: bank.x, y: bank.y, dir: bank.faceDir };
+        const roadPath = buildWorldPathWaypoints(w.x, w.y, bank.x, bank.y, bank.faceDir, worldMap);
+        w.waypoints = roadPath;
+        w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, roadPath, 3.3);
+        w.routeElapsedSec = 0;
+        w.stalledSec = 0;
+      }
+    }
+    changed = true;
+    city.version += 1;
+  }
 
   // Expire waiter bubble
   if (w.bubbleKey && w.bubbleExpiresAt > 0 && nowMs >= w.bubbleExpiresAt) {
@@ -324,8 +467,73 @@ function stepCity(city, dt, nowMs) {
     }
   }
 
+  // Integrity & watchdog pass: prevent orphaned queued orders or stuck active deliveries
+  if (w.activeOrderId) {
+    const active = city.orders[w.activeOrderId];
+    const ref = active ? findTableAndSeat(city, active.tableId, active.seatIdx) : null;
+    if (!active || active.stage !== "being_served" || !ref || !ref.seat.occupied || ref.seat.occupant !== active.uid) {
+      w.activeOrderId = null;
+      w.state = "idle";
+      w.subPhase = null;
+      w.waiterTray = null;
+      w.waiterTool = null;
+      w.waypoints = [];
+      w.moving = false;
+      changed = true;
+      city.version += 1;
+    } else if (active.servingStartedAt > 0 && nowMs - active.servingStartedAt > 105_000) {
+      // Safety net: force-deliver meal if delivery somehow took > 105s (large custom maps included)
+      if (w.location !== "restaurant") {
+        w.location = "restaurant";
+        w.x = RESTAURANT_SPAWN.x;
+        w.y = RESTAURANT_SPAWN.y;
+      }
+      ref.seat.plate = active.foodEmoji;
+      ref.seat.dirty = false;
+      w.waiterTray = null;
+      w.waiterTool = null;
+      w.waypoints = [];
+      w.moving = false;
+      setWaiterBubble(w, "rest.waiterServeBubble", 3500, nowMs);
+      active.stage = "eating";
+      active.eatTimer = EAT_DURATION_SECONDS;
+      active.eatDuration = EAT_DURATION_SECONDS;
+      active.startedEatingAt = nowMs;
+      w.activeOrderId = null;
+      w.state = "idle";
+      w.subPhase = null;
+      w.idleCooldown = city.orderQueue.length > 0 ? 0.15 : 2.0;
+      changed = true;
+      city.version += 1;
+    }
+  }
+
+  // Ensure every seated_queued order still has a valid seat and sits cleanly in orderQueue
+  const seenQueue = new Set();
+  city.orderQueue = city.orderQueue.filter((id) => {
+    if (seenQueue.has(id)) return false;
+    seenQueue.add(id);
+    const o = city.orders[id];
+    return Boolean(o && o.stage === "seated_queued");
+  });
+  for (const order of Object.values(city.orders)) {
+    if (order.stage !== "seated_queued") continue;
+    const ref = findTableAndSeat(city, order.tableId, order.seatIdx);
+    if (!ref || !ref.seat.occupied || ref.seat.occupant !== order.uid) {
+      order.stage = "cancelled";
+      order.completedAt = nowMs;
+      changed = true;
+      continue;
+    }
+    if (!seenQueue.has(order.id)) {
+      city.orderQueue.push(order.id);
+      seenQueue.add(order.id);
+      changed = true;
+    }
+  }
+
   // 2. Dispatch next queued customer whenever Waiter isn't mid-service
-  if (tryDispatchQueuedOrder(city, nowMs)) {
+  if (tryDispatchQueuedOrder(city, nowMs, worldMap)) {
     changed = true;
     city.version += 1;
   }
@@ -459,7 +667,7 @@ function stepCity(city, dt, nowMs) {
       w.idleCooldown = city.orderQueue.length > 0 ? 0.15 : 2.0;
 
       // Immediately dispatch next queued customer if someone is waiting!
-      tryDispatchQueuedOrder(city, nowMs);
+      tryDispatchQueuedOrder(city, nowMs, worldMap);
       city.version += 1;
     }
     return true;
@@ -534,7 +742,7 @@ function stepCity(city, dt, nowMs) {
       w.state = "idle";
       w.subPhase = null;
       w.idleCooldown = city.orderQueue.length > 0 ? 0.1 : 2.0;
-      tryDispatchQueuedOrder(city, nowMs);
+      tryDispatchQueuedOrder(city, nowMs, worldMap);
       city.version += 1;
     }
     return true;
@@ -545,7 +753,7 @@ function stepCity(city, dt, nowMs) {
     w.moving = false;
     w.idleCooldown -= dt;
     if (w.idleCooldown <= 0) {
-      startNextIdleRoutine(city, nowMs);
+      startNextIdleRoutine(city, nowMs, worldMap);
       city.version += 1;
       return true;
     }
@@ -608,32 +816,54 @@ function stepCity(city, dt, nowMs) {
   }
 
   if (w.state === "idle_outside_clients") {
-    const front = getRestaurantBuildingFront();
+    const front = getRestaurantBuildingFront(worldMap);
+    w.routeElapsedSec = (w.routeElapsedSec || 0) + dt;
+    if ((w.routeElapsedSec || 0) > (w.maxRouteSec || 120) || (w.stalledSec || 0) > 12) {
+      w.location = "restaurant";
+      w.x = 10.0;
+      w.y = 8.5;
+      w.dir = "down";
+      w.action = null;
+      w.waiterTool = null;
+      w.waypoints = [];
+      w.stalledSec = 0;
+      w.state = "idle";
+      w.subPhase = null;
+      w.idleCooldown = 1.5;
+      city.version += 1;
+      return true;
+    }
     if (w.subPhase === "walk") {
       if (followWaypoints(w, dt, 3.2)) {
         w.subPhase = "calling";
         w.taskTimer = 5.4;
+        w.stalledSec = 0;
         w.dir = "down";
         w.action = { kind: "wave", durationMs: 5400, remainingMs: 5400 };
         setWaiterBubble(w, "rest.waiterIdleClients", 5200, nowMs);
         city.version += 1;
       }
     } else if (w.subPhase === "calling") {
+      w.stalledSec = 0;
       w.taskTimer -= dt;
       if (w.taskTimer <= 0) {
         w.action = null;
         w.subPhase = "return";
-        const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up");
+        const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up", worldMap);
         w.waypoints = [
           ...backPath,
           { location: "restaurant", x: RESTAURANT_SPAWN.x, y: 14.6 },
           { x: 10.0, y: 8.5, dir: "down" }
         ];
+        w.routeElapsedSec = 0;
+        w.stalledSec = 0;
+        w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, backPath, 3.2);
         city.version += 1;
       }
     } else if (followWaypoints(w, dt, 3.2)) {
       w.state = "idle";
       w.subPhase = null;
+      w.stalledSec = 0;
       w.idleCooldown = 2.0;
       city.version += 1;
     }
@@ -641,31 +871,52 @@ function stepCity(city, dt, nowMs) {
   }
 
   if (w.state === "idle_outside_water") {
-    const front = getRestaurantBuildingFront();
+    const front = getRestaurantBuildingFront(worldMap);
+    w.routeElapsedSec = (w.routeElapsedSec || 0) + dt;
+    if ((w.routeElapsedSec || 0) > (w.maxRouteSec || 120) || (w.stalledSec || 0) > 12) {
+      w.location = "restaurant";
+      w.x = RESTAURANT_KITCHEN_SPOT.x;
+      w.y = RESTAURANT_KITCHEN_SPOT.y;
+      w.dir = "up";
+      w.waiterTool = null;
+      w.waypoints = [];
+      w.stalledSec = 0;
+      w.state = "idle";
+      w.subPhase = null;
+      w.idleCooldown = 1.5;
+      city.version += 1;
+      return true;
+    }
     if (w.subPhase === "walk") {
       if (followWaypoints(w, dt, 3.3)) {
         w.subPhase = "scooping";
         w.taskTimer = 3.6;
+        w.stalledSec = 0;
         w.dir = w.waterBankFace || "down";
         setWaiterBubble(w, "rest.waiterIdleWater", 3600, nowMs);
         city.version += 1;
       }
     } else if (w.subPhase === "scooping") {
+      w.stalledSec = 0;
       w.taskTimer -= dt;
       if (w.taskTimer <= 0) {
         w.subPhase = "return";
-        const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up");
+        const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up", worldMap);
         w.waypoints = [
           ...backPath,
           { location: "restaurant", x: RESTAURANT_SPAWN.x, y: 14.6 },
           { x: RESTAURANT_KITCHEN_SPOT.x, y: RESTAURANT_KITCHEN_SPOT.y, dir: "up" }
         ];
+        w.routeElapsedSec = 0;
+        w.stalledSec = 0;
+        w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, backPath, 3.3);
         city.version += 1;
       }
     } else if (followWaypoints(w, dt, 3.3)) {
       w.waiterTool = null;
       w.state = "idle";
       w.subPhase = null;
+      w.stalledSec = 0;
       w.idleCooldown = 2.2;
       city.version += 1;
     }
@@ -677,7 +928,7 @@ function stepCity(city, dt, nowMs) {
 
 export function advanceRestaurantCity(cityId, nowMs = Date.now()) {
   const city = ensureCity(cityId, nowMs);
-  const elapsedSec = Math.max(0, Math.min(12, (nowMs - city.lastTickAt) / 1000));
+  const elapsedSec = Math.max(0, Math.min(45, (nowMs - city.lastTickAt) / 1000));
   if (elapsedSec <= 0.001) return city;
 
   let remaining = elapsedSec;
@@ -918,6 +1169,20 @@ export function sitPlayerAtSeat({
     }
   }
 
+  let order = orderId ? city.orders[String(orderId)] : null;
+  if (!order || order.uid !== cleanUid) {
+    order = active;
+  }
+  if (orderId && (!order || order.stage === "cancelled" || order.stage === "completed")) {
+    return {
+      ok: false,
+      status: 409,
+      errorCode: "ORDER_NOT_FOUND",
+      error: "Pedido não encontrado ou expirou. Faz um novo pedido no balcão.",
+      snapshot: getRestaurantSnapshot(city.cityId, nowMs)
+    };
+  }
+
   // Clear any casual previous seat occupied by this user
   for (const tbl of city.tables) {
     for (const s of tbl.seats) {
@@ -951,11 +1216,6 @@ export function sitPlayerAtSeat({
   ref.seat.dirty = false;
   if (!active || active.stage === "choose_seat") {
     ref.seat.plate = null;
-  }
-
-  let order = orderId ? city.orders[String(orderId)] : null;
-  if (!order || order.uid !== cleanUid) {
-    order = active;
   }
 
   let queuePos = 0;

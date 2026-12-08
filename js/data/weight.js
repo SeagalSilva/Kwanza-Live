@@ -1,5 +1,6 @@
 // Shared item weights, silver-only backpacks, carry capacity, and encumbrance math.
 // Pure ES module (no DOM/browser globals) so both client and Node server can import it.
+import { DISHES } from "./dishes.js";
 
 export const BASE_CARRY_CAPACITY_KG = 10;
 
@@ -136,6 +137,7 @@ export function getItemWeightKg(itemId) {
   const key = String(itemId || "");
   if (!key) return DEFAULT_ITEM_WEIGHT_KG;
   if (BACKPACKS[key]) return BACKPACKS[key].itemWeightKg;
+  if (DISHES[key]) return DISHES[key].weightKg ?? 0.35;
   if (RESOURCE_WEIGHTS_KG[key] !== undefined) return RESOURCE_WEIGHTS_KG[key];
 
   const baseId = key.split("--")[0];

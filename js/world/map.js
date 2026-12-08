@@ -83,148 +83,34 @@ export const fenceIndex = new Map();
 /** "x_y" → landId (gate tiles only) */
 export const gateIndex = new Map();
 
-const inBounds = (x, y) => x >= 0 && y >= 0 && x < mapSize.w && y < mapSize.h;
-
-function fill(x, y, w, h, type) {
-  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (inBounds(i, j)) GRID[j][i] = type;
+function inBoundsForSize(x, y, w, h) {
+  return x >= 0 && y >= 0 && x < w && y < h;
 }
 
-function reserve(x, y, w, h, pad = 1) {
-  for (let j = y - pad; j < y + h + pad; j++) for (let i = x - pad; i < x + w + pad; i++) if (inBounds(i, j)) reserved[j][i] = true;
-}
-
-function rebuildGrid() {
-  const W = mapSize.w, H = mapSize.h;
-
-  GRID.length = 0;
-  reserved = [];
-  for (let y = 0; y < H; y++) {
-    GRID.push(new Array(W).fill(T.GRASS));
-    reserved.push(new Array(W).fill(false));
-  }
-
-  farmIndex.clear();
-  fenceIndex.clear();
-  gateIndex.clear();
-
-  const roadY = getMainRoadY();
-  const roadX = getMainRoadX();
-
-  // Roads
-  fill(2, roadY, W - 4, 2, T.PATH); reserve(2, roadY, W - 4, 2);
-  fill(roadX, 2, 2, H - 4, T.PATH); reserve(roadX, 2, 2, H - 4);
-
-  // Public farm
-  {
-    const f = PUBLIC_FARM;
-    fill(f.x0, f.y0, f.w, f.h, T.SOIL);
-    for (let j = f.y0; j < f.y0 + f.h; j++) {
-      for (let i = f.x0; i < f.x0 + f.w; i++) {
-        if (inBounds(i, j)) farmIndex.set(`${i}_${j}`, { scope: "public" });
-      }
-    }
-    reserve(f.x0, f.y0, f.w, f.h, 2);
-    const pathX = f.x0 + Math.floor(f.w / 2);
-    if (f.y0 + f.h <= roadY) {
-      fill(pathX, f.y0 + f.h, 2, roadY - (f.y0 + f.h), T.PATH);
-    } else if (f.y0 >= roadY + 2) {
-      fill(pathX, roadY + 2, 2, f.y0 - (roadY + 2), T.PATH);
-    }
-  }
-
-  // Buildings + path to the main road (paths drawn first so buildings stay intact)
-  for (const b of BUILDINGS) {
-    const col = b.x + Math.floor(b.w / 2);
-    if (b.y + b.h <= roadY) {
-      fill(col, b.y + b.h, 1, roadY - (b.y + b.h), T.PATH);
-    } else if (b.y >= roadY + 2) {
-      fill(col, roadY + 2, 1, b.y - (roadY + 2), T.PATH);
-      fill(col, b.y + b.h, 1, 1, T.PATH);
-    }
-  }
-  for (const b of BUILDINGS) {
-    fill(b.x, b.y, b.w, b.h, T.BUILDING);
-    reserve(b.x, b.y, b.w, b.h, 1);
-  }
-
-  // Private lands
-  for (const l of LAND_META) {
-    const { x0, y0 } = l;
-    for (let j = y0; j < y0 + LAND_SIZE; j++) {
-      for (let i = x0; i < x0 + LAND_SIZE; i++) {
-        if (!inBounds(i, j)) continue;
-        const edge = i === x0 || j === y0 || i === x0 + LAND_SIZE - 1 || j === y0 + LAND_SIZE - 1;
-        const key = `${i}_${j}`;
-        if (edge) {
-          const isGate = j === y0 && l.gateTiles.includes(i);
-          GRID[j][i] = isGate ? T.GATE : T.FENCE;
-          fenceIndex.set(key, l.id);
-          if (isGate) gateIndex.set(key, l.id);
-        } else {
-          GRID[j][i] = T.SOIL;
-          farmIndex.set(key, { scope: l.id });
-        }
-      }
-    }
-    reserve(x0, y0, LAND_SIZE, LAND_SIZE, 1);
-    fill(l.gateTiles[0], y0 - 1, 2, 1, T.PATH);
-    if (y0 === roadY + 4) fill(l.gateTiles[0], roadY + 2, 2, 2, T.PATH);
-  }
-
-  // Pond
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const dx = (x - 5) / 3.6, dy = (y - 29) / 5;
-    if (dx * dx + dy * dy <= 1 && GRID[y][x] === T.GRASS) {
-      GRID[y][x] = T.WATER;
-      reserved[y][x] = true;
-    }
-  }
-
-  // Spawn area stays clear
-  reserve(Math.floor(SPAWN.x) - 2, Math.floor(SPAWN.y) - 2, 5, 5, 0);
-
-  // Roadside billboard signs stay clear of trees (plus wide clearance for central gantry pillars)
-  for (const s of AD_SIGNS) {
-    if (s.id === "sign_center") reserve(s.x - 3, s.y - 1, 7, 2, 0);
-    else reserve(s.x, s.y, 1, 1, 0);
-  }
-
-  // Border forest + scattered trees (preserve eastern road exit to the Forest)
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const border = x < 2 || y < 2 || x >= W - 2 || y >= H - 2;
-    if (border) GRID[y][x] = T.TREE;
-    else if (GRID[y][x] === T.GRASS && !reserved[y][x] && hash2(x, y) < 0.05) GRID[y][x] = T.TREE;
-  }
-
-  // Western road gateway to the Dungeons (y = roadY..roadY+1, x = 0..1)
-  fill(0, roadY, 2, 2, T.PATH);
-  reserve(0, roadY - 1, 2, 4, 0);
-
-  // Eastern road gateway to the Forest (y = roadY..roadY+1, x = W-2..W-1)
-  fill(W - 2, roadY, 2, 2, T.PATH);
-  reserve(W - 2, roadY - 1, 2, 4, 0);
-}
-
-export function applyMapConfig(mapConfig = null, customLands = []) {
-  mapSize.w = Math.max(20, Math.min(200, Math.round(Number(mapConfig?.width)) || MAP_W));
-  mapSize.h = Math.max(20, Math.min(200, Math.round(Number(mapConfig?.height)) || MAP_H));
-
+function computeWorldLayout(mapConfig = null, customLands = []) {
+  const w = Math.max(20, Math.min(200, Math.round(Number(mapConfig?.width)) || MAP_W));
+  const h = Math.max(20, Math.min(200, Math.round(Number(mapConfig?.height)) || MAP_H));
   const clampCoord = (val, min, max) => Math.max(min, Math.min(Math.max(min, max), Math.round(val)));
 
-  if (mapConfig?.publicFarm && Number.isFinite(Number(mapConfig.publicFarm.x0)) && Number.isFinite(Number(mapConfig.publicFarm.y0))) {
-    PUBLIC_FARM.x0 = clampCoord(Number(mapConfig.publicFarm.x0), 2, mapSize.w - 2 - PUBLIC_FARM.w);
-    PUBLIC_FARM.y0 = clampCoord(Number(mapConfig.publicFarm.y0), 2, mapSize.h - 2 - PUBLIC_FARM.h);
-  } else {
-    PUBLIC_FARM.x0 = clampCoord(12, 2, mapSize.w - 2 - PUBLIC_FARM.w);
-    PUBLIC_FARM.y0 = clampCoord(12, 2, mapSize.h - 2 - PUBLIC_FARM.h);
-  }
+  const pfRawX = mapConfig?.publicFarm && Number.isFinite(Number(mapConfig.publicFarm.x0))
+    ? Number(mapConfig.publicFarm.x0)
+    : 12;
+  const pfRawY = mapConfig?.publicFarm && Number.isFinite(Number(mapConfig.publicFarm.y0))
+    ? Number(mapConfig.publicFarm.y0)
+    : 12;
+  const publicFarm = {
+    x0: clampCoord(pfRawX, 2, w - 2 - PUBLIC_FARM.w),
+    y0: clampCoord(pfRawY, 2, h - 2 - PUBLIC_FARM.h),
+    w: PUBLIC_FARM.w,
+    h: PUBLIC_FARM.h
+  };
 
-  const nextBuildings = BASE_BUILDINGS.map((b) => {
+  const buildings = BASE_BUILDINGS.map((b) => {
     const ov = mapConfig?.buildings?.[b.id];
     const rawX = ov && Number.isFinite(Number(ov.x)) ? Number(ov.x) : b.x;
     const rawY = ov && Number.isFinite(Number(ov.y)) ? Number(ov.y) : b.y;
-    const x = clampCoord(rawX, 2, mapSize.w - 2 - b.w);
-    const y = clampCoord(rawY, 2, mapSize.h - 3 - b.h);
+    const x = clampCoord(rawX, 2, w - 2 - b.w);
+    const y = clampCoord(rawY, 2, h - 3 - b.h);
     return {
       ...b,
       x,
@@ -232,7 +118,6 @@ export function applyMapConfig(mapConfig = null, customLands = []) {
       front: { x: x + Math.floor(b.w / 2) + 0.5, y: y + b.h + 0.6 }
     };
   });
-  BUILDINGS.splice(0, BUILDINGS.length, ...nextBuildings);
 
   const combinedLands = [...LANDS];
   if (Array.isArray(customLands)) {
@@ -252,12 +137,12 @@ export function applyMapConfig(mapConfig = null, customLands = []) {
     }
   }
 
-  const nextLands = combinedLands.map((l) => {
+  const lands = combinedLands.map((l) => {
     const ov = mapConfig?.lands?.[l.id];
     const rawX = ov && Number.isFinite(Number(ov.x0)) ? Number(ov.x0) : l.x0;
     const rawY = ov && Number.isFinite(Number(ov.y0)) ? Number(ov.y0) : l.y0;
-    const x0 = clampCoord(rawX, 2, mapSize.w - 2 - LAND_SIZE);
-    const y0 = clampCoord(rawY, 2, mapSize.h - 2 - LAND_SIZE);
+    const x0 = clampCoord(rawX, 2, w - 2 - LAND_SIZE);
+    const y0 = clampCoord(rawY, 2, h - 2 - LAND_SIZE);
     const ovPrice = Number(ov?.priceGold);
     const priceGold = Number.isFinite(ovPrice) && ovPrice >= 1 ? ovPrice : l.priceGold;
     return {
@@ -270,22 +155,219 @@ export function applyMapConfig(mapConfig = null, customLands = []) {
       sign: { x: x0 + 3, y: y0 - 0.6 }
     };
   });
-  LAND_META.splice(0, LAND_META.length, ...nextLands);
 
-  rebuildGrid();
+  const grid = [];
+  const resv = [];
+  for (let y = 0; y < h; y++) {
+    grid.push(new Array(w).fill(T.GRASS));
+    resv.push(new Array(w).fill(false));
+  }
+  const fIdx = new Map();
+  const fncIdx = new Map();
+  const gIdx = new Map();
+
+  const fillGrid = (x, y, rw, rh, type) => {
+    for (let j = y; j < y + rh; j++) {
+      for (let i = x; i < x + rw; i++) {
+        if (inBoundsForSize(i, j, w, h)) grid[j][i] = type;
+      }
+    }
+  };
+  const reserveGrid = (x, y, rw, rh, pad = 1) => {
+    for (let j = y - pad; j < y + rh + pad; j++) {
+      for (let i = x - pad; i < x + rw + pad; i++) {
+        if (inBoundsForSize(i, j, w, h)) resv[j][i] = true;
+      }
+    }
+  };
+
+  const roadY = h <= 23 ? Math.max(4, h - 4) : 20;
+  const roadX = w <= 27 ? Math.max(2, Math.floor(w / 2) - 1) : 23;
+
+  // Roads
+  fillGrid(2, roadY, w - 4, 2, T.PATH); reserveGrid(2, roadY, w - 4, 2);
+  fillGrid(roadX, 2, 2, h - 4, T.PATH); reserveGrid(roadX, 2, 2, h - 4);
+
+  // Public farm
+  {
+    const f = publicFarm;
+    fillGrid(f.x0, f.y0, f.w, f.h, T.SOIL);
+    for (let j = f.y0; j < f.y0 + f.h; j++) {
+      for (let i = f.x0; i < f.x0 + f.w; i++) {
+        if (inBoundsForSize(i, j, w, h)) fIdx.set(`${i}_${j}`, { scope: "public" });
+      }
+    }
+    reserveGrid(f.x0, f.y0, f.w, f.h, 2);
+    const pathX = f.x0 + Math.floor(f.w / 2);
+    if (f.y0 + f.h <= roadY) {
+      fillGrid(pathX, f.y0 + f.h, 2, roadY - (f.y0 + f.h), T.PATH);
+    } else if (f.y0 >= roadY + 2) {
+      fillGrid(pathX, roadY + 2, 2, f.y0 - (roadY + 2), T.PATH);
+    }
+  }
+
+  // Buildings + path to the main road (paths drawn first so buildings stay intact)
+  for (const b of buildings) {
+    const col = b.x + Math.floor(b.w / 2);
+    if (b.y + b.h <= roadY) {
+      fillGrid(col, b.y + b.h, 1, roadY - (b.y + b.h), T.PATH);
+    } else if (b.y >= roadY + 2) {
+      fillGrid(col, roadY + 2, 1, b.y - (roadY + 2), T.PATH);
+      fillGrid(col, b.y + b.h, 1, 1, T.PATH);
+    }
+  }
+  for (const b of buildings) {
+    fillGrid(b.x, b.y, b.w, b.h, T.BUILDING);
+    reserveGrid(b.x, b.y, b.w, b.h, 1);
+  }
+
+  // Private lands
+  for (const l of lands) {
+    const { x0, y0 } = l;
+    for (let j = y0; j < y0 + LAND_SIZE; j++) {
+      for (let i = x0; i < x0 + LAND_SIZE; i++) {
+        if (!inBoundsForSize(i, j, w, h)) continue;
+        const edge = i === x0 || j === y0 || i === x0 + LAND_SIZE - 1 || j === y0 + LAND_SIZE - 1;
+        const key = `${i}_${j}`;
+        if (edge) {
+          const isGate = j === y0 && l.gateTiles.includes(i);
+          grid[j][i] = isGate ? T.GATE : T.FENCE;
+          fncIdx.set(key, l.id);
+          if (isGate) gIdx.set(key, l.id);
+        } else {
+          grid[j][i] = T.SOIL;
+          fIdx.set(key, { scope: l.id });
+        }
+      }
+    }
+    reserveGrid(x0, y0, LAND_SIZE, LAND_SIZE, 1);
+    fillGrid(l.gateTiles[0], y0 - 1, 2, 1, T.PATH);
+    if (y0 === roadY + 4) fillGrid(l.gateTiles[0], roadY + 2, 2, 2, T.PATH);
+  }
+
+  // Pond
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (x - 5) / 3.6, dy = (y - 29) / 5;
+      if (dx * dx + dy * dy <= 1 && grid[y][x] === T.GRASS) {
+        grid[y][x] = T.WATER;
+        resv[y][x] = true;
+      }
+    }
+  }
+
+  // Spawn area stays clear
+  reserveGrid(Math.floor(SPAWN.x) - 2, Math.floor(SPAWN.y) - 2, 5, 5, 0);
+
+  // Roadside billboard signs stay clear of trees
+  for (const s of AD_SIGNS) {
+    if (s.id === "sign_center") reserveGrid(s.x - 3, s.y - 1, 7, 2, 0);
+    else reserveGrid(s.x, s.y, 1, 1, 0);
+  }
+
+  // Border forest + scattered trees
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const border = x < 2 || y < 2 || x >= w - 2 || y >= h - 2;
+      if (border) grid[y][x] = T.TREE;
+      else if (grid[y][x] === T.GRASS && !resv[y][x] && hash2(x, y) < 0.05) grid[y][x] = T.TREE;
+    }
+  }
+
+  // Western road gateway to the Dungeons & Eastern road gateway to the Forest
+  fillGrid(0, roadY, 2, 2, T.PATH);
+  reserveGrid(0, roadY - 1, 2, 4, 0);
+  fillGrid(w - 2, roadY, 2, 2, T.PATH);
+  reserveGrid(w - 2, roadY - 1, 2, 4, 0);
+
+  return {
+    w,
+    h,
+    roadY,
+    roadX,
+    publicFarm,
+    buildings,
+    lands,
+    grid,
+    resv,
+    fIdx,
+    fncIdx,
+    gIdx
+  };
+}
+
+function isBlockedInGrid(grid, w, h, tx, ty) {
+  if (!inBoundsForSize(tx, ty, w, h)) return true;
+  const g = grid[ty][tx];
+  if (g === T.WATER || g === T.TREE || g === T.BUILDING || g === T.FENCE) return true;
+  if (g === T.GRASS && AD_SIGNS.some((s) => s.id !== "sign_center" && s.x === tx && s.y === ty)) return true;
+  return false;
+}
+
+/**
+ * Pure standalone map builder for server-side multi-city simulations.
+ * Returns an isolated worldMap snapshot matching applyMapConfig() tile-for-tile.
+ */
+export function buildWorldMapData(mapConfig = null, customLands = []) {
+  const layout = computeWorldLayout(mapConfig, customLands);
+  return {
+    mapSize: { w: layout.w, h: layout.h },
+    PUBLIC_FARM: layout.publicFarm,
+    BUILDINGS: layout.buildings,
+    LAND_META: layout.lands,
+    GRID: layout.grid,
+    getMainRoadY: () => layout.roadY,
+    getMainRoadX: () => layout.roadX,
+    isBlockedStatic: (tx, ty) => isBlockedInGrid(layout.grid, layout.w, layout.h, tx, ty)
+  };
+}
+
+function rebuildGrid() {
+  const layout = computeWorldLayout(
+    {
+      width: mapSize.w,
+      height: mapSize.h,
+      publicFarm: { x0: PUBLIC_FARM.x0, y0: PUBLIC_FARM.y0 },
+      buildings: Object.fromEntries(BUILDINGS.map((b) => [b.id, { x: b.x, y: b.y }])),
+      lands: Object.fromEntries(LAND_META.map((l) => [l.id, { x0: l.x0, y0: l.y0, priceGold: l.priceGold }]))
+    },
+    LAND_META.filter((l) => !LANDS.some((b) => b.id === l.id))
+  );
+  GRID.length = 0;
+  for (const row of layout.grid) GRID.push(row);
+  reserved = layout.resv;
+  farmIndex.clear();
+  for (const [k, v] of layout.fIdx.entries()) farmIndex.set(k, v);
+  fenceIndex.clear();
+  for (const [k, v] of layout.fncIdx.entries()) fenceIndex.set(k, v);
+  gateIndex.clear();
+  for (const [k, v] of layout.gIdx.entries()) gateIndex.set(k, v);
+}
+
+export function applyMapConfig(mapConfig = null, customLands = []) {
+  const layout = computeWorldLayout(mapConfig, customLands);
+  mapSize.w = layout.w;
+  mapSize.h = layout.h;
+  PUBLIC_FARM.x0 = layout.publicFarm.x0;
+  PUBLIC_FARM.y0 = layout.publicFarm.y0;
+  BUILDINGS.splice(0, BUILDINGS.length, ...layout.buildings);
+  LAND_META.splice(0, LAND_META.length, ...layout.lands);
+  GRID.length = 0;
+  for (const row of layout.grid) GRID.push(row);
+  reserved = layout.resv;
+  farmIndex.clear();
+  for (const [k, v] of layout.fIdx.entries()) farmIndex.set(k, v);
+  fenceIndex.clear();
+  for (const [k, v] of layout.fncIdx.entries()) fenceIndex.set(k, v);
+  gateIndex.clear();
+  for (const [k, v] of layout.gIdx.entries()) gateIndex.set(k, v);
   emit("mapUpdated");
 }
 
 // Initial build
 applyMapConfig();
 
-export const isBlockedStatic = (tx, ty) => {
-  if (!inBounds(tx, ty)) return true;
-  const g = GRID[ty][tx];
-  if (g === T.WATER || g === T.TREE || g === T.BUILDING || g === T.FENCE) return true;
-  if (g === T.GRASS && AD_SIGNS.some((s) => s.id !== "sign_center" && s.x === tx && s.y === ty)) return true;
-  return false;
-};
+export const isBlockedStatic = (tx, ty) => isBlockedInGrid(GRID, mapSize.w, mapSize.h, tx, ty);
 
 const isSignTileValid = (s) => {
   const g = GRID[s.y]?.[s.x];

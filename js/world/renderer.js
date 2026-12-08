@@ -18,6 +18,7 @@ import { renderMarketRoom } from "./marketRoom.js";
 import { renderGameMarketRoom } from "./gameMarketRoom.js";
 import { renderPostOfficeRoom } from "./postOfficeRoom.js";
 import { renderRestaurantRoom, pushWorldWaiterEntity, drawWorldWaiterOverlays } from "./restaurantRoom.js";
+import { renderKitchenRoom } from "./kitchenRoom.js";
 import { drawLandFloor, drawLandFenceDecor, pushLandEntities } from "./landVisuals.js";
 import { drawBuilding } from "./buildings.js";
 import { drawCropVisual } from "./cropVisuals.js";
@@ -603,6 +604,11 @@ export function render(ctx, g) {
   }
   if (S.room === "restaurant") {
     renderRestaurantRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
+    drawTutorialCanvasGuidance(ctx, g, view);
+    return;
+  }
+  if (S.room === "kitchen") {
+    renderKitchenRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
     drawTutorialCanvasGuidance(ctx, g, view);
     return;
   }

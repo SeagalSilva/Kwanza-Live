@@ -124,6 +124,7 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
   else if (resolvedRole === "miner") shirt = "#355674";
   else if (resolvedRole === "ranger") shirt = "#2a6340";
   else if (resolvedRole === "waiter") shirt = "#f4f6f8";
+  else if (resolvedRole === "chef") shirt = "#ffffff";
   const shirtDark = shadeHex(shirt, -30);
   const shirtLight = shadeHex(shirt, 26);
   const style = (look.hairStyle | 0);
@@ -632,6 +633,12 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
       armRaiseY = -1.0 + tug * 1.6;
     }
     backArmRot = moving ? -sgn * 0.2 : sgn * 0.15;
+  } else if (actKind === "cook") {
+    const stir = Math.sin(actT * Math.PI * 6);
+    frontArmRot = -sgn * (0.85 + stir * 0.35);
+    backArmRot = sgn * (0.45 - stir * 0.25);
+    toolAngle = -sgn * (0.65 + stir * 0.3);
+    armRaiseY = -1.6 + Math.abs(stir) * 1.1;
   } else if (actKind === "eat") {
     const bitePos = (actT * 5) % 1;
     const fDir = isLeft ? -1 : 1;
@@ -1211,6 +1218,15 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     if (!isUp) {
       circle(headCx + hx * 2.5, -33.8, 2.05, "#fff8b8", "#755200", 0.7);
     }
+  }
+
+  // Chef puffy white toque hat
+  if (resolvedRole === "chef") {
+    rrect(headCx - 7.6, -34.0, 15.2, 4.2, 1.5, "#eef4f8", outline, 0.8);
+    circle(headCx - 3.6, -37.2, 4.3, "#ffffff", outline, 0.8);
+    circle(headCx + 3.6, -37.2, 4.3, "#ffffff", outline, 0.8);
+    circle(headCx, -38.8, 4.9, "#ffffff", outline, 0.8);
+    circle(headCx, -38.4, 3.8, "#ffffff");
   }
 
   // Hand-gripped weapon / tool / rod rendering (handle anchored directly inside frontHand)

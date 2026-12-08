@@ -89,7 +89,7 @@ export function stopGame() {
   releaseSlotMachine();
   stopGameAdSign();
   stopGroundDropsSync();
-  if (S.uid && (S.room === "restaurant" || S.diningSeat || S.restaurantOrder)) {
+  if (S.uid && (S.room === "restaurant" || S.room === "kitchen" || S.diningSeat || S.restaurantOrder)) {
     notifyRestaurantLeave({ keepalive: true }).catch(() => {});
   }
   stopRestaurantSync();

@@ -1,5 +1,6 @@
 // Always-on heads-up display: character portrait, wallet, seed hotbar, UTC clock, sound toggle, coin FX, buttons.
 import { S, now, inv, bal, selectSeed, getLocalEquippedGear, isTutorialDone } from "../state.js";
+import { ENERGY_REGEN_INTERVAL_MS } from "../config.js";
 import { on, emit } from "../bus.js";
 import { t, fmtNum } from "../i18n.js";
 import { $, esc, isTouch } from "../utils.js";
@@ -313,12 +314,17 @@ export function initHud() {
   setInterval(() => {
     if (!S.uid || !S.save || !S.save.energy) return;
     const en = S.save.energy;
-    if (en.current >= en.max) return;
     const nowMs = Date.now();
-    const last = en.lastRegen || nowMs;
-    if (nowMs - last >= 30_000) {
-      en.current = Math.min(en.max, en.current + 1);
+    if (en.current >= en.max) {
       en.lastRegen = nowMs;
+      return;
+    }
+    const last = en.lastRegen || nowMs;
+    if (nowMs - last >= ENERGY_REGEN_INTERVAL_MS) {
+      const gained = Math.max(1, Math.floor((nowMs - last) / ENERGY_REGEN_INTERVAL_MS));
+      const nextCurrent = Math.min(en.max, en.current + gained);
+      en.current = nextCurrent;
+      en.lastRegen = nextCurrent >= en.max ? nowMs : last + gained * ENERGY_REGEN_INTERVAL_MS;
       commit({
         [savePath(S.uid, "energy/current")]: en.current,
         [savePath(S.uid, "energy/lastRegen")]: en.lastRegen

@@ -75,6 +75,22 @@ import {
   isPlayerDiningLocked
 } from "./restaurantRoom.js";
 import {
+  computeKitchenFocus,
+  focusLabelKitchen,
+  performKitchenAction,
+  handleKitchenTap,
+  tickKitchenPending
+} from "./kitchenRoom.js";
+import {
+  enterMarketRoom,
+  exitMarketRoom,
+  computeMarketFocus,
+  focusLabelMarket,
+  performMarketAction,
+  handleMarketTap,
+  tickMarketPending
+} from "./marketRoom.js";
+import {
   enterGameMarketRoom,
   exitGameMarketRoom,
   computeGameMarketFocus,
@@ -105,6 +121,7 @@ import { openGovernment } from "../ui/modals/government.js";
 import { openPostOffice } from "../ui/modals/postOffice.js";
 import { openDungeonModal } from "../ui/modals/dungeon.js";
 import { openRestaurantModal } from "../ui/modals/restaurant.js";
+import { openKitchenModal } from "../ui/modals/kitchen.js";
 import { openBlacksmithPartsModal, openBlacksmithAssembleModal, openBlacksmithGuideModal } from "../ui/modals/blacksmith.js";
 
 const BLACKSMITH_MODALS = {
@@ -265,6 +282,7 @@ export function computeFocus() {
   else if (room === "gameMarket") roomFocus = computeGameMarketFocus(me);
   else if (room === "postOffice") roomFocus = computePostOfficeFocus(me);
   else if (room === "restaurant") roomFocus = computeRestaurantFocus(me);
+  else if (room === "kitchen") roomFocus = computeKitchenFocus(me);
 
   if (room !== "world") {
     if (roomFocus) return roomFocus;
@@ -343,6 +361,7 @@ export function focusLabel(f) {
   if (S.room === "gameMarket") return focusLabelGameMarket(f);
   if (S.room === "postOffice") return focusLabelPostOffice(f);
   if (S.room === "restaurant") return focusLabelRestaurant(f);
+  if (S.room === "kitchen") return focusLabelKitchen(f);
   if (f.kind === "building") return t("act.open", { place: t(`place.${f.id}`) });
   if (f.kind === "land") return t("act.viewLand", { id: f.id });
   if (f.kind === "adSign") return `🪧 ${t("ad.signInspect")}`;
@@ -397,6 +416,9 @@ export function perform(f) {
   }
   if (S.room === "restaurant") {
     return performRestaurantAction({ ...f, _me: me }, handleLeaveRestaurant, openRestaurantModal);
+  }
+  if (S.room === "kitchen") {
+    return performKitchenAction(f, me, openKitchenModal);
   }
   if (f.kind === "forestExit") {
     enterForestRoom(me, exitMapEditMode);
@@ -467,6 +489,7 @@ export function handleTap(wx, wy) {
   if (S.room === "gameMarket") return handleGameMarketTap(wx, wy, me);
   if (S.room === "postOffice") return handlePostOfficeTap(wx, wy, me);
   if (S.room === "restaurant") return handleRestaurantTap(wx, wy, me);
+  if (S.room === "kitchen") return handleKitchenTap(wx, wy, me);
 
   const tx = Math.floor(wx), ty = Math.floor(wy), key = `${tx}_${ty}`;
 
@@ -567,6 +590,7 @@ export function tickPending() {
   if (S.room === "gameMarket") return tickGameMarketPending(me, handleLeaveGameMarket, openGameMarket);
   if (S.room === "postOffice") return tickPostOfficePending(me, handleLeavePostOffice, openPostOffice);
   if (S.room === "restaurant") return tickRestaurantPending(me, handleLeaveRestaurant, openRestaurantModal);
+  if (S.room === "kitchen") return tickKitchenPending(me, openKitchenModal);
 
   const p = me.pending;
   if (!p) return;

@@ -1,6 +1,6 @@
 // Real-time client sync bridge for the Restaurant Waiter & Dining Hall.
-// Connects via Server-Sent Events (/api/restaurant/stream) with automatic reconnect
-// and polling fallback, ensuring every player sees the same live Waiter & tables.
+// Connects via Server-Sent Events (/api/restaurant/stream) with adaptive live HTTP
+// polling fallback whenever SSE is buffered by a proxy or temporarily disconnected.
 import { S } from "../state.js";
 import { on, emit } from "../bus.js";
 
@@ -10,10 +10,16 @@ let reconnectTimer = null;
 let syncedCity = null;
 let latestSnapshot = null;
 let latestReceivedAt = 0;
+let lastSseMessageAt = 0;
 let unsubMapUpdate = null;
+let liveFetchInFlight = null;
 
 function currentCity() {
   return String(S.currentCity || "kwanza_central").trim() || "kwanza_central";
+}
+
+function isInRestaurantArea() {
+  return S.room === "restaurant" || S.room === "kitchen";
 }
 
 export function getLatestRestaurantSnapshot() {
@@ -27,7 +33,12 @@ export function getLatestRestaurantReceivedAt() {
 export function applyServerRestaurantSnapshot(snap) {
   if (!snap || typeof snap !== "object" || !snap.waiter) return;
   if (snap.cityId && snap.cityId !== currentCity()) return;
-  if (latestSnapshot && snap.cityId === latestSnapshot.cityId && (snap.serverNow || 0) < (latestSnapshot.serverNow || 0)) {
+  if (
+    latestSnapshot &&
+    snap.cityId === latestSnapshot.cityId &&
+    (snap.serverNow || 0) < (latestSnapshot.serverNow || 0) &&
+    (snap.version || 0) <= (latestSnapshot.version || 0)
+  ) {
     return;
   }
   latestSnapshot = snap;
@@ -37,23 +48,37 @@ export function applyServerRestaurantSnapshot(snap) {
 
 export async function fetchRestaurantLiveSnapshot() {
   if (!S.uid) return null;
+  if (liveFetchInFlight) return liveFetchInFlight;
   const cityId = currentCity();
-  try {
-    const res = await fetch(`/api/restaurant/live?cityId=${encodeURIComponent(cityId)}`);
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => null);
-    if (data?.success && data.snapshot) {
-      applyServerRestaurantSnapshot(data.snapshot);
-      return data.snapshot;
-    }
-  } catch (_) {}
-  return null;
+  liveFetchInFlight = (async () => {
+    try {
+      const res = await fetch(`/api/restaurant/live?cityId=${encodeURIComponent(cityId)}&_t=${Date.now()}`, {
+        cache: "no-store"
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (data?.success && data.snapshot) {
+        applyServerRestaurantSnapshot(data.snapshot);
+        return data.snapshot;
+      }
+    } catch (_) {}
+    return null;
+  })().finally(() => {
+    liveFetchInFlight = null;
+  });
+  return liveFetchInFlight;
+}
+
+export function forceRestaurantSyncNow() {
+  if (!S.uid) return Promise.resolve(null);
+  return fetchRestaurantLiveSnapshot();
 }
 
 function connectStream() {
   if (!S.uid) return;
   const cityId = currentCity();
   syncedCity = cityId;
+  lastSseMessageAt = 0;
 
   if (eventSource) {
     try { eventSource.close(); } catch (_) {}
@@ -69,6 +94,7 @@ function connectStream() {
       const es = new EventSource(`/api/restaurant/stream?cityId=${encodeURIComponent(cityId)}`);
       es.addEventListener("restaurant", (ev) => {
         try {
+          lastSseMessageAt = Date.now();
           const snap = JSON.parse(ev.data);
           applyServerRestaurantSnapshot(snap);
         } catch (_) {}
@@ -80,7 +106,7 @@ function connectStream() {
           reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
             if (S.uid) connectStream();
-          }, 3000);
+          }, 2500);
         }
       };
       eventSource = es;
@@ -90,27 +116,56 @@ function connectStream() {
   fetchRestaurantLiveSnapshot().catch(() => {});
 }
 
+function scheduleAdaptivePoll() {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  if (!S.uid) return;
+
+  const inArea = isInRestaurantArea();
+  const waiterOutdoors = latestSnapshot?.waiter?.location === "world";
+  const sseFreshMs = Date.now() - lastSseMessageAt;
+  const sseHealthy = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && sseFreshMs < 950);
+  const delayMs = inArea
+    ? (sseHealthy ? 1500 : 220)
+    : (waiterOutdoors ? (sseHealthy ? 1100 : 260) : (sseHealthy ? 2500 : 850));
+
+  pollTimer = setTimeout(async () => {
+    pollTimer = null;
+    if (!S.uid) return;
+    const cityId = currentCity();
+    if (cityId !== syncedCity) {
+      latestSnapshot = null;
+      latestReceivedAt = 0;
+      connectStream();
+      scheduleAdaptivePoll();
+      return;
+    }
+    const staleNow = Date.now() - lastSseMessageAt;
+    const streamAlive = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && staleNow < 950);
+    if (!streamAlive) {
+      await fetchRestaurantLiveSnapshot().catch(() => {});
+    }
+    scheduleAdaptivePoll();
+  }, delayMs);
+}
+
 export function startRestaurantSync() {
   stopRestaurantSync();
   if (!S.uid) return;
   connectStream();
-
-  // Periodic safety sync when SSE is unavailable or while city changes
-  pollTimer = setInterval(() => {
-    if (!S.uid) return;
-    const cityId = currentCity();
-    if (cityId !== syncedCity) {
-      connectStream();
-      return;
-    }
-    if (!eventSource || eventSource.readyState !== 1) {
-      fetchRestaurantLiveSnapshot().catch(() => {});
-    }
-  }, S.room === "restaurant" ? 1200 : 2500);
+  scheduleAdaptivePoll();
 
   unsubMapUpdate = on("mapUpdated", () => {
-    if (S.uid && currentCity() !== syncedCity) {
+    if (!S.uid) return;
+    if (currentCity() !== syncedCity) {
+      latestSnapshot = null;
+      latestReceivedAt = 0;
       connectStream();
+      scheduleAdaptivePoll();
+    } else {
+      fetchRestaurantLiveSnapshot().catch(() => {});
     }
   });
 }
@@ -121,7 +176,7 @@ export function stopRestaurantSync() {
     eventSource = null;
   }
   if (pollTimer) {
-    clearInterval(pollTimer);
+    clearTimeout(pollTimer);
     pollTimer = null;
   }
   if (reconnectTimer) {
@@ -135,6 +190,7 @@ export function stopRestaurantSync() {
   syncedCity = null;
   latestSnapshot = null;
   latestReceivedAt = 0;
+  lastSseMessageAt = 0;
 }
 
 export async function notifyRestaurantSit({ tableId, seatIdx, orderId = null }) {
@@ -159,7 +215,8 @@ export async function notifyRestaurantSit({ tableId, seatIdx, orderId = null }) 
         ok: false,
         status: res.status,
         errorCode: data?.errorCode || null,
-        error: data?.error || null
+        error: data?.error || null,
+        snapshot: data?.snapshot || null
       };
     }
     return {

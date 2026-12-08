@@ -1,23 +1,24 @@
 // Restaurante da Cidade:
 // - Reposição do sistema: 10 pães por jogador para comprar e restaurar +25 de Energia.
-// - Abastecimento por outros jogadores: jogadores vendem colheitas/alimentos que outros compram para +35 de Energia.
-// - Requer validação do Captcha AdsLab para compras, trocas e transações.
+// - Abastecimento por outros jogadores: APENAS pratos prontos cozinhados na Cozinha podem ser depositados para venda.
+// - Requer validação do Captcha AdsLab para compras e abastecimento; serviço em mesa em tempo real pelo Garçom Carlos.
 
 import { S, energy, bal, inv } from "../../state.js";
 import { t, fmtNum, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { toast } from "../toast.js";
 import { openModal, closeModal } from "../modal.js";
-import { playEnterBuilding, playDungeonHeal } from "../../systems/audio.js";
+import { playEnterBuilding } from "../../systems/audio.js";
 import { requestCaptchaVerification } from "./captchaModal.js";
+import { db, ref, push, serverTimestamp } from "../../firebase.js";
 import { commit, savePath } from "../../systems/db.js";
-import { CROPS, CROP_IDS } from "../../data/crops.js";
-import { RESOURCES, ANIMAL_PRODUCT_IDS } from "../../data/resources.js";
+import { CROPS } from "../../data/crops.js";
+import { DISHES, isPreparedDish, listOwnedPreparedDishes } from "../../data/dishes.js";
 import { cropItemId, itemName, itemIcon, itemEmoji } from "../../data/items.js";
 import { startRestaurantDiningOrder } from "../../world/restaurantRoom.js";
 
-function localizedCropLabel(foodId) {
-  if (RESOURCES[foodId]) return itemName(foodId);
+function localizedFoodLabel(foodId) {
+  if (DISHES[foodId]) return itemName(foodId);
   const c = CROPS[foodId];
   if (!c) return itemName(foodId) || foodId;
   return getLang() === "pt" ? (c.namePt || c.nameEn || foodId) : (c.nameEn || c.namePt || foodId);
@@ -62,8 +63,6 @@ export function openRestaurantModal() {
       const breadCost = restaurantData.systemBreadCost || 15;
       const breadEnergy = restaurantData.systemBreadEnergy || 25;
       const stock = restaurantData.playerStock || {};
-
-      // Energy bar & balance header
       const energyPct = Math.min(100, Math.round((en.current / en.max) * 100));
 
       let contentHtml = `
@@ -101,6 +100,7 @@ export function openRestaurantModal() {
             <span>${esc(t("rest.noTakeAwayNotice"))}</span>
           </div>
         `;
+
         // 1. System Bread Quota Box
         contentHtml += `
           <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px;">
@@ -126,7 +126,7 @@ export function openRestaurantModal() {
           </div>
         `;
 
-        // 2. Player-Supplied Food List
+        // 2. Player-Supplied Prepared Dishes List
         contentHtml += `
           <div style="display: flex; flex-direction: column; gap: 6px;">
             <h3 style="font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mut); margin: 4px 0 6px;">
@@ -141,21 +141,23 @@ export function openRestaurantModal() {
           if (!Array.isArray(listArr) || listArr.length === 0) continue;
           for (const item of listArr) {
             hasPlayerItems = true;
+            const dishSpec = DISHES[foodId];
             const cInfo = CROPS[foodId];
-            const icon = cInfo ? itemIcon(cropItemId(foodId)) : (itemIcon(foodId) || "🍲");
-            const name = localizedCropLabel(foodId);
+            const icon = dishSpec ? itemIcon(foodId) : (cInfo ? itemIcon(cropItemId(foodId)) : (itemIcon(foodId) || "🍲"));
+            const name = localizedFoodLabel(foodId);
+            const energyGain = Number(item.energyGain) || Number(dishSpec?.energyGain) || 35;
 
             contentHtml += `
               <div class="row" style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 6px;">
                 <span class="ico-lg">${icon}</span>
                 <div class="grow">
-                  <strong style="font-size: 13px;">${esc(name)}</strong>
-                  <small style="color: var(--mut);">${esc(t("rest.sellerStock", { name: item.sellerName || "?", qty: item.qty }))}</small>
+                  <strong style="font-size: 13px;">${esc(name)} <span style="color:#59d17a;font-size:11px;">+${energyGain} ⚡</span></strong>
+                  <small style="color: var(--mut); display:block;">${esc(t("rest.sellerStock", { name: item.sellerName || "?", qty: item.qty }))}</small>
                 </div>
                 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                   <span style="font-size: 12px; font-weight: 700; color: #f0b78a;">${item.price} 🥉</span>
                   <button class="btn gold small" data-buy-listing="${item.id}" data-food="${foodId}" type="button" ${bronzeBal < item.price ? "disabled" : ""}>
-                    ${esc(t("rest.eatFoodBtn"))}
+                    ${esc(t("rest.eatDishBtn", { energy: energyGain }))}
                   </button>
                 </div>
               </div>
@@ -176,60 +178,54 @@ export function openRestaurantModal() {
 
         contentHtml += `</div>`;
       } else {
-        // Tab: Supply Restaurant (Deposit food/crops)
+        // Tab: Supply Restaurant (ONLY prepared dishes cooked in the Kitchen!)
+        const ownedDishes = listOwnedPreparedDishes(S.save?.inv || {});
+        const firstPrice = ownedDishes[0]?.spec?.suggestedPrice || 22;
+
         contentHtml += `
           <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px;">
-            <p style="font-size: 12px; color: var(--mut); margin: 0; line-height: 1.4;">
+            <p style="font-size: 12px; color: var(--mut); margin: 0; line-height: 1.45;">
               ${esc(t("rest.supplyDesc"))}
             </p>
 
-            <div>
-              <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">${esc(t("rest.selectCropLabel"))}</label>
-              <select id="supply-crop-select" style="width: 100%; padding: 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt); font-size: 14px;">
+            <div style="background: rgba(245,197,24,0.08); border: 1px solid rgba(245,197,24,0.28); border-radius: 10px; padding: 9px 11px; font-size: 12px; color: #ffe599;">
+              🚪 ${esc(t("rest.goKitchenHint"))}
+            </div>
         `;
 
-        let cropsFound = 0;
-        for (const cropId of CROP_IDS) {
-          const itemId = cropItemId(cropId);
-          const count = inv(itemId);
-          if (count > 0) {
-            cropsFound++;
-            const c = CROPS[cropId];
-            contentHtml += `<option value="${cropId}">${esc(t("rest.cropOwnedOption", { emoji: c.emoji, name: localizedCropLabel(cropId), count }))}</option>`;
-          }
-        }
-        for (const animalItemId of ANIMAL_PRODUCT_IDS) {
-          const count = inv(animalItemId);
-          if (count > 0) {
-            cropsFound++;
-            contentHtml += `<option value="${animalItemId}">${esc(t("rest.cropOwnedOption", { emoji: itemEmoji(animalItemId), name: itemName(animalItemId), count }))}</option>`;
-          }
-        }
-
-        if (cropsFound === 0) {
-          contentHtml += `<option value="" disabled selected>${esc(t("rest.noCropsOption"))}</option>`;
-        }
-
-        contentHtml += `
+        if (ownedDishes.length === 0) {
+          contentHtml += `
+            <div style="background: rgba(255,255,255,0.03); border: 1px dashed var(--line); border-radius: 12px; padding: 18px 14px; text-align: center; color: var(--mut); font-size: 13px;">
+              ${esc(t("rest.noDishesOwned"))}
+            </div>
+          `;
+        } else {
+          contentHtml += `
+            <div>
+              <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">${esc(t("rest.selectDishLabel"))}</label>
+              <select id="supply-dish-select" style="width: 100%; padding: 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt); font-size: 14px;">
+                ${ownedDishes.map((d) => `<option value="${d.id}" data-price="${d.spec.suggestedPrice}">${esc(t("rest.dishOwnedOption", { emoji: d.spec.emoji, name: itemName(d.id), energy: d.spec.energyGain, count: d.qty }))}</option>`).join("")}
               </select>
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
               <div>
                 <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">${esc(t("rest.qtyLabel"))}</label>
-                <input type="number" id="supply-qty-input" min="1" max="100" value="5" style="width: 100%; padding: 8px 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt);" />
+                <input type="number" id="supply-qty-input" min="1" max="100" value="1" style="width: 100%; padding: 8px 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt);" />
               </div>
               <div>
                 <label style="font-size: 12px; margin: 0 0 4px; color: var(--mut);">${esc(t("rest.priceUnitLabel"))}</label>
-                <input type="number" id="supply-price-input" min="1" max="1000" value="15" style="width: 100%; padding: 8px 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt);" />
+                <input type="number" id="supply-price-input" min="1" max="10000" value="${firstPrice}" style="width: 100%; padding: 8px 10px; border-radius: 8px; background: #0c1510; border: 1px solid var(--line); color: var(--txt);" />
               </div>
             </div>
 
-            <button id="submit-supply-btn" class="btn gold big" type="button" style="margin-top: 6px;" ${cropsFound === 0 ? "disabled" : ""}>
+            <button id="submit-supply-btn" class="btn gold big" type="button" style="margin-top: 6px;">
               ${esc(t("rest.supplySubmitBtn"))}
             </button>
-          </div>
-        `;
+          `;
+        }
+
+        contentHtml += `</div>`;
       }
 
       body.innerHTML = contentHtml;
@@ -268,7 +264,6 @@ export function openRestaurantModal() {
             return;
           }
 
-          // AdsLab Captcha verification
           const captchaToken = await requestCaptchaVerification({
             title: t("place.restaurant"),
             confirmQuestion: t("captcha.restBreadQuestion", { cost: breadCost, energy: breadEnergy })
@@ -314,7 +309,7 @@ export function openRestaurantModal() {
         };
       }
 
-      // Buy Player Food
+      // Buy Player Food (Prepared Dishes)
       body.querySelectorAll("[data-buy-listing]").forEach((btn) => {
         btn.onclick = async () => {
           if (!S.uid) {
@@ -328,11 +323,11 @@ export function openRestaurantModal() {
           }
           const listingId = btn.getAttribute("data-buy-listing");
           const foodId = btn.getAttribute("data-food");
+          const dishSpec = DISHES[foodId];
           const cInfo = CROPS[foodId];
-          const foodEmoji = cInfo ? cInfo.emoji : (itemEmoji(foodId) || "🍲");
-          const foodName = localizedCropLabel(foodId);
+          const foodEmoji = dishSpec ? dishSpec.emoji : (cInfo ? cInfo.emoji : (itemEmoji(foodId) || "🍲"));
+          const foodName = localizedFoodLabel(foodId);
 
-          // AdsLab Captcha verification
           const captchaToken = await requestCaptchaVerification({
             title: t("place.restaurant"),
             confirmQuestion: t("captcha.restFoodQuestion")
@@ -360,15 +355,34 @@ export function openRestaurantModal() {
               const cost = Number(data.cost) || 15;
               const newBronze = Math.max(0, bal("bronze") - cost);
               S.save.wallet.bronze = newBronze;
-              await commit({
+
+              const commitPatch = {
                 [savePath(S.uid, "wallet/bronze")]: newBronze
-              });
+              };
+              const sellerEarn = Number(data.sellerEarnings) || cost;
+              if (data.sellerUid && data.sellerUid !== S.uid && sellerEarn > 0) {
+                const inboxKey = push(ref(db, `users/${data.sellerUid}/inbox`)).key;
+                commitPatch[`users/${data.sellerUid}/inbox/${inboxKey}`] = {
+                  currency: "bronze",
+                  amount: sellerEarn,
+                  fee: 0,
+                  item: foodId,
+                  qty: 1,
+                  buyerName: S.profile?.username || "Jogador",
+                  at: serverTimestamp()
+                };
+              }
+              const ok = await commit(commitPatch);
+              if (!ok) {
+                await commit({ [savePath(S.uid, "wallet/bronze")]: newBronze }).catch(() => {});
+              }
+
               startRestaurantDiningOrder({
                 orderId: data.order?.id || null,
                 foodId,
                 foodEmoji,
                 foodName,
-                energyGain: Number(data.energyGain) || 35,
+                energyGain: Number(data.energyGain) || Number(dishSpec?.energyGain) || 35,
                 snapshot: data.snapshot || null
               });
               closeModal();
@@ -381,7 +395,17 @@ export function openRestaurantModal() {
         };
       });
 
-      // Submit Supply (Deposit Food)
+      const dishSelect = body.querySelector("#supply-dish-select");
+      const supplyPriceInput = body.querySelector("#supply-price-input");
+      if (dishSelect && supplyPriceInput) {
+        dishSelect.onchange = () => {
+          const opt = dishSelect.selectedOptions?.[0];
+          const p = opt?.getAttribute("data-price");
+          if (p) supplyPriceInput.value = p;
+        };
+      }
+
+      // Submit Supply (Prepared Dishes ONLY)
       const supplyBtn = body.querySelector("#submit-supply-btn");
       if (supplyBtn) {
         supplyBtn.onclick = async () => {
@@ -389,16 +413,15 @@ export function openRestaurantModal() {
             toast(t("rest.signInSupply"), "bad");
             return;
           }
-          const cropId = body.querySelector("#supply-crop-select")?.value;
+          const dishId = body.querySelector("#supply-dish-select")?.value;
           const qty = Math.floor(Number(body.querySelector("#supply-qty-input")?.value));
           const price = Math.floor(Number(body.querySelector("#supply-price-input")?.value));
 
-          if (!cropId) {
-            toast(t("rest.pickCrop"), "bad");
+          if (!dishId || !isPreparedDish(dishId)) {
+            toast(t("rest.onlyDishesError"), "bad");
             return;
           }
-          const itemId = RESOURCES[cropId] ? cropId : cropItemId(cropId);
-          const currentOwned = inv(itemId);
+          const currentOwned = inv(dishId);
           if (isNaN(qty) || qty < 1 || currentOwned < qty) {
             toast(t("rest.invalidQty"), "bad");
             return;
@@ -408,12 +431,11 @@ export function openRestaurantModal() {
             return;
           }
 
-          // AdsLab Captcha verification
           const captchaToken = await requestCaptchaVerification({
             title: t("place.restaurant"),
             confirmQuestion: t("captcha.restSupplyQuestion", {
               qty,
-              item: localizedCropLabel(cropId),
+              item: localizedFoodLabel(dishId),
               price
             })
           });
@@ -426,7 +448,7 @@ export function openRestaurantModal() {
               body: JSON.stringify({
                 uid: S.uid,
                 name: S.profile?.username || "Jogador",
-                foodId: cropId,
+                foodId: dishId,
                 qty,
                 price,
                 captchaToken
@@ -435,11 +457,11 @@ export function openRestaurantModal() {
             const data = await res.json();
             if (data && data.success) {
               const nextInv = Math.max(0, currentOwned - qty);
-              S.save.inv[itemId] = nextInv;
+              S.save.inv[dishId] = nextInv;
               await commit({
-                [savePath(S.uid, `inv/${itemId}`)]: nextInv
+                [savePath(S.uid, `inv/${dishId}`)]: nextInv
               });
-              toast(t("rest.supplySuccess", { qty, name: localizedCropLabel(cropId) }), "good");
+              toast(t("rest.supplySuccess", { qty, name: localizedFoodLabel(dishId) }), "good");
               activeTab = "eat";
               fetchState(() => api.repaint());
             } else {

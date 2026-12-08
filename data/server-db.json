@@ -1,14 +1,5 @@
 {
-  "chatMessages": [
-    {
-      "id": 8,
-      "clientMsgId": "c_1796725597144_m8ejour",
-      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-      "name": "SeagalSilva",
-      "text": "oi",
-      "time": 1796725594878
-    }
-  ],
+  "chatMessages": [],
   "nextMsgId": 9,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
@@ -5943,6 +5934,15 @@
             "depositedPoints": 0,
             "firstEarnedAt": 1796724268051,
             "updatedAt": 1796724268163
+          },
+          "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
+            "name": "Gojo",
+            "points": 400,
+            "earnedPoints": 400,
+            "unspentEarnedPoints": 400,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796726033956,
+            "updatedAt": 1796726780735
           }
         }
       }
@@ -6070,9 +6070,9 @@
           "x": 10,
           "y": 2,
           "cycle": 0,
-          "respawnAt": 1796726021622,
+          "respawnAt": 1796727202918,
           "spawnedAt": 0,
-          "updatedAt": 1796725902062
+          "updatedAt": 1796727083346
         },
         "rock_2": {
           "id": "rock_2",
@@ -6601,7 +6601,7 @@
           "cycle": 0,
           "respawnAt": 0,
           "spawnedAt": 0,
-          "updatedAt": 1796725901610
+          "updatedAt": 1796727082906
         },
         "tree_2": {
           "id": "tree_2",
@@ -9236,22 +9236,22 @@
         "dayKey": "2026-12-08",
         "streakClaimedToday": true,
         "ptcCount": 0,
-        "adClickCount": 7,
+        "adClickCount": 8,
         "bazaarSellCount": 0,
         "bazaarBuyCount": 0,
         "playCount": 12,
         "claimedMissions": [
           "daily_play"
         ],
-        "lastAdClickAt": 1796725762832,
+        "lastAdClickAt": 1796726176440,
         "lastPlayAt": 1796723708066,
         "seenEventIds": {}
       },
       "weekly": {
         "weekKey": "2026-W50",
-        "boostPts": 460,
+        "boostPts": 472,
         "ptcCount": 0,
-        "adClickCount": 20,
+        "adClickCount": 21,
         "bazaarCount": 0,
         "playCount": 24,
         "claimedTiers": [
@@ -9261,9 +9261,9 @@
       },
       "monthly": {
         "monthKey": "2026-12",
-        "boostPts": 703,
+        "boostPts": 715,
         "ptcCount": 0,
-        "adClickCount": 29,
+        "adClickCount": 30,
         "bazaarCount": 0,
         "playCount": 43,
         "activeDays": [
@@ -9278,7 +9278,7 @@
       },
       "totals": {
         "ptc": 0,
-        "adClick": 29,
+        "adClick": 30,
         "bazaar": 0,
         "play": 43
       },

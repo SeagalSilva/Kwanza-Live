@@ -452,6 +452,68 @@ export function svgBackpackIcon(backpackId) {
   `, "gi-backpack");
 }
 
+const DISH_SVGS = {
+  dish_grilled_corn: wrapSvg("0 0 32 32", `
+    <ellipse cx="16" cy="18.5" rx="12" ry="7.5" fill="#f5efe6" stroke="#7d6448" stroke-width="1.6"/>
+    <ellipse cx="16" cy="18" rx="8.8" ry="5" fill="#e6dccb"/>
+    <rect x="8.5" y="14" width="15" height="6.5" rx="3.2" fill="#f5c518" stroke="#7d5200" stroke-width="1.4"/>
+    <path d="M11 14.5v5.5M14.5 14v6M18 14v6M21 14.5v5.5" stroke="#b86b00" stroke-width="1.2" stroke-linecap="round"/>
+    <circle cx="15.5" cy="14" r="2" fill="#fff099"/>
+  `),
+  dish_funge_beans: wrapSvg("0 0 32 32", `
+    <path d="M5.5 16c0 6.5 4.6 10.5 10.5 10.5S26.5 22.5 26.5 16H5.5Z" fill="#a84a2d" stroke="#45190c" stroke-width="1.6" stroke-linejoin="round"/>
+    <ellipse cx="16" cy="15.5" rx="10.5" ry="4" fill="#d97a41" stroke="#45190c" stroke-width="1.4"/>
+    <ellipse cx="13" cy="15" rx="4.8" ry="2.2" fill="#f5deb3"/>
+    <circle cx="19.5" cy="15.2" r="1.5" fill="#5e2412"/>
+    <circle cx="17.5" cy="16.5" r="1.3" fill="#5e2412"/>
+  `),
+  dish_muamba_peanut: wrapSvg("0 0 32 32", `
+    <path d="M5 15.5c0 6.8 4.8 11 11 11s11-4.2 11-11H5Z" fill="#704222" stroke="#331c0b" stroke-width="1.6" stroke-linejoin="round"/>
+    <ellipse cx="16" cy="15.5" rx="11" ry="4.2" fill="#d98b32" stroke="#331c0b" stroke-width="1.4"/>
+    <circle cx="13" cy="15" r="2.2" fill="#f5b849"/>
+    <circle cx="18.5" cy="16" r="1.8" fill="#ffe699"/>
+    <path d="M13 8.5c0 1.5 1 2 1 3.2M18 7.5c0 1.5 1 2 1 3.2" stroke="#ffe5b4" stroke-width="1.4" stroke-linecap="round"/>
+  `),
+  dish_omelet: wrapSvg("0 0 32 32", `
+    <ellipse cx="16" cy="18" rx="12" ry="8" fill="#f2f6f9" stroke="#5c6c7a" stroke-width="1.6"/>
+    <path d="M8.5 18.5c0-4 3.5-6.5 8-6.5s7.5 2.5 7 6.5c-.5 2.8-3.5 4.2-7.5 4.2s-7.5-1.5-7.5-4.2Z" fill="#ffd13b" stroke="#9e6d00" stroke-width="1.4"/>
+    <path d="M12 16.5l3 2 4-2.5" stroke="#4eb85c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  `),
+  dish_sardine_cassava: wrapSvg("0 0 32 32", `
+    <ellipse cx="16" cy="18" rx="12" ry="8" fill="#eef5f7" stroke="#4f6670" stroke-width="1.6"/>
+    <path d="M8 16.5c3-3 7.5-3.2 11.5-1.2L23.5 13v7l-4-2.3c-4 2-8.5 1.8-11.5-1.2Z" fill="#7ec4eb" stroke="#1b4d6e" stroke-width="1.4" stroke-linejoin="round"/>
+    <circle cx="11.5" cy="20.8" r="2.2" fill="#e6c38c" stroke="#7d5824" stroke-width="1.1"/>
+    <circle cx="16.5" cy="21" r="2.2" fill="#f2d6a2" stroke="#7d5824" stroke-width="1.1"/>
+  `),
+  dish_banana_custard: wrapSvg("0 0 32 32", `
+    <ellipse cx="16" cy="23.5" rx="10.5" ry="3.5" fill="#f0f4f8" stroke="#687a8a" stroke-width="1.5"/>
+    <path d="M9.5 22.5l2-9.5h9l2 9.5h-13Z" fill="#ffe066" stroke="#8f6300" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M11 13c2.5-1.8 7.5-1.8 10 0v2.5c-2.5 1.2-7.5 1.2-10 0V13Z" fill="#9c4514"/>
+    <circle cx="16" cy="10.5" r="2.2" fill="#f7cf2d" stroke="#7d5a00" stroke-width="1.1"/>
+  `),
+  dish_fish_caldeirada: wrapSvg("0 0 32 32", `
+    <rect x="4" y="15" width="24" height="11" rx="5" fill="#525b66" stroke="#222830" stroke-width="1.6"/>
+    <path d="M2.5 17.5h3M26.5 17.5h3" stroke="#9aa8b5" stroke-width="2" stroke-linecap="round"/>
+    <ellipse cx="16" cy="15.5" rx="10.5" ry="4" fill="#eb5e38" stroke="#611906" stroke-width="1.4"/>
+    <circle cx="13" cy="15.2" r="2.1" fill="#ffbeab"/>
+    <circle cx="19" cy="15.8" r="1.8" fill="#ffe066"/>
+    <path d="M13 8.5c0 1.4.8 1.8.8 3M18.5 8c0 1.4.8 1.8.8 3" stroke="#ffe6b3" stroke-width="1.4" stroke-linecap="round"/>
+  `),
+  dish_royal_feast: wrapSvg("0 0 32 32", `
+    <rect x="4.5" y="9" width="23" height="17" rx="4" fill="#3b1d12" stroke="#f5c518" stroke-width="1.8"/>
+    <rect x="7" y="11.5" width="8.5" height="6" rx="1.5" fill="#468bd6"/>
+    <rect x="16.8" y="11.5" width="8.2" height="6" rx="1.5" fill="#f5c518"/>
+    <rect x="7" y="18.8" width="18" height="4.8" rx="1.5" fill="#eef5f7"/>
+    <circle cx="11.2" cy="14.5" r="1.6" fill="#ffbeab"/>
+    <circle cx="20.8" cy="14.5" r="1.6" fill="#59d17a"/>
+    <path d="M16 4l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4L16 4Z" fill="#f5c518" stroke="#694800" stroke-width="0.9"/>
+  `)
+};
+
+export function svgDishIcon(dishId) {
+  return DISH_SVGS[dishId] || "";
+}
+
 export const FALLBACK_BOX_SVG = wrapSvg("0 0 32 32", `
   <path d="M5 10l11-5 11 5v12l-11 5-11-5V10Z" fill="#b57a44" stroke="#472811" stroke-width="1.7" stroke-linejoin="round"/>
   <path d="M5 10l11 5 11-5M16 15v12" stroke="#472811" stroke-width="1.5"/>

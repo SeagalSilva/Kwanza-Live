@@ -12,6 +12,7 @@ import { syncLandsFromServer } from "./lands.js";
 import { syncMarketConfigFromServer, applyServerMarketIfChanged } from "./economy.js";
 import { handleServerBannerBroadcast } from "./adSign.js";
 import { publishCityPresence } from "./presence.js";
+import { forceRestaurantSyncNow } from "./restaurantSync.js";
 
 const ADMIN_EMAIL = "seagalsilva@gmail.com";
 
@@ -244,6 +245,7 @@ export function applyServerMapIfChanged(state, { force = false } = {}) {
   if (force || hash !== lastMapHash) {
     lastMapHash = hash;
     applyMapConfig(activeMap, rawCustomLands);
+    forceRestaurantSyncNow().catch(() => {});
   }
 }
 
