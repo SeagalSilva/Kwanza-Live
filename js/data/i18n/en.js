@@ -826,6 +826,11 @@ export default {
   "rest.noTakeAwayNotice": "No take away: after buying, pick a free table and chair so the waiter serves your dish.",
   "rest.waitDiningFinish": "Finish your meal before leaving the table!",
   "rest.alreadyOrdering": "You already have an active meal order! Pick a table or finish eating.",
+  "rest.waiterBusyToast": "You sat down! The waiter is serving another table — you are in queue (#{pos}).",
+  "rest.queuedProgress": "In queue (#{pos}) · Waiting for waiter...",
+  "rest.waiterTakingOrder": "The waiter is taking your order...",
+  "rest.waiterToKitchen": "The waiter is heading to the kitchen...",
+  "rest.waiterBringingFood": "The waiter is bringing your meal!",
 
   // Blacksmith
   "smith.subtitle": "Forge pickaxes and axes with your mined ores and timber, or buy them with bronze to mine and chop faster!",

@@ -22,6 +22,7 @@ import { requireMatchingIdentity } from "./server/middleware/auth.js";
 import { settleAllExpiredWorkstationShifts } from "./server/services/workstationShift.js";
 import { settlePastDailyPools } from "./server/services/dailyPool.js";
 import { pruneExpiredDrops } from "./server/services/groundDrops.js";
+import { tickAllActiveRestaurants } from "./server/services/restaurantRealtime.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -97,6 +98,13 @@ if (process.env.VERCEL !== "1") {
   };
   runScheduledPoolSettlement();
   setInterval(runScheduledPoolSettlement, 15_000).unref();
+  setInterval(() => {
+    try {
+      tickAllActiveRestaurants(Date.now());
+    } catch (err) {
+      console.warn("[restaurant] Realtime tick error:", err?.message || err);
+    }
+  }, 125).unref();
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Kwanza Live dev server running at http://0.0.0.0:${PORT}`);

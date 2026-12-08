@@ -282,7 +282,10 @@ export function openRestaurantModal() {
               body: JSON.stringify({
                 uid: S.uid,
                 name: S.profile?.username || "Jogador",
+                cityId: S.currentCity || "kwanza_central",
                 type: "system_bread",
+                foodEmoji: "🥖",
+                foodName: t("rest.systemBreadTitle"),
                 captchaToken
               })
             });
@@ -294,10 +297,12 @@ export function openRestaurantModal() {
                 [savePath(S.uid, "wallet/bronze")]: newBronze
               });
               startRestaurantDiningOrder({
+                orderId: data.order?.id || null,
                 foodId: "bread",
                 foodEmoji: "🥖",
                 foodName: t("rest.systemBreadTitle"),
-                energyGain: Number(data.energyGain) || breadEnergy
+                energyGain: Number(data.energyGain) || breadEnergy,
+                snapshot: data.snapshot || null
               });
               closeModal();
             } else {
@@ -323,6 +328,9 @@ export function openRestaurantModal() {
           }
           const listingId = btn.getAttribute("data-buy-listing");
           const foodId = btn.getAttribute("data-food");
+          const cInfo = CROPS[foodId];
+          const foodEmoji = cInfo ? cInfo.emoji : (itemEmoji(foodId) || "🍲");
+          const foodName = localizedCropLabel(foodId);
 
           // AdsLab Captcha verification
           const captchaToken = await requestCaptchaVerification({
@@ -338,9 +346,12 @@ export function openRestaurantModal() {
               body: JSON.stringify({
                 uid: S.uid,
                 name: S.profile?.username || "Jogador",
+                cityId: S.currentCity || "kwanza_central",
                 type: "player_food",
                 listingId,
                 foodId,
+                foodEmoji,
+                foodName,
                 captchaToken
               })
             });
@@ -352,14 +363,13 @@ export function openRestaurantModal() {
               await commit({
                 [savePath(S.uid, "wallet/bronze")]: newBronze
               });
-              const cInfo = CROPS[foodId];
-              const foodEmoji = cInfo ? cInfo.emoji : (itemEmoji(foodId) || "🍲");
-              const foodName = localizedCropLabel(foodId);
               startRestaurantDiningOrder({
+                orderId: data.order?.id || null,
                 foodId,
                 foodEmoji,
                 foodName,
-                energyGain: Number(data.energyGain) || 35
+                energyGain: Number(data.energyGain) || 35,
+                snapshot: data.snapshot || null
               });
               closeModal();
             } else {

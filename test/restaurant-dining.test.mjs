@@ -311,3 +311,221 @@ test("Restaurant UI enforces no take away by triggering dine-in table choice ins
   assert.match(modalSrc, /rest\.noTakeAwayNotice/);
   assert.match(modalSrc, /closeModal/);
 });
+
+test("Server-authoritative real-time restaurant: identical SSE view, seat conflict 409, and strict Waiter FIFO queue across multiple players", async () => {
+  const express = (await import("express")).default;
+  const http = await import("node:http");
+  const { dbState, saveDb } = await import("../server/db.js");
+  const { createRestaurantRouter } = await import("../server/routes/restaurant.js");
+  const {
+    __resetRestaurantRealtimeForTests,
+    advanceRestaurantCity
+  } = await import("../server/services/restaurantRealtime.js");
+
+  const savedRestaurantBackup = JSON.parse(JSON.stringify(dbState.restaurant || { playerBreadClaims: {}, playerStock: {} }));
+  __resetRestaurantRealtimeForTests();
+
+  let fakeNow = 1_750_000_000_000;
+  const app = express();
+  app.use(express.json());
+  app.use("/api/restaurant", createRestaurantRouter({
+    verifyCaptcha: async () => ({ valid: true }),
+    now: () => fakeNow
+  }));
+
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  // Open two real SSE streams (representing Player A and Player B watching the same restaurant in real time)
+  const sseEventsA = [];
+  const sseEventsB = [];
+  let reqSseA = null;
+  let reqSseB = null;
+  const openSse = (targetArr, reqSetter) =>
+    new Promise((resolve) => {
+      const r = http.get(`${baseUrl}/api/restaurant/stream?cityId=kwanza_central`, (res) => {
+        res.setEncoding("utf8");
+        let buf = "";
+        res.on("data", (chunk) => {
+          buf += chunk;
+          const parts = buf.split("\n\n");
+          buf = parts.pop() || "";
+          for (const part of parts) {
+            const dataLine = part.split("\n").find((l) => l.startsWith("data: "));
+            if (dataLine) {
+              targetArr.push(JSON.parse(dataLine.slice(6)));
+              resolve();
+            }
+          }
+        });
+      });
+      reqSetter(r);
+    });
+
+  try {
+    await Promise.all([
+      openSse(sseEventsA, (r) => { reqSseA = r; }),
+      openSse(sseEventsB, (r) => { reqSseB = r; })
+    ]);
+
+    assert.ok(sseEventsA.length >= 1 && sseEventsB.length >= 1);
+    assert.deepEqual(sseEventsA[0].waiter, sseEventsB[0].waiter, "Both players start with identical Waiter state");
+
+    const postJson = async (endpoint, body) => {
+      const r = await fetch(`${baseUrl}/api/restaurant${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      return { status: r.status, data: await r.json() };
+    };
+
+    // 1. Player A & Player B buy meals
+    const buyA = await postJson("/buy", {
+      uid: "u_fifo_a",
+      name: "Alice",
+      cityId: "kwanza_central",
+      type: "system_bread",
+      foodEmoji: "🥖",
+      foodName: "Pão",
+      captchaToken: "ok"
+    });
+    assert.equal(buyA.status, 200);
+    assert.equal(buyA.data.order.stage, "choose_seat");
+
+    const buyB = await postJson("/buy", {
+      uid: "u_fifo_b",
+      name: "Bruno",
+      cityId: "kwanza_central",
+      type: "system_bread",
+      foodEmoji: "🍲",
+      foodName: "Caldeirada",
+      captchaToken: "ok"
+    });
+    assert.equal(buyB.status, 200);
+    assert.equal(buyB.data.order.stage, "choose_seat");
+
+    // 2. Player A sits at table_1 seat 0 -> Waiter immediately starts attending Player A
+    const sitA = await postJson("/sit", {
+      uid: "u_fifo_a",
+      name: "Alice",
+      cityId: "kwanza_central",
+      tableId: "table_1",
+      seatIdx: 0,
+      orderId: buyA.data.order.id
+    });
+    assert.equal(sitA.status, 200);
+    assert.equal(sitA.data.waiterBusy, false);
+    assert.equal(sitA.data.order.stage, "being_served");
+
+    // 3. Player B cannot take Alice's occupied chair (409 conflict)
+    const sitConflict = await postJson("/sit", {
+      uid: "u_fifo_b",
+      name: "Bruno",
+      cityId: "kwanza_central",
+      tableId: "table_1",
+      seatIdx: 0,
+      orderId: buyB.data.order.id
+    });
+    assert.equal(sitConflict.status, 409);
+    assert.equal(sitConflict.data.errorCode, "SEAT_OCCUPIED");
+
+    // 4. Player B sits at table_2 seat 1 while Waiter is serving Alice -> MUST wait in queue (#1)!
+    const sitB = await postJson("/sit", {
+      uid: "u_fifo_b",
+      name: "Bruno",
+      cityId: "kwanza_central",
+      tableId: "table_2",
+      seatIdx: 1,
+      orderId: buyB.data.order.id
+    });
+    assert.equal(sitB.status, 200);
+    assert.equal(sitB.data.waiterBusy, true);
+    assert.equal(sitB.data.queuePos, 1);
+    assert.equal(sitB.data.order.stage, "seated_queued");
+
+    // 5. Advance real time until Waiter reaches kitchen & preps Alice's bread (still before Alice receives meal)
+    let seenAliceKitchen = false;
+    for (let step = 0; step < 120; step++) {
+      fakeNow += 100;
+      const res = await fetch(`${baseUrl}/api/restaurant/live?cityId=kwanza_central`);
+      const { snapshot } = await res.json();
+      const ordA = snapshot.orders.find((o) => o.uid === "u_fifo_a");
+      const ordB = snapshot.orders.find((o) => o.uid === "u_fifo_b");
+
+      if (snapshot.waiter.state === "preparing_in_kitchen") {
+        seenAliceKitchen = true;
+        assert.equal(snapshot.waiter.activeOrderId, ordA.id);
+      }
+      if (ordA.stage === "eating") {
+        // Alice just received her meal (🥖 on plate) -> Waiter ONLY now picks up Bruno from queue!
+        const seatA = snapshot.seats.find((s) => s.tableId === "table_1" && s.seatIdx === 0);
+        assert.equal(seatA.plate, "🥖");
+        assert.equal(ordB.stage, "being_served");
+        assert.equal(snapshot.waiter.activeOrderId, ordB.id);
+        break;
+      }
+      // While Alice hasn't been served yet, Bruno MUST remain seated_queued in queue position #1
+      assert.equal(ordB.stage, "seated_queued");
+      assert.equal(ordB.queuePos, 1);
+    }
+    assert.equal(seenAliceKitchen, true, "Waiter must finish Alice's kitchen prep before dequeuing Bruno");
+
+    // 6. Advance time so Waiter now takes Bruno's order, prepares 5s in kitchen, carries 🍲, and serves Bruno!
+    let brunoServed = false;
+    let brunoTraySeen = null;
+    for (let step = 0; step < 160; step++) {
+      fakeNow += 100;
+      const res = await fetch(`${baseUrl}/api/restaurant/live?cityId=kwanza_central`);
+      const { snapshot } = await res.json();
+      const ordB = snapshot.orders.find((o) => o.uid === "u_fifo_b");
+      if (snapshot.waiter.waiterTray) brunoTraySeen = snapshot.waiter.waiterTray;
+      if (ordB.stage === "eating") {
+        brunoServed = true;
+        const seatB = snapshot.seats.find((s) => s.tableId === "table_2" && s.seatIdx === 1);
+        assert.equal(seatB.plate, "🍲");
+        break;
+      }
+    }
+    assert.equal(brunoServed, true, "Waiter must serve Bruno after finishing Alice's table");
+    assert.equal(brunoTraySeen, "🍲");
+
+    // 7. Give SSE a brief tick and verify both A and B received live real-time identical Waiter snapshots
+    await new Promise((r) => setTimeout(r, 30));
+    advanceRestaurantCity("kwanza_central", fakeNow);
+    const lastA = sseEventsA[sseEventsA.length - 1];
+    const lastB = sseEventsB[sseEventsB.length - 1];
+    assert.ok(sseEventsA.length >= 4 && sseEventsB.length >= 4, "Both SSE streams must receive real-time broadcasts");
+    assert.equal(lastA.version, lastB.version);
+    assert.deepEqual(lastA.waiter, lastB.waiter);
+
+    // 8. Stand up while eating must be rejected (409 DINING_LOCKED), finish meal -> released + ack-complete
+    const standLocked = await postJson("/stand", { uid: "u_fifo_b", cityId: "kwanza_central" });
+    assert.equal(standLocked.status, 409);
+
+    fakeNow += 5500;
+    const afterEat = await (await fetch(`${baseUrl}/api/restaurant/live?cityId=kwanza_central`)).json();
+    const completedB = afterEat.snapshot.orders.find((o) => o.uid === "u_fifo_b");
+    assert.equal(completedB.stage, "completed");
+    const seatB = afterEat.snapshot.seats.find((s) => s.tableId === "table_2" && s.seatIdx === 1);
+    assert.equal(seatB.occupied, false);
+    assert.equal(seatB.dirty, true);
+
+    const ackB = await postJson("/ack-complete", {
+      uid: "u_fifo_b",
+      cityId: "kwanza_central",
+      orderId: completedB.id
+    });
+    assert.equal(ackB.status, 200);
+    assert.equal(ackB.data.energyGain, 25);
+  } finally {
+    reqSseA?.destroy();
+    reqSseB?.destroy();
+    await new Promise((r) => server.close(r));
+    dbState.restaurant = savedRestaurantBackup;
+    saveDb();
+    __resetRestaurantRealtimeForTests();
+  }
+});

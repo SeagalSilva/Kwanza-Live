@@ -826,6 +826,11 @@ export default {
   "rest.noTakeAwayNotice": "Sem take away: após comprar, escolhe uma mesa e cadeira vaga para o garçom servir o teu prato.",
   "rest.waitDiningFinish": "Termina a tua refeição antes de saíres da mesa!",
   "rest.alreadyOrdering": "Já tens um pedido em andamento! Escolhe uma mesa ou termina a refeição.",
+  "rest.waiterBusyToast": "Sentaste-te à mesa! O garçom está a atender outra mesa — estás na fila (#{pos}).",
+  "rest.queuedProgress": "Na fila (#{pos}) · Aguardando o garçom...",
+  "rest.waiterTakingOrder": "O garçom está a anotar o teu pedido...",
+  "rest.waiterToKitchen": "O garçom está a levar o pedido à cozinha...",
+  "rest.waiterBringingFood": "O garçom está a trazer o teu prato!",
 
   // Ferreiro (Blacksmith)
   "smith.subtitle": "Forja picaretas e machados com os teus minérios e madeiras, ou compra com bronze para cortar e minerar mais rápido!",

@@ -14,6 +14,7 @@ import { mapSize } from "./world/map.js";
 import { isMapEditMode, getDragState, startDrag, moveDrag, endDrag, exitMapEditMode } from "./world/editor.js";
 import { startPresence, stopPresence, publishPosition, isFresh } from "./systems/presence.js";
 import { startGroundDropsSync, stopGroundDropsSync } from "./systems/groundDrops.js";
+import { startRestaurantSync, stopRestaurantSync, notifyRestaurantLeave } from "./systems/restaurantSync.js";
 import { stopCasinoSync, releaseSlotMachine } from "./systems/casino.js";
 import { drawPortrait, setInteractLabel, resetInteractLabel } from "./ui/hud.js";
 import { closeModal } from "./ui/modal.js";
@@ -71,6 +72,7 @@ export function startGame() {
   setInputActive(true);
   startPresence(me);
   startGroundDropsSync();
+  startRestaurantSync();
   initGameAdSign();
   running = true;
   last = performance.now();
@@ -87,6 +89,10 @@ export function stopGame() {
   releaseSlotMachine();
   stopGameAdSign();
   stopGroundDropsSync();
+  if (S.uid && (S.room === "restaurant" || S.diningSeat || S.restaurantOrder)) {
+    notifyRestaurantLeave({ keepalive: true }).catch(() => {});
+  }
+  stopRestaurantSync();
   clearPlayerSeatState(me);
   S.restaurantOrder = null;
   S.room = "world";
