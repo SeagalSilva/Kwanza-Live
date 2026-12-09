@@ -102,6 +102,9 @@ export function buildRtdbGovSnapshot(govState, extra = {}) {
   if (govState.signBannerBroadcast && typeof govState.signBannerBroadcast === "object") {
     snap.signBannerBroadcast = govState.signBannerBroadcast;
   }
+  if (govState.adminBroadcast && typeof govState.adminBroadcast === "object") {
+    snap.adminBroadcast = govState.adminBroadcast;
+  }
   if (govState.billboardAds && typeof govState.billboardAds === "object") {
     snap.billboardAds = govState.billboardAds;
   }

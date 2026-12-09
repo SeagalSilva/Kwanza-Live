@@ -132,6 +132,13 @@ async function maybeHydrateFromRtdb(req) {
     ) {
       dbState.govState.signBannerBroadcast = normalizedRtdb.signBannerBroadcast;
     }
+    if (
+      normalizedRtdb.adminBroadcast &&
+      Number(normalizedRtdb.adminBroadcast.triggeredAt || 0) >
+      Number(dbState.govState.adminBroadcast?.triggeredAt || 0)
+    ) {
+      dbState.govState.adminBroadcast = normalizedRtdb.adminBroadcast;
+    }
     dbState.govState.updatedAt = rtdbUpdatedAt;
     dirty = true;
   }
@@ -583,6 +590,44 @@ router.post("/admin/trigger-banner", async (req, res) => {
   };
 
   dbState.govState.signBannerBroadcast = broadcast;
+  nextGovTimestamp();
+  saveDb();
+
+  await pushGovStateToRtdb(dbState.govState, {
+    idToken: auth.idToken,
+    adminUid: auth.uid || req.body?.uid
+  });
+
+  res.json({
+    success: true,
+    broadcast,
+    govState: dbState.govState
+  });
+});
+
+router.post("/admin/broadcast-notification", async (req, res) => {
+  const auth = await authorizeAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(403).json({ error: auth.error || "Unauthorized admin" });
+  }
+
+  const { title, message } = req.body || {};
+  const cleanTitle = String(title || "Kwanza Live").trim().slice(0, 60);
+  const cleanMsg = String(message || "").trim().slice(0, 250);
+  if (!cleanMsg) {
+    return res.status(400).json({ success: false, error: "Message required" });
+  }
+
+  const triggeredAt = Date.now();
+  const broadcast = {
+    id: `notif_${triggeredAt}_${Math.random().toString(36).slice(2, 7)}`,
+    triggeredAt,
+    title: cleanTitle,
+    message: cleanMsg,
+    byUid: auth.uid || ""
+  };
+
+  dbState.govState.adminBroadcast = broadcast;
   nextGovTimestamp();
   saveDb();
 

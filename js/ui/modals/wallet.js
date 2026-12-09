@@ -5,6 +5,7 @@ import { ALL_CURRENCIES, EXCHANGES, curIcon, money } from "../../data/currencies
 import { exchange, fetchFaucetPayWithdrawState, withdrawUsdcFaucetPay } from "../../systems/economy.js";
 import { buyAdExemption, formatExemptionTime } from "../../systems/ads.js";
 import { AD_EXEMPTION_COST_GOLD } from "../../config.js";
+import { requestNotificationPermission, getNotificationPermission, isNotificationSupported } from "../../systems/notifications.js";
 import { openModal } from "../modal.js";
 
 function fpStatusMeta(status) {
@@ -55,7 +56,7 @@ export function openWallet() {
 
   modalApi = openModal({
     title: () => t("wal.title"),
-    events: ["save", "lang", "adExemptChanged"],
+    events: ["save", "lang", "adExemptChanged", "notifications:changed"],
     shouldRepaint: () => !withdrawing && !isTypingInForm(),
     render(body, api) {
       modalApi = api;
@@ -120,6 +121,12 @@ export function openWallet() {
           <button id="wal-fp-withdraw-btn" type="button" class="btn gold" ${withdrawing || !configured || goldBal < minGold ? "disabled" : ""}>
             ${withdrawing ? esc(t("wal.fpSending")) : esc(t("wal.fpBtn"))}
           </button>
+          ${isNotificationSupported() && getNotificationPermission() !== "granted" ? `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:rgba(245,197,24,0.08);border:1px solid rgba(245,197,24,0.3);border-radius:10px;font-size:12px;">
+              <span class="muted" style="line-height:1.3;">${esc(t("notif.walletHint"))}</span>
+              <button id="wal-notif-btn" type="button" class="btn alt small">${esc(t("notif.enableBtn"))}</button>
+            </div>
+          ` : ""}
           <div style="margin-top:4px; display:grid; gap:6px;">
             <div class="muted" style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;">
               ${esc(t("wal.fpHistoryTitle"))}
@@ -193,6 +200,12 @@ export function openWallet() {
       }
 
       body.onclick = async (e) => {
+        const walNotifBtn = e.target.closest("#wal-notif-btn");
+        if (walNotifBtn) {
+          await requestNotificationPermission();
+          api.repaint();
+          return;
+        }
         const b = e.target.closest("[data-from]");
         if (b && !b.disabled) { exchange(b.dataset.from, b.dataset.to); return; }
         const vipBtn = e.target.closest("#wal-buy-vip-btn");

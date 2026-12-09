@@ -126,10 +126,10 @@ function scheduleAdaptivePoll() {
   const inArea = isInRestaurantArea();
   const waiterOutdoors = latestSnapshot?.waiter?.location === "world";
   const sseFreshMs = Date.now() - lastSseMessageAt;
-  const sseHealthy = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && sseFreshMs < 950);
+  const sseHealthy = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && sseFreshMs < 900);
   const delayMs = inArea
-    ? (sseHealthy ? 1500 : 220)
-    : (waiterOutdoors ? (sseHealthy ? 1100 : 260) : (sseHealthy ? 2500 : 850));
+    ? (sseHealthy ? 900 : 180)
+    : (waiterOutdoors ? (sseHealthy ? 900 : 200) : (sseHealthy ? 2500 : 850));
 
   pollTimer = setTimeout(async () => {
     pollTimer = null;

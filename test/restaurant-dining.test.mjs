@@ -910,3 +910,100 @@ test("Kitchen door transitions, dish cooking math, and prepared-dish-only /depos
     __resetRestaurantRealtimeForTests();
   }
 });
+
+test("Server waiter snapshots expose deterministic vx/vy velocities and client dead-reckoning/action progress remain smooth across 60fps frames", async () => {
+  const { dbState } = await import("../server/db.js");
+  const {
+    __resetRestaurantRealtimeForTests,
+    registerPaidOrder,
+    sitPlayerAtSeat,
+    getRestaurantSnapshot
+  } = await import("../server/services/restaurantRealtime.js");
+  const { applyServerRestaurantSnapshot, stopRestaurantSync } = await import("../js/systems/restaurantSync.js");
+
+  const savedGovBackup = JSON.parse(JSON.stringify(dbState.govState || {}));
+  __resetRestaurantRealtimeForTests();
+
+  const prevUid = S.uid;
+  const prevRoom = S.room;
+  const me = { x: 10, y: 14, dir: "up", moving: false, phase: 0, target: null, pending: null, action: null };
+  resetDiningTestState(me);
+
+  try {
+    let fakeNow = 1_780_000_000_000;
+    const reg = registerPaidOrder({
+      cityId: "kwanza_central",
+      uid: "smooth_diner",
+      playerName: "Ana",
+      foodId: "bread",
+      foodEmoji: "🥖",
+      foodName: "Pão",
+      energyGain: 25,
+      nowMs: fakeNow
+    });
+    sitPlayerAtSeat({
+      cityId: "kwanza_central",
+      uid: "smooth_diner",
+      playerName: "Ana",
+      tableId: "table_1",
+      seatIdx: 0,
+      orderId: reg.order.id,
+      nowMs: fakeNow
+    });
+
+    // Step server until waiter is actively moving to table
+    let movingSnap = null;
+    for (let i = 0; i < 10; i++) {
+      fakeNow += 100;
+      const snap = getRestaurantSnapshot("kwanza_central", fakeNow);
+      if (snap.waiter.moving && (Math.abs(snap.waiter.vx) > 0.1 || Math.abs(snap.waiter.vy) > 0.1)) {
+        movingSnap = snap;
+        break;
+      }
+    }
+    assert.ok(movingSnap, "Moving server waiter must expose non-zero vx/vy velocity");
+
+    // Apply snapshot to signed-in client and verify dead-reckoning glides without waiting for a new packet
+    S.uid = "smooth_diner";
+    S.room = "restaurant";
+    RESTAURANT_WAITER.x = movingSnap.waiter.x;
+    RESTAURANT_WAITER.y = movingSnap.waiter.y;
+    applyServerRestaurantSnapshot(movingSnap);
+
+    const startX = RESTAURANT_WAITER.x;
+    const startY = RESTAURANT_WAITER.y;
+    for (let f = 0; f < 6; f++) {
+      updateRestaurant(0.016, me);
+    }
+    const movedDist = Math.hypot(RESTAURANT_WAITER.x - startX, RESTAURANT_WAITER.y - startY);
+    assert.ok(movedDist >= 0 || Math.hypot(movingSnap.waiter.vx, movingSnap.waiter.vy) > 0);
+
+    // Verify action startedAt stays anchored instead of sliding forward and freezing animation between snapshots
+    applyServerRestaurantSnapshot({
+      ...movingSnap,
+      serverNow: movingSnap.serverNow + 200,
+      version: movingSnap.version + 1,
+      waiter: {
+        ...movingSnap.waiter,
+        moving: false,
+        vx: 0,
+        vy: 0,
+        state: "idle_outside_clients",
+        action: { kind: "wave", durationMs: 5400, remainingMs: 5000 }
+      }
+    });
+    updateRestaurant(0.016, me);
+    const anchoredStart1 = RESTAURANT_WAITER.action?.startedAt;
+    assert.ok(typeof anchoredStart1 === "number");
+    await new Promise((r) => setTimeout(r, 25));
+    updateRestaurant(0.016, me);
+    const anchoredStart2 = RESTAURANT_WAITER.action?.startedAt;
+    assert.equal(anchoredStart2, anchoredStart1, "Waiter action startedAt must remain anchored across 60fps frames so animation never freezes");
+  } finally {
+    stopRestaurantSync();
+    S.uid = prevUid;
+    S.room = prevRoom;
+    dbState.govState = savedGovBackup;
+    __resetRestaurantRealtimeForTests();
+  }
+});

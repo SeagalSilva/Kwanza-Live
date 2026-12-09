@@ -12,8 +12,10 @@ import {
   adminUpdateMap,
   adminCreateCity,
   adminRenameCity,
-  adminDeleteCity
+  adminDeleteCity,
+  adminBroadcastNotification
 } from "../../systems/government.js";
+import { requestNotificationPermission, getNotificationPermission } from "../../systems/notifications.js";
 import { enterMapEditMode } from "../../world/editor.js";
 import { triggerAdminInterstitial, triggerAdminSignBanner, triggerAdminSignBanner5Min } from "../../systems/ads.js";
 import { openModal } from "../modal.js";
@@ -34,7 +36,7 @@ export function openGovernment() {
 
   openModal({
     title: () => `🏛️ ${t("place.government")}`,
-    events: ["lang"],
+    events: ["lang", "notifications:changed"],
     async render(body, api) {
       const seq = ++renderSeq;
       if (!cachedState) {
@@ -57,6 +59,14 @@ export function openGovernment() {
 
       body.innerHTML = `
         <div style="display: flex; flex-direction: column; gap: 14px;">
+          <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 8px;">
+            <h3 style="margin: 0; font-size: 14px;">🔔 ${esc(t("notif.cardTitle"))}</h3>
+            <p class="muted" style="font-size: 12px; margin: 0;">${esc(t("notif.cardDesc"))}</p>
+            <button id="notif-enable-btn" class="btn gold small" type="button">
+              ${getNotificationPermission() === "granted" ? "✅ " + esc(t("notif.enabled")) : esc(t("notif.enableBtn"))}
+            </button>
+          </div>
+
           <div style="background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-align: center;">
             <div style="font-size: 36px; margin-bottom: 4px;">👑</div>
             <span class="muted" style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em;">${esc(t("gov.presidentTitle"))}</span>
@@ -156,6 +166,18 @@ export function openGovernment() {
                 `).join("")}
               </div>
               <div style="display: grid; gap: 6px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px;">
+                <label style="font-size: 12px; color: var(--gold); font-weight: 700;">📢 ${esc(t("notif.adminTitle"))}</label>
+                <p class="muted" style="font-size: 11px; margin: 0;">${esc(t("notif.adminDesc"))}</p>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                  <button id="admin-preset-withdraw" class="btn alt small" type="button">${esc(t("notif.presetWithdrawBtn"))}</button>
+                  <button id="admin-preset-entry" class="btn alt small" type="button">${esc(t("notif.presetEntryBtn"))}</button>
+                </div>
+                <input id="admin-notif-title" type="text" maxlength="60" placeholder="${esc(t("notif.adminTitlePh"))}" />
+                <textarea id="admin-notif-msg" rows="2" maxlength="250" placeholder="${esc(t("notif.adminMsgPh"))}"></textarea>
+                <button id="admin-send-notif-btn" class="btn gold small" type="button">${esc(t("notif.adminSendBtn"))}</button>
+              </div>
+
+              <div style="display: grid; gap: 6px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px;">
                 <label style="font-size: 12px; margin: 0;">🪧 ${esc(t("gov.adBannerTestLabel"))}</label>
                 <p class="muted" style="font-size: 11px; margin: 0; line-height: 1.35;">${esc(t("gov.adBannerTestDesc"))}</p>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -182,6 +204,47 @@ export function openGovernment() {
             if (btn && btn.isConnected) btn.disabled = false;
           }
         };
+
+        const notifBtn = e.target.closest("#notif-enable-btn");
+        if (notifBtn) {
+          await requestNotificationPermission();
+          api.repaint();
+          return;
+        }
+
+        if (e.target.closest("#admin-preset-withdraw")) {
+          const tInp = body.querySelector("#admin-notif-title");
+          const mInp = body.querySelector("#admin-notif-msg");
+          if (tInp) tInp.value = t("notif.reminderWithdrawTitle");
+          if (mInp) mInp.value = t("notif.reminderWithdrawBody");
+          return;
+        }
+
+        if (e.target.closest("#admin-preset-entry")) {
+          const tInp = body.querySelector("#admin-notif-title");
+          const mInp = body.querySelector("#admin-notif-msg");
+          if (tInp) tInp.value = t("notif.reminderEntryTitle");
+          if (mInp) mInp.value = t("notif.reminderEntryBody");
+          return;
+        }
+
+        const sendNotifBtn = e.target.closest("#admin-send-notif-btn");
+        if (sendNotifBtn) {
+          const title = body.querySelector("#admin-notif-title")?.value.trim() || "";
+          const msg = body.querySelector("#admin-notif-msg")?.value.trim() || "";
+          if (!msg) {
+            toast(t("msg.error"), "bad");
+            return;
+          }
+          const ok = await runAction(sendNotifBtn, () => adminBroadcastNotification(title || "Kwanza Live", msg));
+          if (ok) {
+            const tInp = body.querySelector("#admin-notif-title");
+            const mInp = body.querySelector("#admin-notif-msg");
+            if (tInp) tInp.value = "";
+            if (mInp) mInp.value = "";
+          }
+          return;
+        }
 
         const voteBtn = e.target.closest("[data-vote]");
         if (voteBtn) {

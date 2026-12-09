@@ -13,6 +13,7 @@ import { syncMarketConfigFromServer, applyServerMarketIfChanged } from "./econom
 import { handleServerBannerBroadcast } from "./adSign.js";
 import { publishCityPresence } from "./presence.js";
 import { forceRestaurantSyncNow } from "./restaurantSync.js";
+import { checkAndTriggerBroadcast } from "./notifications.js";
 
 const ADMIN_EMAIL = "seagalsilva@gmail.com";
 
@@ -55,6 +56,7 @@ function sanitizeRtdbGovState(state) {
     cityMaps: state.cityMaps && typeof state.cityMaps === "object" ? state.cityMaps : {},
     mapConfig: state.mapConfig && typeof state.mapConfig === "object" ? state.mapConfig : null,
     signBannerBroadcast: state.signBannerBroadcast && typeof state.signBannerBroadcast === "object" ? state.signBannerBroadcast : null,
+    adminBroadcast: state.adminBroadcast && typeof state.adminBroadcast === "object" ? state.adminBroadcast : null,
     updatedAt: Number(state.updatedAt) || Date.now(),
     mapUpdatedAt: Number(state.mapUpdatedAt) || Number(state.updatedAt) || Date.now()
   }));
@@ -262,6 +264,9 @@ export async function getGovernmentState({ skipSyncGuard = false } = {}) {
     const finalData = await reconcileGovStateWithRtdb(data);
     if (finalData?.signBannerBroadcast && typeof finalData.signBannerBroadcast === "object") {
       handleServerBannerBroadcast(finalData.signBannerBroadcast);
+    }
+    if (finalData?.adminBroadcast && typeof finalData.adminBroadcast === "object") {
+      checkAndTriggerBroadcast(finalData);
     }
     if (skipSyncGuard || (!isDraggingMapItem() && pendingAdminWrites === 0)) {
       applyServerMapIfChanged(finalData);
@@ -522,5 +527,32 @@ export async function adminDeleteCity(cityId) {
     return false;
   } finally {
     pendingAdminWrites = Math.max(0, pendingAdminWrites - 1);
+  }
+}
+
+export async function adminBroadcastNotification(title, message) {
+  if (!isAdmin()) {
+    toast(t("gov.adminOnly"), "bad");
+    return false;
+  }
+  try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
+    const res = await fetch("/api/government/admin/broadcast-notification", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        adminEmail: S.user.email,
+        uid: S.uid,
+        title,
+        message
+      })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) throw new Error(data?.error || "Broadcast failed");
+    toast(t("notif.sentSuccess"), "good", 4000);
+    return data;
+  } catch (err) {
+    toast(err?.message || t("msg.error"), "bad");
+    return false;
   }
 }

@@ -104,7 +104,7 @@ if (process.env.VERCEL !== "1") {
     } catch (err) {
       console.warn("[restaurant] Realtime tick error:", err?.message || err);
     }
-  }, 125).unref();
+  }, 100).unref();
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Kwanza Live dev server running at http://0.0.0.0:${PORT}`);

@@ -9,6 +9,7 @@ import { toast } from "../ui/toast.js";
 import { commit, savePath } from "../systems/db.js";
 import {
   getLatestRestaurantSnapshot,
+  getLatestRestaurantReceivedAt,
   applyServerRestaurantSnapshot,
   forceRestaurantSyncNow,
   notifyRestaurantSit,
@@ -74,6 +75,8 @@ export const RESTAURANT_WAITER = {
   location: "restaurant", // "restaurant" | "world"
   x: 7.0,
   y: 5.2,
+  vx: 0,
+  vy: 0,
   dir: "right",
   moving: false,
   phase: 0,
@@ -630,20 +633,31 @@ function startNextIdleRoutine() {
 function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
   const sw = snap.waiter;
   if (sw) {
+    const recvAt = getLatestRestaurantReceivedAt() || nowMs;
+    const extrapSec = sw.moving ? Math.max(0, Math.min(0.32, (nowMs - recvAt) / 1000)) : 0;
+    const vx = sw.moving ? (Number(sw.vx) || 0) : 0;
+    const vy = sw.moving ? (Number(sw.vy) || 0) : 0;
+    const targetX = sw.x + vx * extrapSec;
+    const targetY = sw.y + vy * extrapSec;
+
     if (sw.location !== RESTAURANT_WAITER.location || Math.hypot(sw.x - RESTAURANT_WAITER.x, sw.y - RESTAURANT_WAITER.y) > 6.5) {
       RESTAURANT_WAITER.location = sw.location;
       RESTAURANT_WAITER.x = sw.x;
       RESTAURANT_WAITER.y = sw.y;
     } else {
-      const k = Math.min(1, dt * 15);
-      RESTAURANT_WAITER.x += (sw.x - RESTAURANT_WAITER.x) * k;
-      RESTAURANT_WAITER.y += (sw.y - RESTAURANT_WAITER.y) * k;
+      const rate = sw.moving ? 16 : 20;
+      const k = 1 - Math.exp(-rate * Math.max(0, dt));
+      RESTAURANT_WAITER.x += (targetX - RESTAURANT_WAITER.x) * k;
+      RESTAURANT_WAITER.y += (targetY - RESTAURANT_WAITER.y) * k;
     }
+    RESTAURANT_WAITER.vx = vx;
+    RESTAURANT_WAITER.vy = vy;
     RESTAURANT_WAITER.dir = sw.dir || "down";
-    RESTAURANT_WAITER.moving = Boolean(sw.moving) || Math.hypot(sw.x - RESTAURANT_WAITER.x, sw.y - RESTAURANT_WAITER.y) > 0.04;
+    const residualDist = Math.hypot(targetX - RESTAURANT_WAITER.x, targetY - RESTAURANT_WAITER.y);
+    RESTAURANT_WAITER.moving = Boolean(sw.moving) || residualDist > 0.08;
     if (RESTAURANT_WAITER.moving) RESTAURANT_WAITER.phase += dt * 9.5;
     else if (sw.waiterTool) RESTAURANT_WAITER.phase += dt * 2.8;
-    else RESTAURANT_WAITER.phase = sw.phase || RESTAURANT_WAITER.phase;
+    else RESTAURANT_WAITER.phase += dt * 0.7;
 
     RESTAURANT_WAITER.state = sw.state || "idle";
     RESTAURANT_WAITER.subPhase = sw.subPhase || null;
@@ -659,10 +673,13 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
     RESTAURANT_WAITER.activeOrderId = sw.activeOrderId || null;
 
     if (sw.action && sw.action.remainingMs > 0) {
-      const elapsedMs = Math.max(0, sw.action.durationMs - sw.action.remainingMs);
+      const elapsedAtRecvMs = Math.max(0, sw.action.durationMs - sw.action.remainingMs);
+      const anchoredStart = recvAt - elapsedAtRecvMs;
+      const cur = RESTAURANT_WAITER.action;
+      const sameAction = cur && cur.kind === sw.action.kind && cur.durationMs === sw.action.durationMs && Math.abs(cur.startedAt - anchoredStart) < 450;
       RESTAURANT_WAITER.action = {
         kind: sw.action.kind,
-        startedAt: nowMs - elapsedMs,
+        startedAt: sameAction ? cur.startedAt : anchoredStart,
         durationMs: sw.action.durationMs
       };
     } else {
@@ -670,9 +687,13 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
     }
 
     if (sw.bubbleKey && sw.bubbleRemainingMs > 0) {
+      const anchoredExpire = recvAt + sw.bubbleRemainingMs;
+      const curB = RESTAURANT_WAITER.bubble;
+      const txt = t(sw.bubbleKey);
+      const sameBubble = curB && curB.text === txt && Math.abs(curB.expiresAt - anchoredExpire) < 450;
       RESTAURANT_WAITER.bubble = {
-        text: t(sw.bubbleKey),
-        expiresAt: nowMs + sw.bubbleRemainingMs
+        text: txt,
+        expiresAt: sameBubble ? curB.expiresAt : anchoredExpire
       };
     } else if (RESTAURANT_WAITER.bubble && RESTAURANT_WAITER.bubble.expiresAt <= nowMs) {
       RESTAURANT_WAITER.bubble = null;
@@ -1383,7 +1404,7 @@ function drawWaiterEntity(ctx, nowMs, time) {
 
   drawCharacter(ctx, wx, wy, RESTAURANT_WAITER.look, {
     dir: RESTAURANT_WAITER.dir,
-    phase: RESTAURANT_WAITER.moving ? RESTAURANT_WAITER.phase : (RESTAURANT_WAITER.waiterTool ? RESTAURANT_WAITER.phase : time * 0.7),
+    phase: RESTAURANT_WAITER.phase,
     moving: RESTAURANT_WAITER.moving,
     action: activeAct,
     emotion: wEmotion,

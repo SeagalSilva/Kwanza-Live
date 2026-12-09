@@ -1669,7 +1669,35 @@ export default {
   "tut.room.goldenBadge": "REGRA DE OURO",
   "tut.room.dontShowAgain": "Não exibir automaticamente de novo",
   "tut.room.openGuide": "Ver Guia Completo",
-  "tut.room.gotIt": "Entendi, vamos a isso!"
+  "tut.room.gotIt": "Entendi, vamos a isso!",
+
+  "notif.enableBtn": "🔔 Ativar Notificações",
+  "notif.enabled": "Notificações Ativadas",
+  "notif.unsupported": "O seu navegador não suporta notificações.",
+  "notif.grantedToast": "Notificações do navegador ativadas com sucesso!",
+  "notif.deniedToast": "Permissão de notificações recusada no navegador.",
+  "notif.errorToast": "Erro ao ativar notificações.",
+  "notif.welcomeTitle": "Kwanza Live",
+  "notif.welcomeBody": "Notificações ativadas! Avisaremos sobre saques e novidades do jogo.",
+  "notif.reminderEntryTitle": "Volte para Kwanza Live!",
+  "notif.reminderEntryBody": "Os seus trabalhadores e colheitas esperam por si. Entre agora para faturar!",
+  "notif.reminderWithdrawTitle": "Saques e Recompensas",
+  "notif.reminderWithdrawBody": "Lembre-se de solicitar o seu saque em ouro na Carteira / FaucetPay e depositar na Pool!",
+  "notif.adminTitle": "Enviar Notificação Push (Admin)",
+  "notif.adminDesc": "Envie uma notificação direta para o dispositivo de todos os jogadores.",
+  "notif.adminTitlePh": "Título da Notificação",
+  "notif.adminMsgPh": "Ex: Novo turno de pool ativo e saques liberados!",
+  "notif.adminSendBtn": "📤 Enviar Notificação para Todos",
+  "notif.sentSuccess": "Notificação enviada com sucesso para todos os jogadores!",
+  "notif.adminAlertTitle": "Aviso do Administrador",
+  "notif.adminAlertBody": "Nova mensagem importante do administrador do jogo.",
+  "notif.cardTitle": "Notificações do Dispositivo",
+  "notif.cardDesc": "Receba lembretes de saques em ouro e avisos para entrar no jogo diretamente no seu navegador.",
+  "notif.promptShort": "Ative alertas de saques em ouro, novidades do Admin e lembretes para entrar no jogo.",
+  "notif.allowBtn": "Ativar",
+  "notif.presetWithdrawBtn": "💰 Lembrete de Saques",
+  "notif.presetEntryBtn": "🎮 Lembrete de Entrar",
+  "notif.walletHint": "Ative notificações para ser lembrado dos seus saques em ouro."
 };
 
 

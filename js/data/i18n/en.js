@@ -1669,7 +1669,35 @@ export default {
   "tut.room.goldenBadge": "GOLDEN RULE",
   "tut.room.dontShowAgain": "Don't show automatically again",
   "tut.room.openGuide": "View Full Guide",
-  "tut.room.gotIt": "Got it, let's play!"
+  "tut.room.gotIt": "Got it, let's play!",
+
+  "notif.enableBtn": "🔔 Enable Notifications",
+  "notif.enabled": "Notifications Enabled",
+  "notif.unsupported": "Your browser does not support notifications.",
+  "notif.grantedToast": "Browser notifications successfully enabled!",
+  "notif.deniedToast": "Browser notification permission denied.",
+  "notif.errorToast": "Error enabling notifications.",
+  "notif.welcomeTitle": "Kwanza Live",
+  "notif.welcomeBody": "Notifications enabled! We'll remind you of withdrawals and game updates.",
+  "notif.reminderEntryTitle": "Return to Kwanza Live!",
+  "notif.reminderEntryBody": "Your workers and crops are waiting. Enter now to earn!",
+  "notif.reminderWithdrawTitle": "Withdrawals & Rewards",
+  "notif.reminderWithdrawBody": "Remember to request your gold withdrawal in Wallet / FaucetPay and deposit in Pool!",
+  "notif.adminTitle": "Send Push Notification (Admin)",
+  "notif.adminDesc": "Send a direct notification to the device of all players.",
+  "notif.adminTitlePh": "Notification Title",
+  "notif.adminMsgPh": "E.g.: New pool shift active and withdrawals open!",
+  "notif.adminSendBtn": "📤 Broadcast Notification to All",
+  "notif.sentSuccess": "Notification successfully sent to all players!",
+  "notif.adminAlertTitle": "Administrator Notice",
+  "notif.adminAlertBody": "Important new message from game admin.",
+  "notif.cardTitle": "Device Notifications",
+  "notif.cardDesc": "Receive gold withdrawal reminders and prompts to return to the game directly in your browser.",
+  "notif.promptShort": "Enable alerts for gold withdrawals, Admin notices, and game reminders.",
+  "notif.allowBtn": "Enable",
+  "notif.presetWithdrawBtn": "💰 Withdrawal Reminder",
+  "notif.presetEntryBtn": "🎮 Return Reminder",
+  "notif.walletHint": "Enable notifications to get reminded about your gold withdrawals."
 };
 
 

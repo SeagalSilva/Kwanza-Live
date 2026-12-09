@@ -23,6 +23,7 @@ import { startRewardsSync, stopRewardsSync } from "./systems/rewards.js";
 import { restorePendingPtcOnEnter } from "./systems/ptc.js";
 import { openPtcTasksModal } from "./ui/modals/ptcTasks.js";
 import { maybeAutoStartTutorial, closeTutorial, setTutorialPlayer } from "./ui/tutorial.js";
+import { initClientNotifications, stopClientNotifications } from "./systems/notifications.js";
 import { me } from "./world/player.js";
 
 let hudReady = false;
@@ -40,6 +41,7 @@ setTimeout(() => {
 
 function teardown() {
   closeTutorial({ keepProgress: true });
+  stopClientNotifications();
   stopGame();
   stopAdScheduler();
   stopMailSync();
@@ -95,6 +97,9 @@ async function enterGame() {
   } catch (_) {}
   try {
     restorePendingPtcOnEnter(openPtcTasksModal);
+  } catch (_) {}
+  try {
+    initClientNotifications();
   } catch (_) {}
 }
 

@@ -90,6 +90,8 @@ function createInitialWaiter() {
     location: "restaurant", // "restaurant" | "world"
     x: 7.0,
     y: 5.2,
+    vx: 0,
+    vy: 0,
     dir: "right",
     moving: false,
     phase: 0,
@@ -172,12 +174,18 @@ function moveWaiterToward(waiter, tx, ty, speed, dt) {
   if (dist <= 0.14) {
     waiter.x = tx;
     waiter.y = ty;
+    waiter.vx = 0;
+    waiter.vy = 0;
     waiter.moving = false;
     return true;
   }
+  const nx = dx / dist;
+  const ny = dy / dist;
   const step = Math.min(dist, speed * dt);
-  waiter.x += (dx / dist) * step;
-  waiter.y += (dy / dist) * step;
+  waiter.x += nx * step;
+  waiter.y += ny * step;
+  waiter.vx = nx * speed;
+  waiter.vy = ny * speed;
   waiter.dir = dir8FromVector(dx, dy, waiter.dir);
   waiter.moving = true;
   waiter.phase += dt * 9.5;
@@ -188,6 +196,8 @@ function followWaypoints(waiter, dt, speed = 3.3) {
   const wps = waiter.waypoints;
   if (!wps || wps.length === 0) {
     waiter.moving = false;
+    waiter.vx = 0;
+    waiter.vy = 0;
     return true;
   }
   const wp = wps[0];
@@ -195,6 +205,8 @@ function followWaypoints(waiter, dt, speed = 3.3) {
     waiter.location = wp.location;
     waiter.x = wp.x;
     waiter.y = wp.y;
+    waiter.vx = 0;
+    waiter.vy = 0;
     waiter.stalledSec = 0;
     wps.shift();
     return wps.length === 0;
@@ -622,7 +634,10 @@ function stepCity(city, dt, nowMs) {
       return true;
     }
     w.moving = false;
+    w.vx = 0;
+    w.vy = 0;
     w.dir = "up";
+    w.phase += dt * 2.5;
     w.taskTimer = Math.max(0, w.taskTimer - dt);
     active.kitchenRemaining = w.taskTimer;
     if (w.taskTimer <= 0) {
@@ -751,6 +766,8 @@ function stepCity(city, dt, nowMs) {
   // 5. Autonomous Idle Routines (Counter, Manager Chat, Notes, Call Clients Outside, Fetch River Water)
   if (w.state === "idle") {
     w.moving = false;
+    w.vx = 0;
+    w.vy = 0;
     w.idleCooldown -= dt;
     if (w.idleCooldown <= 0) {
       startNextIdleRoutine(city, nowMs, worldMap);
@@ -1004,6 +1021,8 @@ export function getRestaurantSnapshot(cityId, nowMs = Date.now()) {
       location: w.location,
       x: Math.round(w.x * 1000) / 1000,
       y: Math.round(w.y * 1000) / 1000,
+      vx: w.moving ? Math.round((Number(w.vx) || 0) * 1000) / 1000 : 0,
+      vy: w.moving ? Math.round((Number(w.vy) || 0) * 1000) / 1000 : 0,
       dir: w.dir,
       moving: Boolean(w.moving),
       phase: Math.round(w.phase * 100) / 100,

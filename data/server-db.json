@@ -3,7 +3,7 @@
   "nextMsgId": 9,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [
@@ -213,6 +213,18 @@
       "dailyReadyToClaimBronze": 0,
       "dailyHistory": [
         {
+          "date": "2026-12-08",
+          "rank": 1,
+          "participantsCount": 8,
+          "points": 2380,
+          "bronzeEarned": 95,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": true,
+          "claimedAt": 1796798495205
+        },
+        {
           "date": "2026-12-07",
           "rank": 1,
           "participantsCount": 21,
@@ -374,7 +386,12 @@
         "998142": 1796666198960,
         "998149": 1796670458121,
         "998150": 1796673509343,
-        "998176": 1796723720247
+        "998176": 1796723720247,
+        "998194": 1796751113827,
+        "998195": 1796753684278,
+        "998197": 1796757129449,
+        "998199": 1796798495205,
+        "998222": 1796801440829
       },
       "pendingShiftClaims": {},
       "claimedDailyDates": {
@@ -387,7 +404,8 @@
         "2026-12-04": 1796486537649,
         "2026-12-05": 1796515345906,
         "2026-12-06": 1796643085991,
-        "2026-12-07": 1796700505560
+        "2026-12-07": 1796700505560,
+        "2026-12-08": 1796798495205
       },
       "pendingDailyClaims": {},
       "updatedAt": 1796650316633,
@@ -395,7 +413,7 @@
       "legacyShiftSurplusBronze": 0
     },
     "test_u1": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 1,
       "history": [
@@ -431,7 +449,7 @@
       "pendingShiftClaims": {}
     },
     "test_u2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -467,7 +485,7 @@
       "pendingShiftClaims": {}
     },
     "verify_test_1795687203096": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -496,8 +514,8 @@
       "firstDepositedAt": 0
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
-      "cycleId": 998191,
-      "depositedPP": 0,
+      "cycleId": 998224,
+      "depositedPP": 768,
       "readyToClaimBronze": 34,
       "history": [
         {
@@ -649,7 +667,7 @@
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 0,
+      "dailyReadyToClaimBronze": 78,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {
@@ -660,6 +678,18 @@
         "2026-12-07": 1796724871317
       },
       "dailyHistory": [
+        {
+          "date": "2026-12-08",
+          "rank": 2,
+          "participantsCount": 8,
+          "points": 1958,
+          "bronzeEarned": 78,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": false,
+          "claimedAt": null
+        },
         {
           "date": "2026-12-07",
           "rank": 2,
@@ -722,10 +752,10 @@
         }
       ],
       "name": "Gojo",
-      "firstDepositedAt": 0
+      "firstDepositedAt": 1796803233725
     },
     "eipEfVcgkyVCZTRLoG2NZ84FSpA2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 942,
       "history": [
@@ -806,7 +836,7 @@
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 866,
+      "dailyReadyToClaimBronze": 840,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
@@ -846,27 +876,15 @@
           "settledAt": 1796256000000,
           "claimed": false,
           "claimedAt": null
-        },
-        {
-          "date": "2026-12-01",
-          "rank": 2,
-          "participantsCount": 3,
-          "points": 650,
-          "bronzeEarned": 26,
-          "inTop": true,
-          "tier": "under11",
-          "settledAt": 1796169600000,
-          "claimed": false,
-          "claimedAt": null
         }
       ],
       "name": "KennyCosta",
       "firstDepositedAt": 0
     },
     "nVgbe3bGEQRgDSkyk5zt2p4XJNG3": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
-      "readyToClaimBronze": 529,
+      "readyToClaimBronze": 318,
       "history": [
         {
           "cycleId": 997970,
@@ -883,21 +901,13 @@
           "completedAt": 1796225400000,
           "claimed": false,
           "claimedAt": null
-        },
-        {
-          "cycleId": 997873,
-          "depositedPP": 4224,
-          "bronzeEarned": 211,
-          "completedAt": 1796173200000,
-          "claimed": false,
-          "claimedAt": null
         }
       ],
       "claimedShiftCycles": {},
       "pendingTx": {},
       "pendingClaim": null,
       "pendingShiftClaims": {},
-      "dailyReadyToClaimBronze": 989,
+      "dailyReadyToClaimBronze": 926,
       "pendingDailyClaim": null,
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
@@ -937,25 +947,13 @@
           "settledAt": 1796256000000,
           "claimed": false,
           "claimedAt": null
-        },
-        {
-          "date": "2026-12-01",
-          "rank": 2,
-          "participantsCount": 4,
-          "points": 1583,
-          "bronzeEarned": 63,
-          "inTop": true,
-          "tier": "under11",
-          "settledAt": 1796169600000,
-          "claimed": false,
-          "claimedAt": null
         }
       ],
       "name": "EmersonLopes",
       "firstDepositedAt": 0
     },
     "NiwjrT5WAfZUtEf2uug0vftdtWv2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -985,7 +983,7 @@
       "name": "IsraelNeto"
     },
     "unk1mPzlBfdNX99EcomgXXrBKvS2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1039,7 +1037,7 @@
       "firstDepositedAt": 0
     },
     "ZLwvIS9SugaIJP2rK6i7kwcp4GI3": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 112,
       "history": [
@@ -1078,7 +1076,7 @@
       "firstDepositedAt": 0
     },
     "XDluxhq4YkemLmwpCkoNa6HlFiF3": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1094,7 +1092,7 @@
       "firstDepositedAt": 0
     },
     "YRpRQWlGMJXQfsisevlpjjr1n5M2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1110,7 +1108,7 @@
       "firstDepositedAt": 0
     },
     "GS31Jm095hciw9uRYWW3y1j7AKs1": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 5,
       "history": [
@@ -1149,7 +1147,7 @@
       "firstDepositedAt": 0
     },
     "fb15B2VlyzWM3Yl3XikLtRKyFtW2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 2,
       "history": [
@@ -1188,7 +1186,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796323171757": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1211,7 +1209,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796323171787": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1227,7 +1225,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796307493482": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1256,7 +1254,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796309504220": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1285,7 +1283,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796310067805": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1314,7 +1312,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796311398561": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1343,7 +1341,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796312169971": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1372,7 +1370,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796313147282": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1401,7 +1399,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796313167382": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1430,7 +1428,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796313883825": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1459,7 +1457,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796316010287": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1488,7 +1486,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796316293078": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1517,7 +1515,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796317113886": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1546,7 +1544,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796319973800": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1575,7 +1573,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796323171425": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1604,7 +1602,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796382524456": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1627,7 +1625,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796382524486": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1643,7 +1641,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796382957056": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1666,7 +1664,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796382957091": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1682,7 +1680,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796383728001": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1705,7 +1703,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796383728033": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1721,7 +1719,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796382524125": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1750,7 +1748,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796382956729": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1779,7 +1777,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796383727679": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1808,7 +1806,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796479942631": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1831,7 +1829,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796479942662": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1847,7 +1845,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796481977659": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1870,7 +1868,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796481977692": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1886,7 +1884,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796482003034": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1909,7 +1907,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796482003070": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1925,7 +1923,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796482036691": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1948,7 +1946,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796482036735": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1964,7 +1962,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796482063787": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -1987,7 +1985,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796482063822": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2003,7 +2001,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796490002154": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2026,7 +2024,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796490002184": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2042,7 +2040,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796494170018": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2065,7 +2063,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796494170051": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2081,7 +2079,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796494652614": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2104,7 +2102,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796494652644": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2120,7 +2118,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796494827386": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2143,7 +2141,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796494827431": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2159,7 +2157,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796496266782": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2182,7 +2180,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796496266814": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2198,7 +2196,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796503079461": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2221,7 +2219,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796503079494": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2237,7 +2235,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796506373083": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2260,7 +2258,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796506373119": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2276,7 +2274,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796510820145": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2299,7 +2297,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796510820183": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2315,7 +2313,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796511717630": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2338,7 +2336,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796511717669": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2354,7 +2352,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796479942309": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2383,7 +2381,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796481977310": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2412,7 +2410,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796482002647": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2441,7 +2439,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796482036315": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2470,7 +2468,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796482063436": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2499,7 +2497,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796490001828": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2528,7 +2526,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796494169716": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2557,7 +2555,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796494652307": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2586,7 +2584,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796494827035": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2615,7 +2613,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796496266463": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2644,7 +2642,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796503079138": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2673,7 +2671,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796506372742": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2702,7 +2700,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796510819822": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2731,7 +2729,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796511717267": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2760,7 +2758,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796554639105": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2783,7 +2781,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796554639139": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2799,7 +2797,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796559371301": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2822,7 +2820,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796559371349": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2838,7 +2836,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796559586559": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2861,7 +2859,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796559586596": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2877,7 +2875,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796563227116": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2900,7 +2898,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796563227152": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2916,7 +2914,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796567722856": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2939,7 +2937,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796567722894": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2955,7 +2953,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796567743120": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2978,7 +2976,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796567743162": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -2994,7 +2992,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796569470683": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3017,7 +3015,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796569470725": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3033,7 +3031,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796554638767": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3062,7 +3060,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796559370918": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3091,7 +3089,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796559586135": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3120,7 +3118,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796563226767": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3149,7 +3147,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796567722535": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3178,7 +3176,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796567742801": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3207,7 +3205,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796569470332": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3236,7 +3234,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796642088540": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3259,7 +3257,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796642088575": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3275,7 +3273,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796643028961": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3298,7 +3296,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796643029005": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3314,7 +3312,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796643081579": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3337,7 +3335,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796643081620": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3353,7 +3351,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796643100160": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3376,7 +3374,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796643100206": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3392,7 +3390,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796643123501": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3415,7 +3413,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796643123538": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3431,7 +3429,7 @@
       "firstDepositedAt": 0
     },
     "XLrvUqb4b2e44DtPJpkufvBCsLI2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3447,7 +3445,7 @@
       "firstDepositedAt": 0
     },
     "kdyzFmG0OzQ9AlVXxggf3gWbOW32": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3477,7 +3475,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796643862345": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3500,7 +3498,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796643862375": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3516,7 +3514,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796643879856": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3539,7 +3537,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796643879886": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3555,7 +3553,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796644690766": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3578,7 +3576,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796644690820": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3594,7 +3592,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796645317834": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3617,7 +3615,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796645317877": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3633,7 +3631,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796645345380": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3656,7 +3654,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796645345429": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3672,7 +3670,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796645976662": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3695,7 +3693,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796645976704": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3711,7 +3709,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796647541699": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3734,7 +3732,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796647541736": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3750,7 +3748,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796647553990": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3773,7 +3771,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796647554024": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3789,7 +3787,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796647597900": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3812,7 +3810,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796647597932": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3828,7 +3826,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796647611309": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3851,7 +3849,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796647611347": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3867,7 +3865,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796647654112": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3890,7 +3888,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796647654157": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3906,7 +3904,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796647693641": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3929,7 +3927,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796647693676": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3945,7 +3943,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796650587924": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3968,7 +3966,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796650587968": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -3984,7 +3982,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796642088199": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4013,7 +4011,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796643028655": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4042,7 +4040,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796643081260": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4071,7 +4069,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796643099796": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4100,7 +4098,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796643123182": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4129,7 +4127,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796643862058": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4158,7 +4156,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796643879574": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4187,7 +4185,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796644690407": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4216,7 +4214,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796645317494": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4245,7 +4243,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796645345041": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4274,7 +4272,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796645976357": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4303,7 +4301,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796647541388": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4332,7 +4330,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796647553689": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4361,7 +4359,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796647597581": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4390,7 +4388,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796647611000": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4419,7 +4417,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796647653748": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4448,7 +4446,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796647693317": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4477,7 +4475,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796650587563": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4506,7 +4504,7 @@
       "firstDepositedAt": 0
     },
     "u_gm_cap_1796647624018": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4535,7 +4533,7 @@
       "firstDepositedAt": 0
     },
     "yniwqQWNgdNlQiLMh15ynvhuN5Q2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 6,
       "history": [
@@ -4574,7 +4572,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796724268278": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4597,7 +4595,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796724268336": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4613,7 +4611,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796729267131": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4636,7 +4634,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796729267179": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4652,7 +4650,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796729606906": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4675,7 +4673,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796729606950": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4691,7 +4689,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796729995305": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4714,7 +4712,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796729995349": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4730,7 +4728,7 @@
       "firstDepositedAt": 0
     },
     "HfIEQ1Sqc7cdulxjCHZXwDmHd1D2": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4746,7 +4744,7 @@
       "firstDepositedAt": 0
     },
     "VoO36cqIlTTiPG5Wlva0Gg5OyXE3": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4762,7 +4760,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796739074440": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4785,7 +4783,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796739074485": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4801,7 +4799,7 @@
       "firstDepositedAt": 0
     },
     "u_ws_cap_1796739379857": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4824,7 +4822,7 @@
       "firstDepositedAt": 0
     },
     "u_mail_pool_cap_1796739379904": {
-      "cycleId": 998191,
+      "cycleId": 998224,
       "depositedPP": 0,
       "readyToClaimBronze": 0,
       "history": [],
@@ -4838,6 +4836,481 @@
       "claimedDailyDates": {},
       "dailyHistory": [],
       "firstDepositedAt": 0
+    },
+    "u_gm_cap_1796724267941": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 3,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [
+        {
+          "date": "2026-12-08",
+          "rank": 3,
+          "participantsCount": 8,
+          "points": 62,
+          "bronzeEarned": 3,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ]
+    },
+    "u_gm_cap_1796729266806": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 3,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [
+        {
+          "date": "2026-12-08",
+          "rank": 4,
+          "participantsCount": 8,
+          "points": 62,
+          "bronzeEarned": 3,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ]
+    },
+    "u_gm_cap_1796729606589": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 3,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [
+        {
+          "date": "2026-12-08",
+          "rank": 5,
+          "participantsCount": 8,
+          "points": 62,
+          "bronzeEarned": 3,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ]
+    },
+    "u_gm_cap_1796729994944": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 2,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [
+        {
+          "date": "2026-12-08",
+          "rank": 6,
+          "participantsCount": 8,
+          "points": 62,
+          "bronzeEarned": 2,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ]
+    },
+    "u_gm_cap_1796739074109": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 2,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [
+        {
+          "date": "2026-12-08",
+          "rank": 7,
+          "participantsCount": 8,
+          "points": 62,
+          "bronzeEarned": 2,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ]
+    },
+    "u_gm_cap_1796739379553": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 2,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [
+        {
+          "date": "2026-12-08",
+          "rank": 8,
+          "participantsCount": 8,
+          "points": 62,
+          "bronzeEarned": 2,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ]
+    },
+    "EYMixn2PUCenNbXUQA3QfnJwhX43": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "Ex54qmVrqaT17Bejfcdn7tTAdwd2": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "LqlzK6PXRdR6tHLH1QOnbQmoddR2": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 77,
+      "history": [
+        {
+          "cycleId": 998216,
+          "depositedPP": 1552,
+          "bronzeEarned": 77,
+          "completedAt": 1796790600000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 17,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [
+        {
+          "date": "2026-12-08",
+          "rank": 3,
+          "participantsCount": 9,
+          "points": 414,
+          "bronzeEarned": 17,
+          "inTop": true,
+          "tier": "under11",
+          "settledAt": 1796774400000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
+      "name": "mina"
+    },
+    "NGOQ16ucZ1M96k97wqG3N6lLjPt1": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "SWuQ0cQ15wdYqZaKfvW2wj48ugs1": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "aleksandr"
+    },
+    "WEj37snJXOfb1r2pxa0u13RITCl1": {
+      "cycleId": 998224,
+      "depositedPP": 425,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "jorikz07",
+      "firstDepositedAt": 1796803930813
+    },
+    "YFUottIqezSDguTqX1hByZG480o2": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "dXslVrLFIehDbaufIYGevs0UXRq2": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Amaurialmeida"
+    },
+    "dl70JY5fzXQpn06DHVx7Asz96Sk2": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "jg6AukmLbDZMrzBjTao13pk0rm33": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 3,
+      "history": [
+        {
+          "cycleId": 998223,
+          "depositedPP": 62,
+          "bronzeEarned": 3,
+          "completedAt": 1796803200000,
+          "claimed": false,
+          "claimedAt": null
+        }
+      ],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "gioSilman"
+    },
+    "q87HfiaKi5YvktfIgxkmxPHYCKy1": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "rcIFrVkvHGSQY7964DdPh1y3uTE2": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "EKENABDALRHMAN"
+    },
+    "sTY1VsuA2rWBVRVtHwvNu0Vkwv42": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "u_ws_cap_1796804234073": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {
+        "2d214c6a-e06d-44b5-a62e-cfa451afa8af": {
+          "amount": 50,
+          "cycleId": 998224,
+          "createdAt": 1796804234094
+        }
+      },
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Worker"
+    },
+    "u_mail_pool_cap_1796804234120": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "u_ws_cap_1796804472245": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {
+        "a1f8abf2-dad2-4290-b253-618493760dd3": {
+          "amount": 50,
+          "cycleId": 998224,
+          "createdAt": 1796804472264
+        }
+      },
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Worker"
+    },
+    "u_mail_pool_cap_1796804472289": {
+      "cycleId": 998224,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
     }
   },
   "govState": {
@@ -4873,7 +5346,9 @@
         "name": "Lubizi"
       }
     ],
-    "playerCities": {},
+    "playerCities": {
+      "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": "lubizi"
+    },
     "cityDecrees": {},
     "cityMaps": {
       "kwanza_central": {
@@ -4929,50 +5404,50 @@
         "width": 48,
         "height": 40,
         "publicFarm": {
-          "x0": 12,
+          "x0": 6,
           "y0": 12
         },
         "buildings": {
           "workstation": {
-            "x": 6,
-            "y": 12
+            "x": 10,
+            "y": 8
           },
           "government": {
-            "x": 18,
-            "y": 4
+            "x": 21,
+            "y": 2
           },
           "gameMarket": {
-            "x": 27,
-            "y": 12
+            "x": 18,
+            "y": 10
           },
           "bazaar": {
             "x": 34,
-            "y": 12
+            "y": 15
           },
           "casino": {
-            "x": 30,
-            "y": 4
+            "x": 40,
+            "y": 11
           },
           "mines": {
-            "x": 6,
-            "y": 4
+            "x": 30,
+            "y": 2
           },
           "postOffice": {
-            "x": 38,
-            "y": 4
+            "x": 27,
+            "y": 14
           },
           "restaurant": {
-            "x": 13,
-            "y": 4
+            "x": 14,
+            "y": 15
           },
           "blacksmith": {
             "x": 2,
-            "y": 12
+            "y": 2
           }
         },
         "lands": {},
         "customLands": [],
-        "updatedAt": 0
+        "updatedAt": 1796759386890
       }
     },
     "mapConfig": {
@@ -5031,9 +5506,10 @@
       "labelKey": "ad.signTitle",
       "triggeredAt": 1796310710832
     },
+    "adminBroadcast": null,
     "billboardAds": {},
-    "updatedAt": 1796323996811,
-    "mapUpdatedAt": 1796323996811
+    "updatedAt": 1796759386890,
+    "mapUpdatedAt": 1796759386890
   },
   "landOperations": {
     "L1": {
@@ -5048,7 +5524,7 @@
           "firstFedAt": 1796228551930,
           "deadAt": 1796833351930,
           "fedUntil": 1796701180899,
-          "lastAt": 1796701029179
+          "lastAt": 1796749996146
         },
         "0abd16f8": {
           "type": "cow",
@@ -5056,7 +5532,7 @@
           "firstFedAt": 1796228555667,
           "deadAt": 1796833355667,
           "fedUntil": 1796701182837,
-          "lastAt": 1796701030135
+          "lastAt": 1796749997736
         },
         "0d6ecb45": {
           "type": "cow",
@@ -5064,7 +5540,7 @@
           "firstFedAt": 1796228556117,
           "deadAt": 1796833356117,
           "fedUntil": 1796701184454,
-          "lastAt": 1796701031293
+          "lastAt": 1796749999042
         },
         "2f7550fb": {
           "type": "cow",
@@ -5072,7 +5548,7 @@
           "firstFedAt": 1796228558841,
           "deadAt": 1796833358841,
           "fedUntil": 1796701185756,
-          "lastAt": 1796701032094
+          "lastAt": 1796750001847
         },
         "3dcebd57": {
           "type": "goat",
@@ -5080,7 +5556,7 @@
           "firstFedAt": 1796228558747,
           "deadAt": 1796833358747,
           "fedUntil": 1796701187889,
-          "lastAt": 1796701034214
+          "lastAt": 1796750000475
         },
         "a93339e8": {
           "type": "cow",
@@ -5088,7 +5564,7 @@
           "firstFedAt": 1796228559145,
           "deadAt": 1796833359145,
           "fedUntil": 1796701189133,
-          "lastAt": 1796701033477
+          "lastAt": 1796750003857
         }
       },
       "stock": {},
@@ -5099,7 +5575,7 @@
         "silver": 0,
         "gold": 0
       },
-      "updatedAt": 1796701034214
+      "updatedAt": 1796750003857
     }
   },
   "freeSeedVisits": {
@@ -5150,17 +5626,17 @@
   "animalMarketConfig": {
     "chicken": {
       "yieldQty": 2,
-      "sellPp": 25,
+      "sellPp": 6,
       "feedCostBronze": 15
     },
     "goat": {
       "yieldQty": 3,
-      "sellPp": 50,
+      "sellPp": 12,
       "feedCostBronze": 35
     },
     "cow": {
       "yieldQty": 4,
-      "sellPp": 100,
+      "sellPp": 22,
       "feedCostBronze": 75
     }
   },
@@ -5170,96 +5646,96 @@
         "craftFeeBronze": 5
       },
       "part_hardwood_handle": {
-        "craftFeeBronze": 25
+        "craftFeeBronze": 50
       },
       "part_elder_shaft": {
-        "craftFeeBronze": 50
+        "craftFeeBronze": 500
       },
       "part_copper_head": {
         "craftFeeBronze": 10
       },
       "part_iron_ingot": {
-        "craftFeeBronze": 25
-      },
-      "part_gold_ingot": {
         "craftFeeBronze": 50
       },
+      "part_gold_ingot": {
+        "craftFeeBronze": 500
+      },
       "part_diamond_core": {
-        "craftFeeBronze": 100
+        "craftFeeBronze": 5000
       }
     },
     "tools": {
       "tool_pickaxe_wood": {
-        "buyBronze": 100,
-        "craftFeeBronze": 15
-      },
-      "tool_pickaxe_iron": {
-        "buyBronze": 300,
-        "craftFeeBronze": 35
-      },
-      "tool_pickaxe_gold": {
-        "buyBronze": 1400,
-        "craftFeeBronze": 150
-      },
-      "tool_pickaxe_diamond": {
-        "buyBronze": 2500,
-        "craftFeeBronze": 500
-      },
-      "tool_axe_wood": {
-        "buyBronze": 100,
-        "craftFeeBronze": 15
-      },
-      "tool_axe_iron": {
-        "buyBronze": 400,
-        "craftFeeBronze": 50
-      },
-      "tool_axe_gold": {
-        "buyBronze": 1000,
-        "craftFeeBronze": 150
-      },
-      "tool_axe_diamond": {
-        "buyBronze": 2000,
-        "craftFeeBronze": 400
-      },
-      "tool_rod_wood": {
-        "buyBronze": 50,
-        "craftFeeBronze": 8
-      },
-      "tool_rod_iron": {
-        "buyBronze": 190,
+        "buyBronze": 200,
         "craftFeeBronze": 20
       },
+      "tool_pickaxe_iron": {
+        "buyBronze": 1000,
+        "craftFeeBronze": 100
+      },
+      "tool_pickaxe_gold": {
+        "buyBronze": 5000,
+        "craftFeeBronze": 500
+      },
+      "tool_pickaxe_diamond": {
+        "buyBronze": 50000,
+        "craftFeeBronze": 5000
+      },
+      "tool_axe_wood": {
+        "buyBronze": 200,
+        "craftFeeBronze": 50
+      },
+      "tool_axe_iron": {
+        "buyBronze": 1000,
+        "craftFeeBronze": 200
+      },
+      "tool_axe_gold": {
+        "buyBronze": 6000,
+        "craftFeeBronze": 600
+      },
+      "tool_axe_diamond": {
+        "buyBronze": 50000,
+        "craftFeeBronze": 5000
+      },
+      "tool_rod_wood": {
+        "buyBronze": 100,
+        "craftFeeBronze": 50
+      },
+      "tool_rod_iron": {
+        "buyBronze": 500,
+        "craftFeeBronze": 50
+      },
       "tool_rod_gold": {
-        "buyBronze": 580,
-        "craftFeeBronze": 45
+        "buyBronze": 5000,
+        "craftFeeBronze": 1000
       },
       "tool_rod_diamond": {
-        "buyBronze": 1350,
-        "craftFeeBronze": 95
+        "buyBronze": 65000,
+        "craftFeeBronze": 6500
       },
       "tool_sword_iron": {
-        "buyBronze": 250,
-        "craftFeeBronze": 30
+        "buyBronze": 500,
+        "craftFeeBronze": 50
       },
       "tool_sword_gold": {
-        "buyBronze": 700,
-        "craftFeeBronze": 60
+        "buyBronze": 6000,
+        "craftFeeBronze": 1000
       },
       "tool_sword_diamond": {
-        "buyBronze": 1600,
-        "craftFeeBronze": 120
+        "buyBronze": 80000,
+        "craftFeeBronze": 8000
       },
       "tool_armor_iron": {
-        "buyBronze": 300,
-        "craftFeeBronze": 35
+        "buyBronze": 5000,
+        "craftFeeBronze": 500
       },
       "tool_armor_diamond": {
-        "buyBronze": 1800,
-        "craftFeeBronze": 140
+        "buyBronze": 100000,
+        "craftFeeBronze": 10000
       }
     }
   },
-  "marketUpdatedAt": 1796279661635,
+  "marketUpdatedAt": 1796800212615,
   "dailyPool": {
     "days": {
       "2026-11-22": {
@@ -6212,7 +6688,7 @@
         }
       },
       "2026-12-08": {
-        "settled": false,
+        "settled": true,
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
@@ -6285,6 +6761,118 @@
             "depositedPoints": 0,
             "firstEarnedAt": 1796739379651,
             "updatedAt": 1796739379737
+          },
+          "LqlzK6PXRdR6tHLH1QOnbQmoddR2": {
+            "name": "mina",
+            "points": 414,
+            "earnedPoints": 414,
+            "unspentEarnedPoints": 414,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796750326877,
+            "updatedAt": 1796803830324
+          }
+        },
+        "settledAt": 1796774400000,
+        "summary": {
+          "participantsCount": 8,
+          "totalPoints": 4710,
+          "poolBronze": 188,
+          "topCount": 8,
+          "ruleTier": "under11"
+        }
+      },
+      "2026-12-09": {
+        "settled": false,
+        "players": {
+          "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
+            "name": "SeagalSilva",
+            "points": 400,
+            "earnedPoints": 400,
+            "unspentEarnedPoints": 400,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796803830173,
+            "updatedAt": 1796803830173
+          },
+          "LqlzK6PXRdR6tHLH1QOnbQmoddR2": {
+            "name": "mina",
+            "points": 3668,
+            "earnedPoints": 3082,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 3668,
+            "firstEarnedAt": 1796782783196,
+            "updatedAt": 1796803830324
+          },
+          "SWuQ0cQ15wdYqZaKfvW2wj48ugs1": {
+            "name": "aleksandr",
+            "points": 587,
+            "earnedPoints": 487,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 587,
+            "firstEarnedAt": 1796802884710,
+            "updatedAt": 1796804040441
+          },
+          "WEj37snJXOfb1r2pxa0u13RITCl1": {
+            "name": "jorikz07",
+            "points": 717,
+            "earnedPoints": 617,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 717,
+            "firstEarnedAt": 1796802340459,
+            "updatedAt": 1796804040441
+          },
+          "dXslVrLFIehDbaufIYGevs0UXRq2": {
+            "name": "Amaurialmeida",
+            "points": 57,
+            "earnedPoints": 57,
+            "unspentEarnedPoints": 57,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796776488190,
+            "updatedAt": 1796803830324
+          },
+          "jg6AukmLbDZMrzBjTao13pk0rm33": {
+            "name": "gioSilman",
+            "points": 62,
+            "earnedPoints": 24,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 62,
+            "firstEarnedAt": 1796802831496,
+            "updatedAt": 1796803830324
+          },
+          "rcIFrVkvHGSQY7964DdPh1y3uTE2": {
+            "name": "EKENABDALRHMAN",
+            "points": 1912,
+            "earnedPoints": 1806,
+            "unspentEarnedPoints": 0,
+            "depositedPoints": 1912,
+            "firstEarnedAt": 1796775838081,
+            "updatedAt": 1796803830324
+          },
+          "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
+            "name": "Gojo",
+            "points": 5445,
+            "earnedPoints": 4778,
+            "unspentEarnedPoints": 1864,
+            "depositedPoints": 3581,
+            "firstEarnedAt": 1796796797896,
+            "updatedAt": 1796804040441
+          },
+          "u_gm_cap_1796804233681": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796804233800,
+            "updatedAt": 1796804233935
+          },
+          "u_gm_cap_1796804471910": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1796804472019,
+            "updatedAt": 1796804472135
           }
         }
       }
@@ -6412,9 +7000,9 @@
           "x": 10,
           "y": 2,
           "cycle": 0,
-          "respawnAt": 1796739502933,
+          "respawnAt": 1796804595408,
           "spawnedAt": 0,
-          "updatedAt": 1796739383375
+          "updatedAt": 1796804475853
         },
         "rock_2": {
           "id": "rock_2",
@@ -6943,7 +7531,7 @@
           "cycle": 0,
           "respawnAt": 0,
           "spawnedAt": 0,
-          "updatedAt": 1796739382921
+          "updatedAt": 1796804475398
         },
         "tree_2": {
           "id": "tree_2",
@@ -7406,6 +7994,36 @@
       }
     ],
     "u_dest": [
+      {
+        "id": "gift_1796804471386_p8vh",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796804471386
+      },
+      {
+        "id": "gift_1796804233563_1ihr",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1796804233563
+      },
       {
         "id": "gift_1796739379059_sou8",
         "type": "gift",
@@ -9185,6 +9803,40 @@
         "createdAt": 1796739379911,
         "claimedAt": 1796739379914
       }
+    ],
+    "u_mail_pool_cap_1796804234120": [
+      {
+        "id": "welcome_u_mail_pool_cap_1796804234120",
+        "type": "system",
+        "sender": "Correios Centrais",
+        "senderIcon": "📮",
+        "subject": "Bem-vindo ao Correio de Kwanza!",
+        "body": "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
+        "reward": {
+          "bronze": 5
+        },
+        "claimed": true,
+        "read": true,
+        "createdAt": 1796804234131,
+        "claimedAt": 1796804234135
+      }
+    ],
+    "u_mail_pool_cap_1796804472289": [
+      {
+        "id": "welcome_u_mail_pool_cap_1796804472289",
+        "type": "system",
+        "sender": "Correios Centrais",
+        "senderIcon": "📮",
+        "subject": "Bem-vindo ao Correio de Kwanza!",
+        "body": "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
+        "reward": {
+          "bronze": 5
+        },
+        "claimed": true,
+        "read": true,
+        "createdAt": 1796804472295,
+        "claimedAt": 1796804472300
+      }
     ]
   },
   "billboardAds": {
@@ -9748,51 +10400,58 @@
     "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796725537765_ozn46": 1796725541870,
     "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796725758901_ro6hn": 1796725782894,
     "user_x7IoykW4a7TDjLGxaK3GZY80qLF3_1796742859208_qr60n": 1796742869429,
-    "user_x7IoykW4a7TDjLGxaK3GZY80qLF3_1796742967272_tn0gp": 1796742971132
+    "user_x7IoykW4a7TDjLGxaK3GZY80qLF3_1796742967272_tn0gp": 1796742971132,
+    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796803928565_yaacn": 1796803928723,
+    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796803947348_8kpdi": 1796803947273,
+    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796803955580_zrvbt": 1796803960733,
+    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796803968459_gah2o": 1796803978413
   },
   "rewardsUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
-      "streakDay": 4,
-      "streakLastClaimDayKey": "2026-12-08",
+      "streakDay": 5,
+      "streakLastClaimDayKey": "2026-12-09",
       "daily": {
-        "dayKey": "2026-12-08",
+        "dayKey": "2026-12-09",
         "streakClaimedToday": true,
         "ptcCount": 0,
         "adClickCount": 8,
-        "bazaarSellCount": 0,
-        "bazaarBuyCount": 0,
+        "bazaarSellCount": 2,
+        "bazaarBuyCount": 1,
         "playCount": 12,
         "claimedMissions": [
+          "daily_bazaar",
           "daily_play"
         ],
-        "lastAdClickAt": 1796726176440,
-        "lastPlayAt": 1796723708066,
+        "lastAdClickAt": 1796803956114,
+        "lastPlayAt": 1796800513557,
         "seenEventIds": {}
       },
       "weekly": {
         "weekKey": "2026-W50",
-        "boostPts": 472,
+        "boostPts": 1152,
         "ptcCount": 0,
-        "adClickCount": 21,
-        "bazaarCount": 0,
-        "playCount": 24,
+        "adClickCount": 46,
+        "bazaarCount": 13,
+        "playCount": 36,
         "claimedTiers": [
           "weekly_1",
-          "weekly_2"
+          "weekly_2",
+          "weekly_3"
         ]
       },
       "monthly": {
         "monthKey": "2026-12",
-        "boostPts": 715,
+        "boostPts": 1395,
         "ptcCount": 0,
-        "adClickCount": 30,
-        "bazaarCount": 0,
-        "playCount": 43,
+        "adClickCount": 55,
+        "bazaarCount": 13,
+        "playCount": 55,
         "activeDays": [
           "2026-12-05",
           "2026-12-06",
           "2026-12-07",
-          "2026-12-08"
+          "2026-12-08",
+          "2026-12-09"
         ],
         "claimedTiers": [
           "monthly_1"
@@ -9800,9 +10459,9 @@
       },
       "totals": {
         "ptc": 0,
-        "adClick": 30,
-        "bazaar": 0,
-        "play": 43
+        "adClick": 55,
+        "bazaar": 13,
+        "play": 55
       },
       "claimedPeriodKeys": {
         "streak:2026-12-05": 1796512143015,
@@ -9816,7 +10475,13 @@
         "monthly:2026-12:monthly_1": 1796723732196,
         "streak:2026-12-08": 1796700522092,
         "weekly:2026-W50:weekly_1": 1796654324773,
-        "weekly:2026-W50:weekly_2": 1796717960008
+        "weekly:2026-W50:weekly_2": 1796717960008,
+        "mission:2026-12-08:daily_ads": 1796728141956,
+        "mission:2026-12-08:daily_bazaar": 1796750298408,
+        "mission:2026-12-09:daily_bazaar": 1796798538865,
+        "mission:2026-12-09:daily_play": 1796800350149,
+        "streak:2026-12-09": 1796798546410,
+        "weekly:2026-W50:weekly_3": 1796753794080
       }
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
