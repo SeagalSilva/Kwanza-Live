@@ -1,17 +1,36 @@
-// Multiplayer presence: publish my position + city + gather updates, receive everybody else's.
+// Multiplayer presence: publish my position + city + actions + gather updates + Host election metadata.
 import { db, ref, update, onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, serverTimestamp } from "../firebase.js";
 import { S, now, getLocalEquippedGear } from "../state.js";
 import { sanitizeLook } from "../data/character.js";
 import { registerSpeechBubble } from "./chat.js";
 import { mergeRemotePlayerLandOps } from "./lands.js";
 import { mergeBillboardAds } from "./market.js";
+import { registerLocalActionHook, ACTION_DURATIONS } from "../world/actionFx.js";
+import {
+  isLocalAdminAccount,
+  getSessionJoinedAt,
+  reconcileHostElection,
+  recordPlayerActionForHost,
+  ingestRemoteHostSync,
+  broadcastHostSync,
+  isLocalHost,
+  hostNow
+} from "./hostSync.js";
+import { reportRtdbConnected } from "./networkGuard.js";
 
 const STALE_MS = 60_000;
 let offs = [];
 let myRef = null;
 let lastSent = { x: 0, y: 0, d: "", room: "", city: "", t: 0, actSeq: 0, eqKey: "" };
 
-const PRESENCE_FIELDS = ["name", "look", "eq", "x", "y", "d", "m", "room", "city", "t", "chat", "act", "gatherSync"];
+const DISCONNECT_FIELDS = [
+  "x", "y", "d", "m", "room", "city", "t", "chat", "gatherSync", "eq",
+  "act", "isAdmin", "joinedAt", "hostSync", "netSlow"
+];
+const PRESENCE_FIELDS = [
+  "name", "look", "eq", "x", "y", "d", "m", "room", "city", "t", "chat",
+  "act", "gatherSync", "isAdmin", "joinedAt", "hostSync", "netSlow"
+];
 
 function sanitizeEquipped(eq) {
   if (!eq || typeof eq !== "object") return {};
@@ -74,6 +93,16 @@ export function getBufferedGatherNodes(kind, cityId) {
   return Array.from(bucket.values());
 }
 
+export function applyHostGatherNode(kind, cityId, node) {
+  if (!kind || !node || !node.id) return;
+  recordGatherSync({
+    kind: String(kind),
+    cityId: cityId || node.cityId || S.currentCity || "kwanza_central",
+    node,
+    at: Date.now()
+  });
+}
+
 export function publishGatherSync(kind, cityId, node) {
   if (!myRef || !kind || !node || !node.id) return;
   const safeCity = cityId || node.cityId || S.currentCity || "kwanza_central";
@@ -85,6 +114,14 @@ export function publishGatherSync(kind, cityId, node) {
   };
   recordGatherSync(payload);
   update(myRef, { gatherSync: payload }).catch(() => {});
+  if (isLocalHost()) {
+    broadcastHostSync({ force: true });
+  }
+}
+
+export function publishHostSync(payload) {
+  if (!myRef || !payload || typeof payload !== "object") return;
+  update(myRef, { hostSync: payload }).catch(() => {});
 }
 
 export function publishCityPresence(cityId) {
@@ -93,25 +130,98 @@ export function publishCityPresence(cityId) {
   update(myRef, { city: cityId, t: serverTimestamp() }).catch(() => {});
 }
 
+const round = (n) => Math.round(n * 100) / 100;
+
+function serializeLocalAction(me, actionObj = me?.action) {
+  if (!actionObj || !actionObj.kind || !ACTION_DURATIONS[actionObj.kind]) return null;
+  const durationMs = Math.max(180, Number(actionObj.durationMs) || ACTION_DURATIONS[actionObj.kind]);
+  if (Date.now() - actionObj.startedAt >= durationMs) return null;
+  if (!actionObj.hostAt) {
+    const elapsed = Math.max(0, Date.now() - actionObj.startedAt);
+    actionObj.hostAt = hostNow() - elapsed;
+  }
+  return {
+    k: actionObj.kind,
+    at: actionObj.hostAt,
+    durationMs,
+    d: actionObj.dir || me?.dir || "down",
+    tx: typeof actionObj.tx === "number" ? actionObj.tx : null,
+    ty: typeof actionObj.ty === "number" ? actionObj.ty : null,
+    tool: actionObj.toolId || null,
+    emote: actionObj.emoji || null,
+    seq: Number(actionObj.seq) || 0
+  };
+}
+
+/** Immediately publish an action pose to RTDB and the Host relay without waiting for the 130ms tick. */
+export function publishActionNow(me, actionOverride = null) {
+  if (!myRef || !me) return;
+  const actObj = actionOverride || me.action;
+  const serialized = serializeLocalAction(me, actObj);
+  if (!serialized) return;
+
+  const x = round(me.x), y = round(me.y), room = S.room || "world";
+  const city = S.currentCity || "kwanza_central";
+  const eq = sanitizeEquipped(getLocalEquippedGear());
+  lastSent = {
+    x, y, d: me.dir, room, city, t: Date.now(),
+    actSeq: serialized.seq, eqKey: serializedEqKey(eq)
+  };
+
+  if (S.uid) {
+    recordPlayerActionForHost(S.uid, serialized);
+  }
+  update(myRef, {
+    x, y, d: me.dir, m: me.moving ? 1 : 0, room, city, eq,
+    act: serialized,
+    t: serverTimestamp()
+  }).catch(() => {});
+
+  if (isLocalHost()) {
+    broadcastHostSync({ force: true });
+  }
+}
+
 export function startPresence(me) {
   stopPresence();
   const uid = S.uid;
   myRef = ref(db, `world/players/${uid}`);
+  const joinedAt = getSessionJoinedAt();
+
+  registerLocalActionHook((actor, action) => {
+    if (actor === me && myRef) {
+      publishActionNow(me, action);
+    }
+  });
 
   // (Re)announce myself every time the connection is (re)established.
   offs.push(onValue(ref(db, ".info/connected"), (s) => {
-    if (s.val() !== true) return;
-    for (const f of ["x", "y", "d", "m", "room", "city", "t", "chat", "gatherSync", "eq"]) {
+    const isConnected = s.val() === true;
+    reportRtdbConnected(isConnected);
+    if (!isConnected) return;
+
+    for (const f of DISCONNECT_FIELDS) {
       onDisconnect(ref(db, `world/players/${uid}/${f}`)).remove();
     }
     const city = S.currentCity || "kwanza_central";
     const eq = sanitizeEquipped(getLocalEquippedGear());
     lastSent.eqKey = serializedEqKey(eq);
     update(myRef, {
-      name: S.profile.username, look: sanitizeLook(S.profile.look), eq,
-      x: round(me.x), y: round(me.y), d: me.dir, m: 0,
-      room: S.room || "world", city, t: serverTimestamp()
+      name: S.profile.username,
+      look: sanitizeLook(S.profile.look),
+      eq,
+      x: round(me.x),
+      y: round(me.y),
+      d: me.dir,
+      m: 0,
+      room: S.room || "world",
+      city,
+      isAdmin: isLocalAdminAccount(),
+      joinedAt,
+      netSlow: false,
+      t: serverTimestamp()
     }).catch(() => {});
+    reconcileHostElection();
   }));
 
   const upsert = (s) => {
@@ -128,6 +238,7 @@ export function startPresence(me) {
     }
     if (!v || typeof v.x !== "number") {
       delete S.players[s.key];
+      reconcileHostElection();
       return;
     }
     const p = S.players[s.key];
@@ -135,16 +246,27 @@ export function startPresence(me) {
     if (!p) S.players[s.key] = { ...v, look: sanitizeLook(v.look), eq: cleanEq, dx: v.x, dy: v.y, phase: 0 };
     else Object.assign(p, v, { look: sanitizeLook(v.look), eq: cleanEq });
 
+    if (v.act && typeof v.act === "object" && v.act.k) {
+      recordPlayerActionForHost(s.key, v.act);
+    }
+
+    reconcileHostElection();
+
+    if (v.hostSync && typeof v.hostSync === "object") {
+      ingestRemoteHostSync(s.key, v.hostSync);
+    }
+
     if (v.chat && v.chat.text) {
       registerSpeechBubble(s.key, v.chat.text, v.chat.at || Date.now());
     }
   };
   const players = ref(db, "world/players");
   offs.push(onChildAdded(players, upsert), onChildChanged(players, upsert));
-  offs.push(onChildRemoved(players, (s) => { delete S.players[s.key]; }));
+  offs.push(onChildRemoved(players, (s) => {
+    delete S.players[s.key];
+    reconcileHostElection();
+  }));
 }
-
-const round = (n) => Math.round(n * 100) / 100;
 
 /** Send my position (throttled by the game loop). */
 export function publishPosition(me) {
@@ -152,26 +274,23 @@ export function publishPosition(me) {
   const x = round(me.x), y = round(me.y), room = S.room || "world";
   const city = S.currentCity || "kwanza_central";
   const nowMs = Date.now();
-  const hasAction = !!(me.action && nowMs - me.action.startedAt < me.action.durationMs);
-  const actSeq = hasAction ? me.action.seq : 0;
+  const serializedAct = serializeLocalAction(me);
+  const actSeq = serializedAct ? serializedAct.seq : 0;
   const eq = sanitizeEquipped(getLocalEquippedGear());
   const eqKey = serializedEqKey(eq);
   const changed = x !== lastSent.x || y !== lastSent.y || me.dir !== lastSent.d || room !== lastSent.room || city !== lastSent.city || actSeq !== lastSent.actSeq || eqKey !== lastSent.eqKey;
   const heartbeat = nowMs - lastSent.t > 15_000;
   if (!changed && !heartbeat) return;
   lastSent = { x, y, d: me.dir, room, city, t: nowMs, actSeq, eqKey };
-  const payload = { x, y, d: me.dir, m: me.moving ? 1 : 0, room, city, eq, t: serverTimestamp() };
-  if (hasAction) {
-    payload.act = {
-      k: me.action.kind,
-      at: nowMs,
-      d: me.action.dir || me.dir,
-      tx: me.action.tx ?? null,
-      ty: me.action.ty ?? null,
-      tool: me.action.toolId || null,
-      emote: me.action.emoji || null
-    };
-  } else if (lastSent.actSeq === 0) {
+  const payload = {
+    x, y, d: me.dir, m: me.moving ? 1 : 0, room, city, eq,
+    isAdmin: isLocalAdminAccount(),
+    joinedAt: getSessionJoinedAt(),
+    t: serverTimestamp()
+  };
+  if (serializedAct) {
+    payload.act = serializedAct;
+  } else {
     payload.act = null;
   }
   update(myRef, payload).catch(() => {});
@@ -180,11 +299,12 @@ export function publishPosition(me) {
 export const isFresh = (p) => !p.t || now() - p.t < STALE_MS;
 
 export function stopPresence() {
+  registerLocalActionHook(null);
   offs.forEach((off) => { try { off(); } catch (_) {} });
   offs = [];
   latestGatherCache.clear();
   if (myRef) {
-    for (const f of ["x", "y", "d", "m", "room", "city", "t", "chat", "gatherSync", "eq"]) {
+    for (const f of DISCONNECT_FIELDS) {
       if (S.uid) onDisconnect(ref(db, `world/players/${S.uid}/${f}`)).cancel().catch(() => {});
     }
     const clearPatch = {};
@@ -192,5 +312,6 @@ export function stopPresence() {
     update(myRef, clearPatch).catch(() => {});
   }
   myRef = null;
+  lastSent = { x: 0, y: 0, d: "", room: "", city: "", t: 0, actSeq: 0, eqKey: "" };
   S.players = {};
 }

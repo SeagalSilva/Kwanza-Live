@@ -30,6 +30,10 @@ export function getLatestRestaurantReceivedAt() {
   return latestReceivedAt;
 }
 
+export function getLatestRestaurantVersion() {
+  return Number(latestSnapshot?.version) || 0;
+}
+
 export function applyServerRestaurantSnapshot(snap) {
   if (!snap || typeof snap !== "object" || !snap.waiter) return;
   if (snap.cityId && snap.cityId !== currentCity()) return;

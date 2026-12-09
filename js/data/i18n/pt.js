@@ -1697,7 +1697,21 @@ export default {
   "notif.allowBtn": "Ativar",
   "notif.presetWithdrawBtn": "💰 Lembrete de Saques",
   "notif.presetEntryBtn": "🎮 Lembrete de Entrar",
-  "notif.walletHint": "Ative notificações para ser lembrado dos seus saques em ouro."
+  "notif.walletHint": "Ative notificações para ser lembrado dos seus saques em ouro.",
+
+  "onlinePlayers.hostAdminBadge": "👑 Admin · Host",
+  "onlinePlayers.hostBadge": "⭐ Host",
+  "onlinePlayers.hostBanner": "Host da sincronização: {name}",
+  "onlinePlayers.hostNone": "Sem host ativo no momento",
+
+  "net.offlineTitle": "Sem Ligação à Internet",
+  "net.offlineDesc": "Foste desconectado porque a tua ligação à internet caiu. Reconecta-te à rede para continuares sincronizado com os outros jogadores.",
+  "net.slowTitle": "Internet Muito Lenta",
+  "net.slowDesc": "A tua ligação à internet está demasiado lenta ({rtt} ms), o que impede a sincronização do mundo em tempo real. Verifica a tua rede e tenta novamente.",
+  "net.checking": "A testar ligação à internet…",
+  "net.stillSlow": "A internet ainda está lenta ou indisponível. Aguarda um momento e tenta outra vez.",
+  "net.reconnectBtn": "🔄 Tentar Reconectar Agora",
+  "net.reconnectingBtn": "⏳ A reconectar…"
 };
 
 

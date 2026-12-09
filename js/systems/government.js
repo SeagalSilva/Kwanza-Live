@@ -22,6 +22,10 @@ let lastMapUpdatedAt = 0;
 let pendingAdminWrites = 0;
 let mapSyncTimer = null;
 
+export function getLastMapUpdatedAt() {
+  return lastMapUpdatedAt;
+}
+
 export function isAdmin() {
   return S.user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 }

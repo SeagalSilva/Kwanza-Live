@@ -36,6 +36,17 @@
     
   </main>
 
+  <!-- Slow / Disconnected Internet Screen -->
+  <main id="screen-connection" class="screen" aria-live="assertive">
+    <div class="panel connection-card">
+      <div class="connection-icon" aria-hidden="true">📡</div>
+      <h1 id="connection-title" data-i18n="net.offlineTitle">Sem Ligação à Internet</h1>
+      <p id="connection-reason" class="connection-desc" data-i18n="net.offlineDesc"></p>
+      <p id="connection-status" class="status" role="status"></p>
+      <button id="btn-reconnect-net" class="btn gold big" type="button" data-i18n="net.reconnectBtn"></button>
+    </div>
+  </main>
+
   <!-- Login -->
   <main id="screen-login" class="screen">
     <div class="login-stage">

@@ -37,7 +37,8 @@ export const S = {
   dungeon: { phases: [], activeRun: null, progress: null, floorDrops: [] },
   lastAdAt: 0,
   _tutorialActive: false,
-  _currentFocus: null
+  _currentFocus: null,
+  host: null
 };
 
 export function isTutorialDone(uid = S.uid) {
@@ -88,4 +89,5 @@ export function resetState() {
   S.dungeon = { phases: [], activeRun: null, progress: null, floorDrops: [] };
   S._tutorialActive = false;
   S._currentFocus = null;
+  S.host = null;
 }

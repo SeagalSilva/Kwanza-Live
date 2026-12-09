@@ -1,13 +1,15 @@
-// Entry point: wires authentication → profile (username + character) → game.
+// Entry point: wires authentication → profile (username + character) → game,
+// plus authoritative Host synchronization and slow/offline internet disconnection guard.
 import "./systems/authFetch.js";
 import { S, resetState } from "./state.js";
-import { applyStatic, toggleLang, t } from "./i18n.js";
+import { on } from "./bus.js";
+import { applyStatic, toggleLang } from "./i18n.js";
 import { $ } from "./utils.js";
 import { watchAuth, logout } from "./systems/auth.js";
 import { loadProfile, ensureSave } from "./systems/profile.js";
 import { startSync, stopSync } from "./systems/sync.js";
 import { startChatSync, stopChatSync } from "./systems/chat.js";
-import { syncMapFromServer, startMapSync, stopMapSync } from "./systems/government.js";
+import { syncMapFromServer, startMapSync, stopMapSync, getLastMapUpdatedAt } from "./systems/government.js";
 import { syncLandsFromServer } from "./systems/lands.js";
 import { syncBillboardAdsFromServer } from "./systems/market.js";
 import { syncMarketConfigFromServer } from "./systems/economy.js";
@@ -15,7 +17,6 @@ import { showScreen } from "./ui/screens.js";
 import { initLogin } from "./ui/login.js";
 import { startOnboarding } from "./ui/onboarding.js";
 import { initHud } from "./ui/hud.js";
-import { toast } from "./ui/toast.js";
 import { startGame, stopGame } from "./game.js";
 import { startAdScheduler, stopAdScheduler, verifyAdExemptionOnLogin } from "./systems/ads.js";
 import { startMailSync, stopMailSync } from "./systems/mail.js";
@@ -24,14 +25,34 @@ import { restorePendingPtcOnEnter } from "./systems/ptc.js";
 import { openPtcTasksModal } from "./ui/modals/ptcTasks.js";
 import { maybeAutoStartTutorial, closeTutorial, setTutorialPlayer } from "./ui/tutorial.js";
 import { initClientNotifications, stopClientNotifications } from "./systems/notifications.js";
+import { getLatestRestaurantVersion, forceRestaurantSyncNow } from "./systems/restaurantSync.js";
+import { publishHostSync, getBufferedGatherNodes, applyHostGatherNode } from "./systems/presence.js";
+import { startHostSync, stopHostSync } from "./systems/hostSync.js";
+import {
+  startNetworkGuard,
+  stopNetworkGuard,
+  measureConnectionSpeed,
+  renderConnectionScreen,
+  isNetworkDisconnected
+} from "./systems/networkGuard.js";
 import { me } from "./world/player.js";
 
 let hudReady = false;
+let suspendedAuth = null; // { uid, user, profile } preserved while #screen-connection is shown
 
 applyStatic();
 $("#langBtn").onclick = toggleLang;
-$("#logoutBtn").onclick = async () => { teardown(); await logout(); };
+$("#logoutBtn").onclick = async () => {
+  stopNetworkGuard();
+  suspendedAuth = null;
+  teardown(true);
+  await logout();
+};
 initLogin();
+
+on("lang", () => {
+  if (isNetworkDisconnected()) renderConnectionScreen();
+});
 
 // Show force-continue button on loading screen if taking more than 2.5s
 setTimeout(() => {
@@ -39,9 +60,10 @@ setTimeout(() => {
   if (btn) btn.style.display = "inline-block";
 }, 2500);
 
-function teardown() {
+function teardown(resetJoined = false) {
   closeTutorial({ keepProgress: true });
   stopClientNotifications();
+  stopHostSync({ resetJoined });
   stopGame();
   stopAdScheduler();
   stopMailSync();
@@ -52,7 +74,56 @@ function teardown() {
   resetState();
 }
 
+function suspendForNetworkDisconnect({ reason, rtt } = {}) {
+  if (S.uid && S.user) {
+    suspendedAuth = {
+      uid: S.uid,
+      user: S.user,
+      profile: S.profile || suspendedAuth?.profile || null
+    };
+  }
+  teardown(false);
+  renderConnectionScreen({ reason, rtt });
+  showScreen("connection");
+}
+
+async function handleNetworkReconnect() {
+  if (!suspendedAuth?.user) {
+    stopNetworkGuard();
+    showScreen("login");
+    return;
+  }
+  S.uid = suspendedAuth.uid;
+  S.user = suspendedAuth.user;
+  S.profile = suspendedAuth.profile;
+  showScreen("loading");
+  await enterGame();
+}
+
+function beginHostSync() {
+  startHostSync({
+    publishHostSync,
+    getGatherSnapshot: getBufferedGatherNodes,
+    applyGatherNode: applyHostGatherNode,
+    getGovUpdatedAt: getLastMapUpdatedAt,
+    getRestaurantVer: getLatestRestaurantVersion,
+    onGovAhead: () => { syncMapFromServer().catch(() => {}); },
+    onRestaurantAhead: () => { forceRestaurantSyncNow().catch(() => {}); }
+  });
+}
+
 async function enterGame() {
+  startNetworkGuard({
+    onDisconnect: suspendForNetworkDisconnect,
+    onReconnect: handleNetworkReconnect
+  });
+
+  const netCheck = await measureConnectionSpeed();
+  if (!netCheck.ok) {
+    suspendForNetworkDisconnect(netCheck);
+    return;
+  }
+
   try {
     await Promise.race([
       Promise.all([syncMapFromServer(), syncLandsFromServer(), syncMarketConfigFromServer(), syncBillboardAdsFromServer()]),
@@ -61,6 +132,8 @@ async function enterGame() {
   } catch (e) {
     console.warn("[main] Sync timeout or error, proceeding:", e);
   }
+
+  if (isNetworkDisconnected() || !S.uid) return;
 
   let hasSave = false;
   try {
@@ -71,6 +144,8 @@ async function enterGame() {
   } catch (e) {
     console.warn("[main] startSync timeout:", e);
   }
+
+  if (isNetworkDisconnected() || !S.uid) return;
 
   if (!hasSave) {
     try {
@@ -88,6 +163,10 @@ async function enterGame() {
   } catch (e) {
     console.warn("[main] Non-fatal sync startup error:", e);
   }
+
+  if (isNetworkDisconnected() || !S.uid) return;
+
+  beginHostSync();
   showScreen("game");
   if (!hudReady) { initHud(); hudReady = true; }
   startGame();
@@ -113,8 +192,18 @@ setTimeout(() => {
 
 watchAuth(async (user) => {
   authResolved = true;
-  if (!user) { teardown(); showScreen("login"); return; }
-  if (S.uid && S.uid !== user.uid) { teardown(); }
+  if (!user) {
+    stopNetworkGuard();
+    suspendedAuth = null;
+    teardown(true);
+    showScreen("login");
+    return;
+  }
+  if (S.uid && S.uid !== user.uid) {
+    stopNetworkGuard();
+    suspendedAuth = null;
+    teardown(true);
+  }
 
   S.uid = user.uid;
   S.user = user;
@@ -135,10 +224,12 @@ watchAuth(async (user) => {
       return;
     }
     S.profile = profile;
+    suspendedAuth = { uid: user.uid, user, profile };
     await enterGame();
   } catch (e) {
     console.warn("[main] Fallback profile load due to:", e);
     S.profile = { username: user.displayName || "Jogador", look: { skin: 0, hairColor: 0, hairStyle: 0, shirt: 0 } };
+    suspendedAuth = { uid: user.uid, user, profile: S.profile };
     try {
       await enterGame();
     } catch (innerErr) {

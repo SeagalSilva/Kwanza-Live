@@ -18,6 +18,7 @@ import restaurantRoutes from "./server/routes/restaurant.js";
 import durabilityRoutes from "./server/routes/durabilityRoutes.js";
 import rewardsRoutes from "./server/routes/rewards.js";
 import dropsRoutes from "./server/routes/drops.js";
+import worldSyncRoutes from "./server/routes/worldSync.js";
 import { requireMatchingIdentity } from "./server/middleware/auth.js";
 import { settleAllExpiredWorkstationShifts } from "./server/services/workstationShift.js";
 import { settlePastDailyPools } from "./server/services/dailyPool.js";
@@ -51,6 +52,7 @@ app.use("/api/restaurant", restaurantRoutes);
 app.use("/api/durability", durabilityRoutes);
 app.use("/api/rewards", rewardsRoutes);
 app.use("/api/drops", dropsRoutes);
+app.use("/api", worldSyncRoutes);
 
 // Lightweight AdsLab captcha return page (avoids reloading full game)
 app.get(["/faucet", "/faucet/"], handleFaucetReturn);

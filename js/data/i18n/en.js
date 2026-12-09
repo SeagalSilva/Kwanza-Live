@@ -1697,7 +1697,21 @@ export default {
   "notif.allowBtn": "Enable",
   "notif.presetWithdrawBtn": "💰 Withdrawal Reminder",
   "notif.presetEntryBtn": "🎮 Return Reminder",
-  "notif.walletHint": "Enable notifications to get reminded about your gold withdrawals."
+  "notif.walletHint": "Enable notifications to get reminded about your gold withdrawals.",
+
+  "onlinePlayers.hostAdminBadge": "👑 Admin · Host",
+  "onlinePlayers.hostBadge": "⭐ Host",
+  "onlinePlayers.hostBanner": "Sync Host: {name}",
+  "onlinePlayers.hostNone": "No active host right now",
+
+  "net.offlineTitle": "Internet Connection Required",
+  "net.offlineDesc": "You were disconnected because your internet connection dropped. Reconnect to stay synchronized with other players.",
+  "net.slowTitle": "Internet Connection Too Slow",
+  "net.slowDesc": "Your internet connection is too slow ({rtt} ms) to keep world actions synchronized in real time. Check your network and reconnect.",
+  "net.checking": "Checking internet connection…",
+  "net.stillSlow": "Internet is still too slow or offline. Please wait a moment and try again.",
+  "net.reconnectBtn": "🔄 Try Reconnecting Now",
+  "net.reconnectingBtn": "⏳ Reconnecting…"
 };
 
 

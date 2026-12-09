@@ -16,6 +16,7 @@ import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnMineHitFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { publishGatherSync, registerGatherSyncHandler, getBufferedGatherNodes } from "../systems/presence.js";
+import { hostNow } from "../systems/hostSync.js";
 import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 const currentCityId = () => S.currentCity || "kwanza_central";
@@ -930,10 +931,11 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
   }
 
   // Draw NPCs
+  const syncNowMs = hostNow();
   const minesEmoMap = new Map();
   for (let i = 0; i < MINES_NPCS.length; i++) {
     const npc = MINES_NPCS[i];
-    const emo = getNpcEmotion(npc, nowMs);
+    const emo = getNpcEmotion(npc, syncNowMs);
     minesEmoMap.set(npc.id, emo);
     entities.push({
       y: npc.y * TILE_SIZE,
@@ -956,7 +958,7 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
         dir: o.p.d || "down",
         phase: o.p.phase,
         moving: !!o.p.m,
-        action: getActivePlayerAction(o.p, nowMs),
+        action: getActivePlayerAction(o.p, syncNowMs),
         equipped: o.p.eq,
         holdTool: "pickaxe"
       })
@@ -981,9 +983,9 @@ export function renderMinesRoom(ctx, view, g, { sanitizeLook }) {
   // Name tags, emotions & speech bubbles
   for (let i = 0; i < MINES_NPCS.length; i++) {
     const npc = MINES_NPCS[i];
-    drawNpcEmotionBadge(ctx, minesEmoMap.get(npc.id), npc.x * TILE_SIZE, npc.y * TILE_SIZE, nowMs, { dir: npc.dir, seed: i * 1.3 });
+    drawNpcEmotionBadge(ctx, minesEmoMap.get(npc.id), npc.x * TILE_SIZE, npc.y * TILE_SIZE, syncNowMs, { dir: npc.dir, seed: i * 1.3 });
     drawCharacterNameTag(ctx, npc.name, npc.x * TILE_SIZE, npc.y * TILE_SIZE - 54, "#f5c518");
-    const bubble = getNpcBubble(npc, nowMs);
+    const bubble = getNpcBubble(npc, syncNowMs);
     if (bubble) {
       drawSpeechBubble(ctx, bubble.text, npc.x * TILE_SIZE, npc.y * TILE_SIZE - 66, bubble.alpha);
     }

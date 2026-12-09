@@ -36,6 +36,11 @@ const TREE_CHIP_PALETTES = {
 const EFFECTS_BY_ROOM = new Map();
 const MAX_EFFECTS_PER_ROOM = 160;
 let seqCounter = 0;
+let localActionHook = null;
+
+export function registerLocalActionHook(fn) {
+  localActionHook = typeof fn === "function" ? fn : null;
+}
 
 function roomEffects(room = "world") {
   let list = EFFECTS_BY_ROOM.get(room);
@@ -82,6 +87,9 @@ export function triggerPlayerAction(actor, kind, opts = {}, nowMs = Date.now()) 
     seq: seqCounter
   };
   actor.action = action;
+  if (localActionHook) {
+    try { localActionHook(actor, action); } catch (_) {}
+  }
   return action;
 }
 
@@ -111,7 +119,7 @@ export function getActivePlayerAction(actor, nowMs = Date.now()) {
   // Fallback for remote synced presence snapshot (`actor.act`)
   const remote = actor.act;
   if (remote && remote.k && ACTION_DURATIONS[remote.k]) {
-    const durationMs = ACTION_DURATIONS[remote.k];
+    const durationMs = Math.max(180, Number(remote.durationMs) || ACTION_DURATIONS[remote.k]);
     const age = nowMs - Number(remote.at || 0);
     if (age >= 0 && age < durationMs) {
       return {

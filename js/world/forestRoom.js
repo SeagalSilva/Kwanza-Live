@@ -19,6 +19,7 @@ import { hash2 } from "../utils.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnTreeChopFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { publishGatherSync, registerGatherSyncHandler, getBufferedGatherNodes } from "../systems/presence.js";
+import { hostNow } from "../systems/hostSync.js";
 import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 const currentCityId = () => S.currentCity || "kwanza_central";
@@ -900,10 +901,11 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
   }
 
   // NPCs
+  const syncNowMs = hostNow();
   const forestEmoMap = new Map();
   for (let i = 0; i < FOREST_NPCS.length; i++) {
     const npc = FOREST_NPCS[i];
-    const emo = getNpcEmotion(npc, nowMs);
+    const emo = getNpcEmotion(npc, syncNowMs);
     forestEmoMap.set(npc.id, emo);
     entities.push({
       y: npc.y * TILE_SIZE,
@@ -924,7 +926,7 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
         dir: o.p.d || "down",
         phase: o.p.phase,
         moving: !!o.p.m,
-        action: getActivePlayerAction(o.p, nowMs),
+        action: getActivePlayerAction(o.p, syncNowMs),
         equipped: o.p.eq,
         holdTool: "axe"
       })
@@ -949,9 +951,9 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
   // Name tags, emotions & speech bubbles
   for (let i = 0; i < FOREST_NPCS.length; i++) {
     const npc = FOREST_NPCS[i];
-    drawNpcEmotionBadge(ctx, forestEmoMap.get(npc.id), npc.x * TILE_SIZE, npc.y * TILE_SIZE, nowMs, { dir: npc.dir, seed: i * 1.5 });
+    drawNpcEmotionBadge(ctx, forestEmoMap.get(npc.id), npc.x * TILE_SIZE, npc.y * TILE_SIZE, syncNowMs, { dir: npc.dir, seed: i * 1.5 });
     drawCharacterNameTag(ctx, npc.name, npc.x * TILE_SIZE, npc.y * TILE_SIZE - 54, "#59d17a");
-    const bubble = getNpcBubble(npc, nowMs);
+    const bubble = getNpcBubble(npc, syncNowMs);
     if (bubble) {
       drawSpeechBubble(ctx, bubble.text, npc.x * TILE_SIZE, npc.y * TILE_SIZE - 66, bubble.alpha);
     }

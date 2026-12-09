@@ -28,6 +28,7 @@ import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBil
 import { itemIcon, itemName } from "../data/items.js";
 import { hash2 } from "../utils.js";
 import { drawTutorialCanvasGuidance } from "../ui/tutorial.js";
+import { hostNow } from "../systems/hostSync.js";
 
 export const view = { cw: 0, ch: 0, zoom: 1, dpr: 1, camX: 0, camY: 0 };
 
@@ -699,6 +700,7 @@ export function render(ctx, g) {
 
   const look = sanitizeLook(S.profile?.look);
   const actNowMs = Date.now();
+  const syncNowMs = hostNow();
   const myCity = S.currentCity || "kwanza_central";
   for (const o of g.others) {
     if ((o.p.room || "world") !== "world" || (o.p.city || "kwanza_central") !== myCity) continue;
@@ -708,7 +710,7 @@ export function render(ctx, g) {
         dir: o.p.d || "down",
         phase: o.p.phase,
         moving: !!o.p.m,
-        action: getActivePlayerAction(o.p, actNowMs),
+        action: getActivePlayerAction(o.p, syncNowMs),
         equipped: o.p.eq
       })
     });
