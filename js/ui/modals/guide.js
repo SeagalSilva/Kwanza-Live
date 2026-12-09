@@ -4,11 +4,14 @@ import { emit } from "../../bus.js";
 import { t } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { openModal } from "../modal.js";
+import { openRoomTutorialModal } from "./roomTutorial.js";
 
 export function openGuideModal(initialTab = "farm") {
   const TABS = [
     { id: "farm", labelKey: "guide.tabFarm", icon: "🌾" },
+    { id: "restaurant", labelKey: "guide.tabRestaurant", icon: "🍽️" },
     { id: "mines", labelKey: "guide.tabMines", icon: "⛏️" },
+    { id: "forest", labelKey: "guide.tabForest", icon: "🌲" },
     { id: "market", labelKey: "guide.tabMarket", icon: "🏪" },
     { id: "pools", labelKey: "guide.tabPools", icon: "🏆" },
     { id: "smith", labelKey: "guide.tabSmith", icon: "⚔️" },
@@ -40,6 +43,18 @@ export function openGuideModal(initialTab = "farm") {
                 </ul>
                 <p class="guide-tip">💡 ${esc(t("guide.farmTip"))}</p>
               </div>`;
+          case "restaurant":
+            return `
+              <div class="guide-sect">
+                <h4>🍽️ ${esc(t("guide.restaurantHeading"))}</h4>
+                <p>${esc(t("guide.restaurantDesc1"))}</p>
+                <ul>
+                  <li><b>${esc(t("guide.restaurantSeatTitle"))}</b>: ${esc(t("guide.restaurantSeatDetail"))}</li>
+                  <li><b>${esc(t("guide.restaurantEnergyTitle"))}</b>: ${esc(t("guide.restaurantEnergyDetail"))}</li>
+                  <li><b>${esc(t("guide.restaurantKitchenTitle"))}</b>: ${esc(t("guide.restaurantKitchenDetail"))}</li>
+                </ul>
+                <p class="guide-tip">🏆 <b>${esc(t("guide.poolReceptorReminderTitle"))}</b>: ${esc(t("guide.restaurantPoolTip"))}</p>
+              </div>`;
           case "mines":
             return `
               <div class="guide-sect">
@@ -49,8 +64,21 @@ export function openGuideModal(initialTab = "farm") {
                   <li><b>${esc(t("guide.energyCost"))}</b>: ${esc(t("guide.minesEnergyDetail"))}</li>
                   <li><b>${esc(t("tool.pickaxe_wood"))} – ${esc(t("tool.pickaxe_diamond"))}</b>: ${esc(t("guide.minesPickaxesDetail"))}</li>
                   <li><b>${esc(t("tool.axe_wood"))} – ${esc(t("tool.axe_diamond"))}</b>: ${esc(t("guide.minesAxesDetail"))}</li>
+                  <li><b>${esc(t("guide.minesWhereToSellTitle"))}</b>: ${esc(t("guide.minesWhereToSellDetail"))}</li>
                 </ul>
-                <p class="guide-tip">💡 ${esc(t("guide.minesTip"))}</p>
+                <p class="guide-tip">🏆 <b>${esc(t("guide.poolReceptorReminderTitle"))}</b>: ${esc(t("guide.minesTip"))}</p>
+              </div>`;
+          case "forest":
+            return `
+              <div class="guide-sect">
+                <h4>🌲 ${esc(t("guide.forestHeading"))}</h4>
+                <p>${esc(t("guide.forestDesc1"))}</p>
+                <ul>
+                  <li><b>${esc(t("guide.forestAxesTitle"))}</b>: ${esc(t("guide.forestAxesDetail"))}</li>
+                  <li><b>${esc(t("guide.forestWoodTypesTitle"))}</b>: ${esc(t("guide.forestWoodTypesDetail"))}</li>
+                  <li><b>${esc(t("guide.forestSellTitle"))}</b>: ${esc(t("guide.forestSellDetail"))}</li>
+                </ul>
+                <p class="guide-tip">🏆 <b>${esc(t("guide.poolReceptorReminderTitle"))}</b>: ${esc(t("guide.forestPoolTip"))}</p>
               </div>`;
           case "market":
             return `
@@ -70,11 +98,12 @@ export function openGuideModal(initialTab = "farm") {
                 <h4>🏆 ${esc(t("guide.poolsHeading"))}</h4>
                 <p>${esc(t("guide.poolsDesc1"))}</p>
                 <ul>
+                  <li><b>${esc(t("guide.poolReceptorTitle"))}</b>: ${esc(t("guide.poolReceptorDetail"))}</li>
                   <li><b>${esc(t("guide.poolShift"))}</b>: ${esc(t("guide.poolShiftDetail"))}</li>
                   <li><b>${esc(t("guide.poolDaily"))}</b>: ${esc(t("guide.poolDailyDetail"))}</li>
                   <li><b>${esc(t("guide.poolBoosts"))}</b>: ${esc(t("guide.poolBoostsDetail"))}</li>
                 </ul>
-                <p class="guide-tip">💡 ${esc(t("guide.poolsTip"))}</p>
+                <p class="guide-tip">🏆 <b>${esc(t("guide.poolReceptorReminderTitle"))}</b>: ${esc(t("guide.poolsTip"))}</p>
               </div>`;
           case "smith":
             return `
@@ -115,10 +144,14 @@ export function openGuideModal(initialTab = "farm") {
         }
       };
 
-      const renderFootActions = () => (isTutorialDone() ? "" : `
-          <div class="guide-foot-actions">
-            <button id="guide-start-tut" class="btn small gold" type="button">✨ ${esc(t("guide.replayTutorial"))}</button>
-          </div>`);
+      const hasRoomTut = ["restaurant", "mines", "forest", "pools"].includes(tab);
+      const tutRoomKey = tab === "pools" ? "workstation" : tab;
+
+      const renderFootActions = () => `
+        <div class="guide-foot-actions">
+          ${hasRoomTut ? `<button class="btn small alt" data-room-tut="${tutRoomKey}" type="button">🎓 ${esc(t("guide.openInteractiveTut"))}</button>` : ""}
+          ${isTutorialDone() ? "" : `<button id="guide-start-tut" class="btn small gold" type="button">✨ ${esc(t("guide.replayTutorial"))}</button>`}
+        </div>`;
 
       body.innerHTML = `
         <div class="tabs gm-tabs" style="margin-bottom: 12px;">
@@ -138,6 +171,13 @@ export function openGuideModal(initialTab = "farm") {
         if (tutTrigger) {
           api.close();
           emit("tutorial:start");
+          return;
+        }
+        const roomTutBtn = e.target.closest("[data-room-tut]");
+        if (roomTutBtn) {
+          const roomToOpen = roomTutBtn.dataset.roomTut;
+          api.close();
+          openRoomTutorialModal(roomToOpen, { force: true });
           return;
         }
         const btn = e.target.closest("[data-guide-tab]");

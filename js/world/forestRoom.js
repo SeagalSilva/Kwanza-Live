@@ -19,6 +19,7 @@ import { hash2 } from "../utils.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnTreeChopFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { publishGatherSync, registerGatherSyncHandler, getBufferedGatherNodes } from "../systems/presence.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 const currentCityId = () => S.currentCity || "kwanza_central";
 
@@ -248,6 +249,9 @@ export function enterForestRoom(me, exitEditFn) {
   playEnterBuilding();
   startForestSync();
   toast(t("forest.welcomeRoom"), "good");
+  if (typeof document !== "undefined") {
+    checkAndTriggerRoomTutorial("forest");
+  }
 }
 
 export function exitForestRoom(me) {

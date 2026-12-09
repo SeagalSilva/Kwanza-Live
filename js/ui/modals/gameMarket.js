@@ -66,6 +66,7 @@ function buildAnimalAdminDraft() {
 export function openGameMarket(initialTab = "buy") {
   const validTabs = ["buy", "sell", "storage", "backpacks", "admin"];
   let tab = validTabs.includes(initialTab) ? initialTab : "buy";
+  let buyCategory = initialTab === "backpacks" ? "backpacks" : "seeds";
   let storageMode = "deposit";
   let storageScrollTop = 0;
   let savingAdmin = false;
@@ -355,11 +356,35 @@ export function openGameMarket(initialTab = "buy") {
           </div>
         </div>`;
 
+      const buySwitch = `
+        <div class="gm-buy-switch">
+          <button class="${buyCategory === "seeds" ? "on" : ""}" data-buy-cat="seeds" type="button">
+            🌱 ${esc(t("gm.seedsTab"))}
+          </button>
+          <button class="${buyCategory === "backpacks" ? "on" : ""}" data-buy-cat="backpacks" type="button">
+            🎒 ${esc(t("gm.tabBackpacks"))}
+          </button>
+        </div>`;
+
+      const backpackShortcutBanner = `
+        <div class="gm-bp-banner" style="margin-top: 14px; cursor: pointer;" data-buy-cat="backpacks" role="button" tabindex="0">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+            <div>
+              <strong>🎒 ${esc(t("gm.backpackTitle"))}</strong>
+              <p class="muted" style="margin: 2px 0 0 0;">${esc(t("gm.backpackSub"))}</p>
+            </div>
+            <button class="btn gold small" type="button" data-buy-cat="backpacks">
+              ${esc(t("gm.viewBackpacks"))} 🎒
+            </button>
+          </div>
+        </div>`;
+
       let contentHtml = "";
-      if (tab === "buy") contentHtml = buy;
+      if (tab === "buy" || tab === "backpacks") {
+        contentHtml = buySwitch + (buyCategory === "backpacks" ? backpacksHtml : (buy + backpackShortcutBanner));
+      }
       else if (tab === "sell") contentHtml = sell || `<p class="muted">${esc(t("gm.nothing"))}</p>`;
       else if (tab === "storage") contentHtml = storageHtml;
-      else if (tab === "backpacks") contentHtml = backpacksHtml;
       else if (tab === "admin" && admin) contentHtml = adminHtml;
 
       body.dataset.gmTab = tab;
@@ -452,6 +477,13 @@ export function openGameMarket(initialTab = "buy") {
       }
 
       body.onclick = async (e) => {
+        const buyCatBtn = e.target.closest("[data-buy-cat]");
+        if (buyCatBtn) {
+          buyCategory = buyCatBtn.dataset.buyCat === "backpacks" ? "backpacks" : "seeds";
+          tab = "buy";
+          api.repaint();
+          return;
+        }
         const tabBtn = e.target.closest("[data-tab]");
         if (tabBtn) {
           tab = tabBtn.dataset.tab;

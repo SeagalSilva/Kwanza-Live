@@ -16,6 +16,7 @@ import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnMineHitFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { publishGatherSync, registerGatherSyncHandler, getBufferedGatherNodes } from "../systems/presence.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 const currentCityId = () => S.currentCity || "kwanza_central";
 
@@ -230,6 +231,9 @@ export function enterMinesRoom(me, exitEditFn) {
   playEnterBuilding();
   startMinesSync();
   toast(t("mines.welcomeRoom"), "good");
+  if (typeof document !== "undefined") {
+    checkAndTriggerRoomTutorial("mines");
+  }
 }
 
 export function exitMinesRoom(me, exitBuilding) {

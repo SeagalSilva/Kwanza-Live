@@ -20,6 +20,7 @@ import { drawCharacter, vectorToDir8 } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { triggerPlayerAction, getActivePlayerAction, drawActionEffects } from "./actionFx.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 import {
   BUILDINGS,
   GRID,
@@ -210,7 +211,10 @@ export function enterRestaurantRoom(me, exitEditFn) {
   if (S.uid) {
     forceRestaurantSyncNow().catch(() => {});
   }
-  if (typeof document !== "undefined") toast(t("rest.welcomeRoom"), "good", 4800);
+  if (typeof document !== "undefined") {
+    toast(t("rest.welcomeRoom"), "good", 4800);
+    checkAndTriggerRoomTutorial("restaurant");
+  }
 }
 
 export function exitRestaurantRoom(me, exitBuilding) {

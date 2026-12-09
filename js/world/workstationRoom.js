@@ -13,6 +13,7 @@ import { drawSpeechBubble } from "./renderer.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { openWorkstation } from "../ui/modals/workstation.js";
 import { openPtcTasksModal } from "../ui/modals/ptcTasks.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 export const WORKSTATION_W = 20;
 export const WORKSTATION_H = 14;
@@ -92,6 +93,9 @@ export function enterWorkstationRoom(me, exitEditFn) {
   me.pending = null;
   playEnterBuilding();
   toast(t("ws.welcomeRoom"), "good", 4500);
+  if (typeof document !== "undefined") {
+    checkAndTriggerRoomTutorial("workstation");
+  }
 }
 
 export function exitWorkstationRoom(me, exitBuilding) {
