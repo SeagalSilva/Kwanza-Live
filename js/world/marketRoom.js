@@ -8,6 +8,7 @@ import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 import { itemEmoji, itemName } from "../data/items.js";
 import { isListingExpired } from "../systems/market.js";
 import { getActiveBillboardAds, formatRemainingAdDuration, getBillboardAdEmoji } from "../data/billboard.js";

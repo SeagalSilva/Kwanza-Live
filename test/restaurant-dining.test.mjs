@@ -1334,3 +1334,137 @@ test("Server snapshots & remote RTDB actions show other players' meals and dirty
     __resetRestaurantRealtimeForTests();
   }
 });
+
+test("Current Host drives Waiter Carlos at 60fps and Non-Host mirrors Host directly even when worker snapshot version is higher", async () => {
+  const {
+    reconcileHostElection,
+    stopHostSync
+  } = await import("../js/systems/hostSync.js");
+  const {
+    getHostRestaurantSummary,
+    applyHostRestaurantSummary,
+    applyServerRestaurantSnapshot,
+    stopRestaurantSync
+  } = await import("../js/systems/restaurantSync.js");
+
+  const prevUid = S.uid;
+  const prevRoom = S.room;
+  const prevCity = S.currentCity;
+  const prevPlayers = S.players;
+  const prevUser = S.user;
+  const prevProfile = S.profile;
+  const me = { x: 10, y: 14, dir: "up", moving: false, phase: 0, target: null, pending: null, action: null };
+  resetDiningTestState(me);
+  stopHostSync({ resetJoined: true });
+
+  try {
+    // 1. Host client: local player is elected Host, remote guest sits with queued order via RTDB restAction
+    S.uid = "host_uid_1";
+    S.user = { uid: "host_uid_1", email: "host@example.com" };
+    S.profile = { username: "HostOne" };
+    S.room = "restaurant";
+    S.currentCity = "kwanza_central";
+    S.players = {
+      guest_uid_2: {
+        uid: "guest_uid_2",
+        name: "GuestTwo",
+        x: RESTAURANT_TABLES[2].seats[0].x,
+        y: RESTAURANT_TABLES[2].seats[0].y,
+        room: "restaurant",
+        city: "kwanza_central",
+        joinedAt: Date.now() + 5000,
+        t: Date.now(),
+        restAction: {
+          cityId: "kwanza_central",
+          orderId: "ord_host_guest_1",
+          stage: "seated_queued",
+          foodEmoji: "🍕",
+          foodName: "Pizza",
+          tableId: "table_3",
+          seatIdx: 0,
+          updatedAt: Date.now()
+        }
+      }
+    };
+    reconcileHostElection({ nowMs: Date.now() });
+
+    // Host steps Waiter 60fps: Waiter walks from counter to guest table -> kitchen -> cooks 5s -> carries pizza -> serves plate
+    let servedPlate = null;
+    let midWalkSummary = null;
+    for (let i = 0; i < 300; i++) {
+      updateRestaurant(0.05, me);
+      if (RESTAURANT_WAITER.state === "serving_food" && !midWalkSummary) {
+        midWalkSummary = getHostRestaurantSummary("kwanza_central");
+      }
+      if (RESTAURANT_TABLES[2].seats[0].plate === "🍕") {
+        servedPlate = RESTAURANT_TABLES[2].seats[0].plate;
+        break;
+      }
+    }
+    assert.ok(midWalkSummary, "Host must broadcast live Waiter summary while serving");
+    assert.equal(midWalkSummary.waiter.state, "serving_food");
+    assert.equal(midWalkSummary.waiter.waiterTray, "🍕");
+    assert.equal(servedPlate, "🍕", "Host Waiter must serve guest's pizza plate on table");
+
+    // 2. Non-Host client on a DIFFERENT Cloud Run worker whose local server snapshot has higher version=99
+    //    and Waiter stuck idle outdoors — Non-Host MUST follow Current Host summary instead!
+    const hostSummaryAfterServe = getHostRestaurantSummary("kwanza_central");
+    resetDiningTestState(me);
+    stopHostSync({ resetJoined: true });
+    S.uid = "guest_uid_2";
+    S.user = { uid: "guest_uid_2", email: "guest@example.com" };
+    S.profile = { username: "GuestTwo" };
+    S.room = "restaurant";
+    S.currentCity = "kwanza_central";
+    S.players = {
+      host_uid_1: {
+        uid: "host_uid_1",
+        name: "HostOne",
+        x: 10,
+        y: 10,
+        joinedAt: Date.now() - 10_000,
+        t: Date.now()
+      }
+    };
+    reconcileHostElection({ nowMs: Date.now() });
+
+    applyServerRestaurantSnapshot({
+      cityId: "kwanza_central",
+      serverNow: Date.now(),
+      version: 99,
+      waiter: {
+        location: "world",
+        x: 22,
+        y: 18,
+        vx: 0,
+        vy: 0,
+        dir: "down",
+        moving: false,
+        state: "idle_outside_water"
+      },
+      seats: [],
+      orders: []
+    });
+
+    applyHostRestaurantSummary(midWalkSummary);
+    for (let f = 0; f < 5; f++) {
+      updateRestaurant(0.016, me);
+    }
+    assert.equal(RESTAURANT_WAITER.location, "restaurant", "Non-Host Waiter must match Host location, ignoring divergent worker ver=99");
+    assert.equal(RESTAURANT_WAITER.state, "serving_food", "Non-Host Waiter must mirror Host action state");
+    assert.equal(RESTAURANT_WAITER.waiterTray, "🍕", "Non-Host Waiter must hold exact tray from Host");
+
+    applyHostRestaurantSummary(hostSummaryAfterServe);
+    updateRestaurant(0.016, me);
+    assert.equal(RESTAURANT_TABLES[2].seats[0].plate, "🍕", "Non-Host table must show served plate immediately from Host summary");
+  } finally {
+    stopRestaurantSync();
+    stopHostSync({ resetJoined: true });
+    S.uid = prevUid;
+    S.room = prevRoom;
+    S.currentCity = prevCity;
+    S.players = prevPlayers;
+    S.user = prevUser;
+    S.profile = prevProfile;
+  }
+});

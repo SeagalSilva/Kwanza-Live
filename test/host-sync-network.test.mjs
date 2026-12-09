@@ -15,6 +15,7 @@ import {
   hostNow,
   recordPlayerActionForHost,
   buildHostSyncPayload,
+  broadcastHostSync,
   ingestRemoteHostSync
 } from "../js/systems/hostSync.js";
 import {
@@ -247,6 +248,7 @@ test("Server /api/ping and /api/world/host-state enforce Admin priority and serv
     const adminJson = await adminPost.json();
     assert.equal(adminJson.accepted, true);
     assert.equal(adminJson.state.hostUid, "admin_uid");
+    assert.equal(adminJson.state.hostIsAdmin, undefined, "Public response must not leak hostIsAdmin");
 
     // Non-admin cannot overwrite a fresh Admin host state
     const guestPost = await fetch(`${base}/api/world/host-state`, {
@@ -265,12 +267,90 @@ test("Server /api/ping and /api/world/host-state enforce Admin priority and serv
     const guestJson = await guestPost.json();
     assert.equal(guestJson.accepted, false);
     assert.equal(guestJson.state.hostUid, "admin_uid");
+    assert.equal(guestJson.state.hostIsAdmin, undefined, "Rejected response must not leak hostIsAdmin");
 
     const getRes = await fetch(`${base}/api/world/host-state?cityId=kwanza_central`);
     const getData = await getRes.json();
     assert.equal(getData.state.hostName, "AdminBoss");
     assert.equal(getData.state.recentActions.length, 1);
+    assert.equal(getData.state.hostIsAdmin, undefined, "GET host-state must never expose hostIsAdmin to players");
   } finally {
     server.close();
+  }
+});
+
+test("Admin identity is completely hidden from other players in Online Players UI and RTDB presence while serverHostUid preserves priority", () => {
+  const t0 = 1_700_000_000_000;
+  // In production RTDB, players carry NO isAdmin property; serverHostUid elects silently
+  const players = {
+    uid_early: { name: "FirstPlayer", x: 10, y: 10, joinedAt: t0 + 100, t: t0 + 5000 },
+    uid_stealth_admin: { name: "SecretBoss", x: 14, y: 10, joinedAt: t0 + 4000, t: t0 + 5000 }
+  };
+
+  const elected = electAuthoritativeHost(players, null, {
+    nowMs: t0 + 5200,
+    serverHostUid: "uid_stealth_admin"
+  });
+  assert.equal(elected?.uid, "uid_stealth_admin");
+  assert.equal(elected?.isAdmin, false);
+
+  const presenceSrc = fs.readFileSync(path.resolve("js/systems/presence.js"), "utf8");
+  assert.equal(presenceSrc.includes("isLocalAdminAccount"), false, "RTDB presence must never publish isAdmin");
+
+  const onlinePlayersSrc = fs.readFileSync(path.resolve("js/ui/modals/onlinePlayers.js"), "utf8");
+  assert.equal(onlinePlayersSrc.includes("hostAdminBadge"), false, "Online Players modal must never display Admin badge");
+  assert.equal(onlinePlayersSrc.includes("👑"), false, "Online Players modal must never display Admin crown");
+  assert.equal(onlinePlayersSrc.includes("hostBanner"), false, "Online Players modal must never reveal Sync Host takeover");
+});
+
+test("Host broadcastHostSync skips identical idle payloads and omits unchanged gather nodes on fast waiter frames", async () => {
+  resetState();
+  stopHostSync({ resetJoined: true });
+
+  const published = [];
+  let waiterX = 7.0;
+  try {
+    S.uid = "host_delta_1";
+    S.user = { uid: "host_delta_1", email: "host@example.com" };
+    S.profile = { username: "HostDelta" };
+    S.currentCity = "kwanza_central";
+    S.players = {};
+
+    startHostSync({
+      publishHostSync: (p) => published.push(p),
+      getGatherSnapshot: () => [{ id: "node_1", hp: 50, cycle: 1 }],
+      getRestaurantSummary: () => ({
+        hostUid: "host_delta_1",
+        cityId: "kwanza_central",
+        ver: 1,
+        at: Date.now(),
+        waiter: { location: "restaurant", state: "idle", x: waiterX, y: 5.2, dir: "down", moving: waiterX !== 7.0 },
+        seats: [],
+        orders: []
+      })
+    });
+
+    assert.equal(published.length, 1, "startHostSync initial election triggers first broadcast");
+    published.length = 0;
+
+    const first = broadcastHostSync({ force: true });
+    assert.ok(Array.isArray(first?.mines), "Forced broadcast must include mines gather snapshot");
+    assert.equal(published.length, 1);
+
+    await new Promise((r) => setTimeout(r, 170));
+    const skippedIdle = broadcastHostSync();
+    assert.equal(skippedIdle, null, "Unchanged state within 2.5s must skip redundant RTDB write");
+    assert.equal(published.length, 1);
+
+    // Move Waiter (gather unchanged) -> emits lightweight delta WITHOUT mines/forest arrays!
+    waiterX = 8.4;
+    const delta = broadcastHostSync();
+    assert.ok(delta, "Waiter movement must broadcast immediately");
+    assert.equal(delta.mines, undefined, "Delta broadcast must omit unchanged mines array");
+    assert.equal(delta.forest, undefined, "Delta broadcast must omit unchanged forest array");
+    assert.equal(delta.restaurantSummary.waiter.x, 8.4);
+  } finally {
+    stopHostSync({ resetJoined: true });
+    resetState();
   }
 });

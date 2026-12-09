@@ -11,6 +11,7 @@ import { toast } from "../ui/toast.js";
 import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 export const BLACKSMITH_W = 20;
 export const BLACKSMITH_H = 14;
@@ -90,7 +91,10 @@ export function enterBlacksmithRoom(me, exitEditFn) {
   me.target = null;
   me.pending = null;
   playEnterBuilding();
-  if (typeof document !== "undefined") toast(t("smith.welcomeRoom"), "good", 4800);
+  if (typeof document !== "undefined") {
+    toast(t("smith.welcomeRoom"), "good", 4800);
+    checkAndTriggerRoomTutorial("blacksmith");
+  }
 }
 
 export function exitBlacksmithRoom(me, exitBuilding) {

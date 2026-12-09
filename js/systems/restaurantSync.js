@@ -15,7 +15,9 @@ let lastSseOpenAt = 0;
 let latestHostSummary = null;
 let latestHostSummaryAt = 0;
 let unsubMapUpdate = null;
+let unsubHostChanged = null;
 let liveFetchInFlight = null;
+let hostSummaryProvider = null;
 
 function currentCity() {
   return String(S.currentCity || "kwanza_central").trim() || "kwanza_central";
@@ -23,6 +25,10 @@ function currentCity() {
 
 function isInRestaurantArea() {
   return S.room === "restaurant" || S.room === "kitchen";
+}
+
+export function registerHostRestaurantSummaryProvider(provider) {
+  hostSummaryProvider = typeof provider === "function" ? provider : null;
 }
 
 export function getLatestRestaurantSnapshot() {
@@ -37,6 +43,15 @@ export function getLatestRestaurantVersion() {
   return Number(latestSnapshot?.version) || 0;
 }
 
+export function getLatestHostSummaryReceivedAt() {
+  return latestHostSummaryAt;
+}
+
+export function isHostRestaurantSummaryFresh(maxAgeMs = 12_000) {
+  if (!latestHostSummary || latestHostSummary.cityId !== currentCity()) return false;
+  return Date.now() - latestHostSummaryAt < maxAgeMs;
+}
+
 export function getLatestHostRestaurantSummary() {
   if (!latestHostSummary || latestHostSummary.cityId !== currentCity()) return null;
   if (Date.now() - latestHostSummaryAt > 20_000) return null;
@@ -44,6 +59,12 @@ export function getLatestHostRestaurantSummary() {
 }
 
 export function getHostRestaurantSummary(cityId = currentCity()) {
+  if (typeof hostSummaryProvider === "function") {
+    try {
+      const live = hostSummaryProvider(cityId);
+      if (live && live.cityId === cityId) return live;
+    } catch (_) {}
+  }
   const snap = latestSnapshot;
   if (!snap || snap.cityId !== cityId) return null;
   if (Date.now() - latestReceivedAt > 20_000) return null;
@@ -64,8 +85,12 @@ export function getHostRestaurantSummary(cityId = currentCity()) {
           waiterTool: snap.waiter.waiterTool || null,
           activeOrderId: snap.waiter.activeOrderId || null,
           dir: snap.waiter.dir || "down",
+          moving: Boolean(snap.waiter.moving),
+          vx: Number(snap.waiter.vx) || 0,
+          vy: Number(snap.waiter.vy) || 0,
           x: snap.waiter.x,
           y: snap.waiter.y,
+          action: snap.waiter.action || null,
           bubbleKey: snap.waiter.bubbleKey || null,
           bubbleRemainingMs: snap.waiter.bubbleRemainingMs || 0
         }
@@ -210,18 +235,17 @@ function scheduleAdaptivePoll() {
   if (!S.uid) return;
 
   const inArea = isInRestaurantArea();
-  const waiterState = latestSnapshot?.waiter?.state || "idle";
-  const hasActiveActivity =
-    waiterState !== "idle" ||
-    Boolean(S.restaurantOrder) ||
-    (Array.isArray(latestSnapshot?.orders) && latestSnapshot.orders.length > 0);
+  const hasMyOrder = Boolean(S.restaurantOrder);
+  const hostFresh = !hasMyOrder && isHostRestaurantSummaryFresh(10_000);
   const sseConnected = Boolean(eventSource && eventSource.readyState === 1);
   const sseFreshMs = Date.now() - lastSseMessageAt;
-  const sseHealthy = sseConnected && ((lastSseMessageAt > 0 && sseFreshMs < 1800) || (lastSseOpenAt > 0 && Date.now() - lastSseOpenAt < 4000));
+  const sseHealthy = sseConnected && ((lastSseMessageAt > 0 && sseFreshMs < 2500) || (lastSseOpenAt > 0 && Date.now() - lastSseOpenAt < 4500));
 
-  const delayMs = inArea
-    ? (sseHealthy ? 1600 : (hasActiveActivity ? 550 : 1200))
-    : (sseHealthy ? 3500 : (hasActiveActivity ? 1800 : 3000));
+  const delayMs = hostFresh
+    ? (inArea ? 5000 : 8000)
+    : inArea
+      ? (sseHealthy ? 2200 : (hasMyOrder ? 650 : 1800))
+      : (sseHealthy ? 4500 : (hasMyOrder ? 1500 : 4000));
 
   pollTimer = setTimeout(async () => {
     pollTimer = null;
@@ -237,8 +261,8 @@ function scheduleAdaptivePoll() {
       return;
     }
     const staleNow = Date.now() - lastSseMessageAt;
-    const streamJustDelivered = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && staleNow < 1100);
-    if (!streamJustDelivered) {
+    const streamJustDelivered = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && staleNow < 1500);
+    if (!streamJustDelivered && (S.restaurantOrder || !isHostRestaurantSummaryFresh(8000))) {
       await fetchRestaurantLiveSnapshot().catch(() => {});
     }
     scheduleAdaptivePoll();
@@ -262,6 +286,13 @@ export function startRestaurantSync() {
       fetchRestaurantLiveSnapshot().catch(() => {});
     }
   });
+
+  unsubHostChanged = on("hostChanged", (nextHost) => {
+    if (!nextHost || (latestHostSummary?.hostUid && latestHostSummary.hostUid !== nextHost.uid)) {
+      latestHostSummary = null;
+      latestHostSummaryAt = 0;
+    }
+  });
 }
 
 export function stopRestaurantSync() {
@@ -280,6 +311,10 @@ export function stopRestaurantSync() {
   if (unsubMapUpdate) {
     unsubMapUpdate();
     unsubMapUpdate = null;
+  }
+  if (unsubHostChanged) {
+    unsubHostChanged();
+    unsubHostChanged = null;
   }
   syncedCity = null;
   latestSnapshot = null;

@@ -125,15 +125,15 @@ function loop(ts) {
   const others = [];
   for (const [id, p] of Object.entries(S.players)) {
     if (!isFresh(p) || (p.room || "world") !== myRoom || (p.city || "kwanza_central") !== myCity) continue;
-    const k = Math.min(1, dt * 10);
+    const k = Math.min(1, dt * 12);
     const px = p.dx, py = p.dy;
     p.dx += (p.x - p.dx) * k; p.dy += (p.y - p.dy) * k;
     if (Math.hypot(p.dx - px, p.dy - py) > 0.002) p.phase += dt * 11;
-    p.m = Math.hypot(p.x - p.dx, p.y - p.dy) > 0.05 ? 1 : 0;
+    p.m = Math.hypot(p.x - p.dx, p.y - p.dy) > 0.04 ? 1 : 0;
     others.push({ id, p });
   }
 
-  if (ts - lastPublish > 130) { lastPublish = ts; publishPosition(me); }
+  if (ts - lastPublish > 110) { lastPublish = ts; publishPosition(me); }
   if (ts - lastPortrait > 120) { lastPortrait = ts; drawPortrait(time); }
 
   render(ctx, { me, others, focus, time, drag: getDragState() });

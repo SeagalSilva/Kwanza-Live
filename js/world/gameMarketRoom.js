@@ -7,6 +7,7 @@ import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 export const GAMEMARKET_W = 22;
 export const GAMEMARKET_H = 16;
@@ -215,6 +216,7 @@ export function enterGameMarketRoom(me, exitEditFn) {
   me.pending = null;
   playEnterBuilding();
   toast(t("gm.welcomeRoom"), "good");
+  checkAndTriggerRoomTutorial("gameMarket");
 }
 
 export function exitGameMarketRoom(me, exitBuilding) {

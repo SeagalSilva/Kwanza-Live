@@ -28,6 +28,7 @@ import { drawDungeonEnemy, drawPlayerDungeonHpBar, drawDungeonDropBag } from "./
 import { getDungeonExit } from "./map.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 function getDungeonGearBonus() {
   const swordId = equippedTool("sword");
@@ -189,6 +190,7 @@ export function enterDungeonRoomWithRun(me, run, exitEditFn, floorDrops = null) 
   const floorNum = run?.floor || 1;
   const phaseName = getLang() === "en" ? (run?.phaseNameEn || "The Dungeon Entrance") : (run?.phaseNamePt || "A entrada da Dungeon");
   toast(t("dun.enteredFloor", { phase: phaseName, floor: floorNum, total: run?.totalFloors || 10 }), "good");
+  checkAndTriggerRoomTutorial("dungeon");
 }
 
 let worldDungeonReturnedAt = 0;

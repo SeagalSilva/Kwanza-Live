@@ -21,11 +21,17 @@ let hostClockDeltaMs = 0;
 
 let syncLoopTimer = null;
 let serverBackupTimer = null;
-let nonHostPollTimer = null;
 let lastBroadcastAt = 0;
+let lastBroadcastDigest = "";
+let lastGatherDigest = "";
+let lastGatherFullSentAt = 0;
+let lastKnownPlayersCount = 0;
+let lastIngestedHostSyncAt = 0;
 let lastGovPullAt = 0;
 let lastRestPullAt = 0;
 let lastServerFetchAt = 0;
+let serverAuthoritativeHostUid = null;
+let serverAuthoritativeHostAt = 0;
 let running = false;
 
 const recentHostActions = new Map(); // uid -> actionObj
@@ -79,7 +85,11 @@ export function hostNow() {
  * - Admin (`isAdmin === true`) ALWAYS takes precedence over non-admins regardless of join time.
  * - Otherwise earliest `joinedAt` (or `t` fallback) wins; ties break lexicographically by `uid`.
  */
-export function electAuthoritativeHost(playersMap = {}, selfInfo = null, { nowMs = Date.now(), staleMs = STALE_PLAYER_MS } = {}) {
+export function electAuthoritativeHost(
+  playersMap = {},
+  selfInfo = null,
+  { nowMs = Date.now(), staleMs = STALE_PLAYER_MS, serverHostUid = null } = {}
+) {
   const candidates = new Map();
 
   const addCandidate = (uid, p) => {
@@ -95,6 +105,7 @@ export function electAuthoritativeHost(playersMap = {}, selfInfo = null, { nowMs
       uid: String(uid),
       name: String(p.name || "?"),
       isAdmin: Boolean(p.isAdmin),
+      isServerPinned: Boolean(serverHostUid && String(uid) === String(serverHostUid)),
       joinedAt,
       city: p.city || "kwanza_central",
       room: p.room || "world"
@@ -115,6 +126,7 @@ export function electAuthoritativeHost(playersMap = {}, selfInfo = null, { nowMs
   const list = Array.from(candidates.values());
   list.sort((a, b) => {
     if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1;
+    if (a.isServerPinned !== b.isServerPinned) return a.isServerPinned ? -1 : 1;
     if (a.joinedAt !== b.joinedAt) return a.joinedAt - b.joinedAt;
     return a.uid.localeCompare(b.uid);
   });
@@ -135,7 +147,14 @@ export function reconcileHostElection({ nowMs = Date.now(), selfNetSlow = false 
       }
     : null;
 
-  const next = electAuthoritativeHost(S.players, selfInfo, { nowMs, staleMs: STALE_PLAYER_MS });
+  const activeServerHostUid = (serverAuthoritativeHostUid && nowMs - serverAuthoritativeHostAt < 18_000)
+    ? serverAuthoritativeHostUid
+    : null;
+  const next = electAuthoritativeHost(S.players, selfInfo, {
+    nowMs,
+    staleMs: STALE_PLAYER_MS,
+    serverHostUid: activeServerHostUid
+  });
   const prevUid = currentHost?.uid || null;
   const nextUid = next?.uid || null;
   const changed =
@@ -303,13 +322,16 @@ export function ingestRemoteHostSync(senderUid, syncData) {
 
   const localRestVer = typeof hooks.getRestaurantVer === "function" ? Number(hooks.getRestaurantVer()) || 0 : 0;
   if (
+    !syncData.restaurantSummary &&
     Number(syncData.restaurantVer) > localRestVer &&
     typeof hooks.onRestaurantAhead === "function" &&
-    Date.now() - lastRestPullAt > 1000
+    Date.now() - lastRestPullAt > 2000
   ) {
     lastRestPullAt = Date.now();
     try { hooks.onRestaurantAhead(); } catch (_) {}
   }
+
+  lastIngestedHostSyncAt = Date.now();
 
   if (syncData.restaurantSummary && typeof hooks.onRestaurantSummary === "function") {
     try { hooks.onRestaurantSummary(syncData.restaurantSummary); } catch (_) {}
@@ -322,17 +344,63 @@ export function ingestRemoteHostSync(senderUid, syncData) {
   return true;
 }
 
+function summarizeGatherKey(mines = [], forest = []) {
+  const m = Array.isArray(mines) ? mines.map((n) => `${n.id}:${n.hp}:${n.cycle}`).join(",") : "";
+  const f = Array.isArray(forest) ? forest.map((n) => `${n.id}:${n.hp}:${n.cycle}`).join(",") : "";
+  return `${m}|${f}`;
+}
+
+function summarizeRestaurantKey(rs) {
+  if (!rs || typeof rs !== "object") return "none";
+  const w = rs.waiter;
+  const wKey = w
+    ? `${w.location}:${w.state}:${w.subPhase || ""}:${Math.round((Number(w.x) || 0) * 10)},${Math.round((Number(w.y) || 0) * 10)}:${w.dir || ""}:${w.moving ? 1 : 0}:${w.waiterTray || ""}:${w.waiterTool || ""}:${w.activeOrderId || ""}`
+    : "nw";
+  const sKey = Array.isArray(rs.seats)
+    ? rs.seats.map((s) => `${s.tableId}:${s.seatIdx}:${s.occupied ? 1 : 0}:${s.orderFoodEmoji || ""}:${s.plate || ""}:${s.dirty ? 1 : 0}`).join(",")
+    : "";
+  return `${rs.cityId || ""}|${wKey}|${sKey}`;
+}
+
 export function broadcastHostSync({ force = false } = {}) {
   if (!S.uid || !isLocalHost()) return null;
   const nowMs = Date.now();
-  if (!force && nowMs - lastBroadcastAt < 250) return null;
-  lastBroadcastAt = nowMs;
+  if (!force && nowMs - lastBroadcastAt < 150) return null;
 
   const payload = buildHostSyncPayload(S.currentCity || "kwanza_central");
-  if (typeof hooks.publishHostSync === "function") {
-    try { hooks.publishHostSync(payload); } catch (_) {}
+  const gatherDigest = summarizeGatherKey(payload.mines, payload.forest);
+  const actionsKey = payload.recentActions.map((a) => `${a.uid}:${a.k}:${a.seq}:${a.at}`).join(",");
+  const restKey = summarizeRestaurantKey(payload.restaurantSummary);
+  const fullDigest = `${payload.cityId}|${actionsKey}|${restKey}|${payload.govUpdatedAt}|${payload.adminBroadcast?.id || ""}|${gatherDigest}`;
+
+  if (!force && fullDigest === lastBroadcastDigest && nowMs - lastBroadcastAt < 2500) {
+    return null;
   }
-  return payload;
+
+  const playersCount = S.players ? Object.keys(S.players).length : 0;
+  const needFullGather =
+    force ||
+    gatherDigest !== lastGatherDigest ||
+    playersCount > lastKnownPlayersCount ||
+    nowMs - lastGatherFullSentAt >= 6000;
+
+  lastBroadcastAt = nowMs;
+  lastBroadcastDigest = fullDigest;
+  lastKnownPlayersCount = playersCount;
+
+  let wirePayload = payload;
+  if (needFullGather) {
+    lastGatherDigest = gatherDigest;
+    lastGatherFullSentAt = nowMs;
+  } else {
+    const { mines: _omitM, forest: _omitF, ...delta } = payload;
+    wirePayload = delta;
+  }
+
+  if (typeof hooks.publishHostSync === "function") {
+    try { hooks.publishHostSync(wirePayload); } catch (_) {}
+  }
+  return wirePayload;
 }
 
 async function pushHostStateToServer() {
@@ -341,7 +409,7 @@ async function pushHostStateToServer() {
   if (!fetchFn) return;
   const payload = buildHostSyncPayload(S.currentCity || "kwanza_central");
   try {
-    await fetchFn("/api/world/host-state", {
+    const res = await fetchFn("/api/world/host-state", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -350,6 +418,18 @@ async function pushHostStateToServer() {
         state: payload
       })
     });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => null);
+    if (data?.state?.hostUid) {
+      serverAuthoritativeHostUid = data.state.hostUid;
+      serverAuthoritativeHostAt = Date.now();
+      if (data.accepted === false && data.state.hostUid !== S.uid) {
+        reconcileHostElection();
+        if (currentHost && data.state.hostUid === currentHost.uid) {
+          ingestRemoteHostSync(data.state.hostUid, data.state);
+        }
+      }
+    }
   } catch (_) {}
 }
 
@@ -367,8 +447,13 @@ async function pullHostStateFromServerFallback() {
     });
     if (!res.ok) return;
     const data = await res.json().catch(() => null);
-    if (data?.state?.hostUid && currentHost && data.state.hostUid === currentHost.uid) {
-      ingestRemoteHostSync(data.state.hostUid, data.state);
+    if (data?.state?.hostUid) {
+      serverAuthoritativeHostUid = data.state.hostUid;
+      serverAuthoritativeHostAt = Date.now();
+      reconcileHostElection();
+      if (currentHost && data.state.hostUid === currentHost.uid) {
+        ingestRemoteHostSync(data.state.hostUid, data.state);
+      }
     }
   } catch (_) {}
 }
@@ -385,21 +470,23 @@ export function startHostSync(nextHooks = {}) {
   reconcileHostElection();
 
   if (typeof window !== "undefined") {
+    if (isLocalHost()) pushHostStateToServer();
+    else pullHostStateFromServerFallback();
+
     syncLoopTimer = setInterval(() => {
       if (!running || !S.uid) return;
       reconcileHostElection();
       if (isLocalHost()) broadcastHostSync();
-    }, 350);
+    }, 160);
 
     serverBackupTimer = setInterval(() => {
       if (!running || !S.uid) return;
-      if (isLocalHost()) pushHostStateToServer();
-    }, 1500);
-
-    nonHostPollTimer = setInterval(() => {
-      if (!running || !S.uid) return;
-      if (!isLocalHost()) pullHostStateFromServerFallback();
-    }, 2600);
+      if (isLocalHost()) {
+        pushHostStateToServer();
+      } else if (Date.now() - lastIngestedHostSyncAt > 4500) {
+        pullHostStateFromServerFallback();
+      }
+    }, 2400);
   }
 }
 
@@ -407,11 +494,18 @@ export function stopHostSync({ resetJoined = false } = {}) {
   running = false;
   if (syncLoopTimer) { clearInterval(syncLoopTimer); syncLoopTimer = null; }
   if (serverBackupTimer) { clearInterval(serverBackupTimer); serverBackupTimer = null; }
-  if (nonHostPollTimer) { clearInterval(nonHostPollTimer); nonHostPollTimer = null; }
   recentHostActions.clear();
   appliedRemoteActionKeys.clear();
   hostClockDeltaMs = 0;
   lastBroadcastAt = 0;
+  lastBroadcastDigest = "";
+  lastGatherDigest = "";
+  lastGatherFullSentAt = 0;
+  lastKnownPlayersCount = 0;
+  lastIngestedHostSyncAt = 0;
+  lastServerFetchAt = 0;
+  serverAuthoritativeHostUid = null;
+  serverAuthoritativeHostAt = 0;
   currentHost = null;
   S.host = null;
   if (resetJoined) resetSessionJoinedAt(0);

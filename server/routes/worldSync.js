@@ -74,6 +74,12 @@ export function sanitizeHostStatePayload(uid, body) {
   };
 }
 
+function toPublicHostState(st) {
+  if (!st || typeof st !== "object") return null;
+  const { hostIsAdmin: _omitAdmin, ...publicState } = st;
+  return publicState;
+}
+
 export function resetHostStatesForTest() {
   hostStatesByCity.clear();
 }
@@ -92,7 +98,7 @@ router.get("/world/host-state", (req, res) => {
   res.json({
     ok: true,
     cityId,
-    state: hostStatesByCity.get(cityId) || null,
+    state: toPublicHostState(hostStatesByCity.get(cityId) || null),
     serverNow: Date.now()
   });
 });
@@ -121,7 +127,7 @@ router.post("/world/host-state", (req, res) => {
     return res.json({
       ok: true,
       accepted: false,
-      state: cur,
+      state: toPublicHostState(cur),
       serverNow: nowMs
     });
   }
@@ -130,7 +136,7 @@ router.post("/world/host-state", (req, res) => {
   return res.json({
     ok: true,
     accepted: true,
-    state: next,
+    state: toPublicHostState(next),
     serverNow: nowMs
   });
 });

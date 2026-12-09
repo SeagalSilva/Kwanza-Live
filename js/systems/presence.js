@@ -7,7 +7,6 @@ import { mergeRemotePlayerLandOps } from "./lands.js";
 import { mergeBillboardAds } from "./market.js";
 import { registerLocalActionHook, ACTION_DURATIONS } from "../world/actionFx.js";
 import {
-  isLocalAdminAccount,
   getSessionJoinedAt,
   reconcileHostElection,
   recordPlayerActionForHost,
@@ -28,11 +27,11 @@ let unsubRestAction = null;
 
 const DISCONNECT_FIELDS = [
   "x", "y", "d", "m", "room", "city", "t", "chat", "gatherSync", "eq",
-  "act", "restAction", "isAdmin", "joinedAt", "hostSync", "netSlow"
+  "act", "restAction", "joinedAt", "hostSync", "netSlow"
 ];
 const PRESENCE_FIELDS = [
   "name", "look", "eq", "x", "y", "d", "m", "room", "city", "t", "chat",
-  "act", "restAction", "gatherSync", "isAdmin", "joinedAt", "hostSync", "netSlow"
+  "act", "restAction", "gatherSync", "joinedAt", "hostSync", "netSlow"
 ];
 
 function sanitizeEquipped(eq) {
@@ -124,7 +123,8 @@ export function publishGatherSync(kind, cityId, node) {
 
 export function publishHostSync(payload) {
   if (!myRef || !payload || typeof payload !== "object") return;
-  update(myRef, { hostSync: payload }).catch(() => {});
+  const { hostIsAdmin: _omitAdmin, ...publicPayload } = payload;
+  update(myRef, { hostSync: publicPayload }).catch(() => {});
 }
 
 export function publishCityPresence(cityId) {
@@ -255,7 +255,6 @@ export function startPresence(me) {
       m: 0,
       room: S.room || "world",
       city,
-      isAdmin: isLocalAdminAccount(),
       joinedAt,
       netSlow: false,
       t: serverTimestamp()
@@ -276,21 +275,36 @@ export function startPresence(me) {
       recordGatherSync(v.gatherSync);
     }
     if (!v || typeof v.x !== "number") {
-      delete S.players[s.key];
-      reconcileHostElection();
+      if (S.players[s.key]) {
+        delete S.players[s.key];
+        reconcileHostElection();
+      }
       return;
     }
     const p = S.players[s.key];
+    const isNew = !p;
+    const prevNetSlow = p ? Boolean(p.netSlow) : false;
+    const prevJoined = p ? Number(p.joinedAt) || 0 : 0;
+    const roomChanged = p && ((p.room || "world") !== (v.room || "world") || (p.city || "kwanza_central") !== (v.city || "kwanza_central"));
     const cleanEq = sanitizeEquipped(v.eq);
     const cleanRest = v.restAction && typeof v.restAction === "object" ? v.restAction : null;
-    if (!p) S.players[s.key] = { ...v, look: sanitizeLook(v.look), eq: cleanEq, restAction: cleanRest, dx: v.x, dy: v.y, phase: 0 };
-    else Object.assign(p, v, { look: sanitizeLook(v.look), eq: cleanEq, restAction: cleanRest });
+    const { isAdmin: _omitAdmin, ...cleanV } = v;
+    if (!p) S.players[s.key] = { ...cleanV, look: sanitizeLook(v.look), eq: cleanEq, restAction: cleanRest, dx: v.x, dy: v.y, phase: 0 };
+    else {
+      Object.assign(p, cleanV, { look: sanitizeLook(v.look), eq: cleanEq, restAction: cleanRest });
+      if (roomChanged || Math.hypot(v.x - p.dx, v.y - p.dy) > 5.0) {
+        p.dx = v.x;
+        p.dy = v.y;
+      }
+    }
 
     if (v.act && typeof v.act === "object" && v.act.k) {
       recordPlayerActionForHost(s.key, v.act);
     }
 
-    reconcileHostElection();
+    if (isNew || prevNetSlow !== Boolean(v.netSlow) || prevJoined !== (Number(v.joinedAt) || 0)) {
+      reconcileHostElection();
+    }
 
     if (v.hostSync && typeof v.hostSync === "object") {
       ingestRemoteHostSync(s.key, v.hostSync);
@@ -318,19 +332,21 @@ export function publishPosition(me) {
   const actSeq = serializedAct ? serializedAct.seq : 0;
   const eq = sanitizeEquipped(getLocalEquippedGear());
   const eqKey = serializedEqKey(eq);
-  const changed = x !== lastSent.x || y !== lastSent.y || me.dir !== lastSent.d || room !== lastSent.room || city !== lastSent.city || actSeq !== lastSent.actSeq || eqKey !== lastSent.eqKey;
+  const eqChanged = eqKey !== lastSent.eqKey;
+  const changed = x !== lastSent.x || y !== lastSent.y || me.dir !== lastSent.d || room !== lastSent.room || city !== lastSent.city || actSeq !== lastSent.actSeq || eqChanged;
   const heartbeat = nowMs - lastSent.t > 15_000;
   if (!changed && !heartbeat) return;
+  const prevActSeq = lastSent.actSeq;
   lastSent = { x, y, d: me.dir, room, city, t: nowMs, actSeq, eqKey };
   const payload = {
-    x, y, d: me.dir, m: me.moving ? 1 : 0, room, city, eq,
-    isAdmin: isLocalAdminAccount(),
-    joinedAt: getSessionJoinedAt(),
+    x, y, d: me.dir, m: me.moving ? 1 : 0, room, city,
     t: serverTimestamp()
   };
+  if (eqChanged || heartbeat) payload.eq = eq;
+  if (heartbeat) payload.joinedAt = getSessionJoinedAt();
   if (serializedAct) {
     payload.act = serializedAct;
-  } else {
+  } else if (prevActSeq) {
     payload.act = null;
   }
   update(myRef, payload).catch(() => {});

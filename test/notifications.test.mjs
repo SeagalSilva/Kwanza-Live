@@ -73,7 +73,7 @@ test("Browser Notification permission request, native alerts, deduplicated admin
     assert.equal(shownNotifications.length, 2);
     assert.equal(shownNotifications[1].title, "Aviso Admin");
     assert.equal(shownNotifications[1].options.body, "Saques liberados na carteira!");
-    assert.equal(shownNotifications[1].options.tag, "admin-broadcast");
+    assert.equal(shownNotifications[1].options.tag, "game-notice");
 
     // Same ID polled again does not spam
     assert.equal(checkAndTriggerBroadcast(govSnap), false);

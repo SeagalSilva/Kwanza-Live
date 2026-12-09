@@ -317,7 +317,7 @@ export function checkAndTriggerBroadcast(govState) {
     }
     showBrowserNotification(title, {
       body,
-      tag: "admin-broadcast",
+      tag: "game-notice",
       renotify: true
     });
     emit("notifications:broadcast", b);

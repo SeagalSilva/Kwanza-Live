@@ -6,7 +6,19 @@ import { esc } from "../../utils.js";
 import { openModal } from "../modal.js";
 import { openGuideModal } from "./guide.js";
 
-const SUPPORTED_ROOMS = ["restaurant", "mines", "forest", "workstation"];
+const SUPPORTED_ROOMS = [
+  "restaurant",
+  "mines",
+  "forest",
+  "workstation",
+  "dungeon",
+  "blacksmith",
+  "gameMarket",
+  "market",
+  "postOffice",
+  "casino",
+  "kitchen"
+];
 
 function storageKey(roomKey, uid = S.uid) {
   const user = uid || "guest";
@@ -45,7 +57,7 @@ export function checkAndTriggerRoomTutorial(roomKey) {
 
   // Trigger slightly delayed so the room finishes its entry transition
   setTimeout(() => {
-    if (S.room !== roomKey) return;
+    if (S.room !== roomKey && !(roomKey === "market" && S.room === "marketRoom")) return;
     openRoomTutorialModal(roomKey, { autoTriggered: true });
   }, 450);
   return true;
@@ -107,6 +119,97 @@ export function openRoomTutorialModal(roomKey = "restaurant", { force = false, a
       ],
       goldenTipTitleKey: "tut.room.wsGoldenTitle",
       goldenTipDescKey: "tut.room.wsGoldenDesc"
+    },
+    dungeon: {
+      icon: "⚔️",
+      titleKey: "tut.room.dungeonTitle",
+      subKey: "tut.room.dungeonSub",
+      guideTab: "dungeon",
+      steps: [
+        { icon: "🛡️", titleKey: "tut.room.dungeonStep1Title", descKey: "tut.room.dungeonStep1Desc" },
+        { icon: "⚔️", titleKey: "tut.room.dungeonStep2Title", descKey: "tut.room.dungeonStep2Desc" },
+        { icon: "💎", titleKey: "tut.room.dungeonStep3Title", descKey: "tut.room.dungeonStep3Desc" }
+      ],
+      goldenTipTitleKey: "tut.room.dungeonGoldenTitle",
+      goldenTipDescKey: "tut.room.dungeonGoldenDesc"
+    },
+    blacksmith: {
+      icon: "🔨",
+      titleKey: "tut.room.smithTitle",
+      subKey: "tut.room.smithSub",
+      guideTab: "blacksmith",
+      steps: [
+        { icon: "🔥", titleKey: "tut.room.smithStep1Title", descKey: "tut.room.smithStep1Desc" },
+        { icon: "⚙️", titleKey: "tut.room.smithStep2Title", descKey: "tut.room.smithStep2Desc" },
+        { icon: "✨", titleKey: "tut.room.smithStep3Title", descKey: "tut.room.smithStep3Desc" }
+      ],
+      goldenTipTitleKey: "tut.room.smithGoldenTitle",
+      goldenTipDescKey: "tut.room.smithGoldenDesc"
+    },
+    gameMarket: {
+      icon: "🛒",
+      titleKey: "tut.room.marketTitle",
+      subKey: "tut.room.marketSub",
+      guideTab: "market",
+      steps: [
+        { icon: "🌱", titleKey: "tut.room.marketStep1Title", descKey: "tut.room.marketStep1Desc" },
+        { icon: "💰", titleKey: "tut.room.marketStep2Title", descKey: "tut.room.marketStep2Desc" },
+        { icon: "📦", titleKey: "tut.room.marketStep3Title", descKey: "tut.room.marketStep3Desc" }
+      ],
+      goldenTipTitleKey: "tut.room.marketGoldenTitle",
+      goldenTipDescKey: "tut.room.marketGoldenDesc"
+    },
+    market: {
+      icon: "🏪",
+      titleKey: "tut.room.marketTitle",
+      subKey: "tut.room.marketSub",
+      guideTab: "market",
+      steps: [
+        { icon: "🌱", titleKey: "tut.room.marketStep1Title", descKey: "tut.room.marketStep1Desc" },
+        { icon: "💰", titleKey: "tut.room.marketStep2Title", descKey: "tut.room.marketStep2Desc" },
+        { icon: "📦", titleKey: "tut.room.marketStep3Title", descKey: "tut.room.marketStep3Desc" }
+      ],
+      goldenTipTitleKey: "tut.room.marketGoldenTitle",
+      goldenTipDescKey: "tut.room.marketGoldenDesc"
+    },
+    postOffice: {
+      icon: "📦",
+      titleKey: "tut.room.postTitle",
+      subKey: "tut.room.postSub",
+      guideTab: "postOffice",
+      steps: [
+        { icon: "✉️", titleKey: "tut.room.postStep1Title", descKey: "tut.room.postStep1Desc" },
+        { icon: "📤", titleKey: "tut.room.postStep2Title", descKey: "tut.room.postStep2Desc" },
+        { icon: "🔒", titleKey: "tut.room.postStep3Title", descKey: "tut.room.postStep3Desc" }
+      ],
+      goldenTipTitleKey: "tut.room.postGoldenTitle",
+      goldenTipDescKey: "tut.room.postGoldenDesc"
+    },
+    casino: {
+      icon: "🎰",
+      titleKey: "tut.room.casinoTitle",
+      subKey: "tut.room.casinoSub",
+      guideTab: "casino",
+      steps: [
+        { icon: "🪙", titleKey: "tut.room.casinoStep1Title", descKey: "tut.room.casinoStep1Desc" },
+        { icon: "🎯", titleKey: "tut.room.casinoStep2Title", descKey: "tut.room.casinoStep2Desc" },
+        { icon: "🎲", titleKey: "tut.room.casinoStep3Title", descKey: "tut.room.casinoStep3Desc" }
+      ],
+      goldenTipTitleKey: "tut.room.casinoGoldenTitle",
+      goldenTipDescKey: "tut.room.casinoGoldenDesc"
+    },
+    kitchen: {
+      icon: "🍳",
+      titleKey: "tut.room.kitchenTitle",
+      subKey: "tut.room.kitchenSub",
+      guideTab: "restaurant",
+      steps: [
+        { icon: "🔥", titleKey: "tut.room.kitchenStep1Title", descKey: "tut.room.kitchenStep1Desc" },
+        { icon: "👨‍🍳", titleKey: "tut.room.kitchenStep2Title", descKey: "tut.room.kitchenStep2Desc" },
+        { icon: "🍲", titleKey: "tut.room.kitchenStep3Title", descKey: "tut.room.kitchenStep3Desc" }
+      ],
+      goldenTipTitleKey: "tut.room.kitchenGoldenTitle",
+      goldenTipDescKey: "tut.room.kitchenGoldenDesc"
     }
   };
 
