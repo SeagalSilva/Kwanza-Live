@@ -450,8 +450,11 @@ function stepCity(city, dt, nowMs) {
         ref.seat.occupant = null;
         ref.seat.occupantName = null;
         ref.seat.orderId = null;
+        ref.seat.orderFoodEmoji = null;
         ref.seat.plate = null;
         ref.seat.dirty = true;
+        ref.seat.dirtyEmoji = order.foodEmoji || "🍲";
+        ref.seat.dirtyAt = nowMs;
         w.pendingCleanups.push({ tableId: ref.table.id, seatIdx: ref.seatIdx });
       }
       city.version += 1;
@@ -501,7 +504,10 @@ function stepCity(city, dt, nowMs) {
         w.y = RESTAURANT_SPAWN.y;
       }
       ref.seat.plate = active.foodEmoji;
+      ref.seat.orderFoodEmoji = null;
       ref.seat.dirty = false;
+      ref.seat.dirtyEmoji = null;
+      ref.seat.dirtyAt = 0;
       w.waiterTray = null;
       w.waiterTool = null;
       w.waypoints = [];
@@ -514,7 +520,7 @@ function stepCity(city, dt, nowMs) {
       w.activeOrderId = null;
       w.state = "idle";
       w.subPhase = null;
-      w.idleCooldown = city.orderQueue.length > 0 ? 0.15 : 2.0;
+      w.idleCooldown = city.orderQueue.length > 0 ? 0.15 : 2.2;
       changed = true;
       city.version += 1;
     }
@@ -666,7 +672,10 @@ function stepCity(city, dt, nowMs) {
       w.moving = false;
       w.dir = dir8FromVector(ref.table.x - w.x, ref.table.y - w.y, "up");
       ref.seat.plate = active.foodEmoji;
+      ref.seat.orderFoodEmoji = null;
       ref.seat.dirty = false;
+      ref.seat.dirtyEmoji = null;
+      ref.seat.dirtyAt = 0;
       w.waiterTray = null;
       w.waiterTool = null;
       setWaiterBubble(w, "rest.waiterServeBubble", 3500, nowMs);
@@ -679,7 +688,7 @@ function stepCity(city, dt, nowMs) {
       w.activeOrderId = null;
       w.state = "idle";
       w.subPhase = null;
-      w.idleCooldown = city.orderQueue.length > 0 ? 0.15 : 2.0;
+      w.idleCooldown = city.orderQueue.length > 0 ? 0.15 : 2.2;
 
       // Immediately dispatch next queued customer if someone is waiting!
       tryDispatchQueuedOrder(city, nowMs, worldMap);
@@ -725,7 +734,7 @@ function stepCity(city, dt, nowMs) {
         w.moving = false;
         w.dir = dir8FromVector(ref.table.x - w.x, ref.table.y - w.y, "up");
         w.subPhase = "wiping";
-        w.taskTimer = 2.6;
+        w.taskTimer = 2.8;
         setWaiterBubble(w, "rest.waiterCleanBubble", 2800, nowMs);
         city.version += 1;
       }
@@ -736,6 +745,8 @@ function stepCity(city, dt, nowMs) {
     w.taskTimer -= dt;
     if (w.taskTimer <= 0) {
       ref.seat.dirty = false;
+      ref.seat.dirtyEmoji = null;
+      ref.seat.dirtyAt = 0;
       ref.seat.plate = null;
       w.waiterTool = null;
       w.waiterTray = "🍽️";
@@ -982,8 +993,11 @@ export function getRestaurantSnapshot(cityId, nowMs = Date.now()) {
         occupant: s.occupant || null,
         occupantName: s.occupantName || null,
         orderId: s.orderId || null,
+        orderFoodEmoji: s.orderFoodEmoji || null,
         plate: s.plate || null,
-        dirty: Boolean(s.dirty)
+        dirty: Boolean(s.dirty),
+        dirtyEmoji: s.dirtyEmoji || null,
+        dirtyAt: Number(s.dirtyAt) || 0
       });
     }
   }
@@ -1012,6 +1026,12 @@ export function getRestaurantSnapshot(cityId, nowMs = Date.now()) {
     });
   }
 
+  const activeOrderObj = w.activeOrderId ? city.orders[w.activeOrderId] : null;
+  const targetTableId = activeOrderObj?.tableId || w.activeCleanup?.tableId || null;
+  const targetSeatIdx = typeof activeOrderObj?.seatIdx === "number"
+    ? activeOrderObj.seatIdx
+    : (typeof w.activeCleanup?.seatIdx === "number" ? w.activeCleanup.seatIdx : null);
+
   return {
     cityId: city.cityId,
     version: city.version,
@@ -1033,6 +1053,17 @@ export function getRestaurantSnapshot(cityId, nowMs = Date.now()) {
       waiterTray: w.waiterTray || null,
       waiterTool: w.waiterTool || null,
       activeOrderId: w.activeOrderId || null,
+      targetTableId,
+      targetSeatIdx,
+      outdoorTarget: w.outdoorTarget
+        ? {
+            x: Math.round(w.outdoorTarget.x * 100) / 100,
+            y: Math.round(w.outdoorTarget.y * 100) / 100,
+            dir: w.outdoorTarget.dir || "down"
+          }
+        : null,
+      waterBankFace: w.waterBankFace || "down",
+      pendingCleanupsCount: w.pendingCleanups.length,
       action: w.action
         ? {
             kind: w.action.kind,
@@ -1210,6 +1241,7 @@ export function sitPlayerAtSeat({
         s.occupant = null;
         s.occupantName = null;
         s.orderId = null;
+        s.orderFoodEmoji = null;
         s.seatedAt = 0;
       }
     }
@@ -1233,6 +1265,8 @@ export function sitPlayerAtSeat({
   ref.seat.occupantName = String(playerName || "Jogador").slice(0, 32);
   ref.seat.seatedAt = nowMs;
   ref.seat.dirty = false;
+  ref.seat.dirtyEmoji = null;
+  ref.seat.dirtyAt = 0;
   if (!active || active.stage === "choose_seat") {
     ref.seat.plate = null;
   }
@@ -1247,6 +1281,7 @@ export function sitPlayerAtSeat({
     order.seatedAt = nowMs;
     order.kitchenRemaining = ORDER_PREP_SECONDS;
     ref.seat.orderId = order.id;
+    ref.seat.orderFoodEmoji = order.foodEmoji || "🍲";
 
     if (!city.orderQueue.includes(order.id)) {
       city.orderQueue.push(order.id);
@@ -1302,6 +1337,7 @@ export function releasePlayerSeatOrLeave({ cityId, uid, force = false, nowMs = D
         s.occupant = null;
         s.occupantName = null;
         s.orderId = null;
+        s.orderFoodEmoji = null;
         s.plate = null;
         s.seatedAt = 0;
         changed = true;

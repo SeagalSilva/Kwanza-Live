@@ -150,3 +150,108 @@ test("Government normalization & RTDB snapshot preserve adminBroadcast, and /adm
     await new Promise((r) => server.close(r));
   }
 });
+
+test("Service Worker registration delivers notifications on mobile Android where `new Notification()` throws Illegal constructor", async () => {
+  const prevWindow = globalThis.window;
+  const prevNotif = globalThis.Notification;
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const prevStorage = globalThis.localStorage;
+
+  const swShown = [];
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); }
+  };
+
+  class AndroidBlockedNotification {
+    static permission = "default";
+    static async requestPermission() {
+      AndroidBlockedNotification.permission = "granted";
+      return "granted";
+    }
+    constructor() {
+      throw new TypeError("Illegal constructor. Use ServiceWorkerRegistration.showNotification() instead.");
+    }
+  }
+
+  const fakeRegistration = {
+    showNotification(title, options = {}) {
+      swShown.push({ title, options });
+      return Promise.resolve();
+    }
+  };
+
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      serviceWorker: {
+        register: async () => fakeRegistration,
+        ready: Promise.resolve(fakeRegistration)
+      }
+    }
+  });
+  globalThis.window = { Notification: AndroidBlockedNotification, focus() {} };
+  globalThis.Notification = AndroidBlockedNotification;
+  __resetNotificationsForTests();
+
+  try {
+    const perm = await requestNotificationPermission();
+    assert.equal(perm, "granted");
+    // Welcome notification went through Service Worker registration instead of throwing
+    assert.equal(swShown.length, 1);
+
+    const triggered = checkAndTriggerBroadcast({
+      adminBroadcast: {
+        id: "notif_mobile_1",
+        triggeredAt: Date.now(),
+        title: "Kwanza Live",
+        message: "Novos ganhos disponíveis!"
+      }
+    });
+    assert.equal(triggered, true);
+    assert.equal(swShown.length, 2);
+    assert.equal(swShown[1].title, "Kwanza Live");
+    assert.equal(swShown[1].options.body, "Novos ganhos disponíveis!");
+    assert.equal(swShown[1].options.renotify, true);
+  } finally {
+    __resetNotificationsForTests();
+    globalThis.window = prevWindow;
+    globalThis.Notification = prevNotif;
+    globalThis.localStorage = prevStorage;
+    if (prevNavDesc) {
+      Object.defineProperty(globalThis, "navigator", prevNavDesc);
+    } else {
+      delete globalThis.navigator;
+    }
+  }
+});
+
+test("Player-facing notification i18n copy never exposes Admin attribution", async () => {
+  const { default: pt } = await import("../js/data/i18n/pt.js");
+  const { default: en } = await import("../js/data/i18n/en.js");
+  const playerKeys = [
+    "notif.enableBtn",
+    "notif.enabled",
+    "notif.grantedToast",
+    "notif.welcomeTitle",
+    "notif.welcomeBody",
+    "notif.reminderEntryTitle",
+    "notif.reminderEntryBody",
+    "notif.reminderWithdrawTitle",
+    "notif.reminderWithdrawBody",
+    "notif.adminAlertTitle",
+    "notif.adminAlertBody",
+    "notif.cardTitle",
+    "notif.cardDesc",
+    "notif.promptShort",
+    "notif.allowBtn",
+    "notif.walletHint"
+  ];
+  for (const key of playerKeys) {
+    assert.doesNotMatch(String(pt[key] || ""), /admin/i, `PT key ${key} must not mention admin`);
+    assert.doesNotMatch(String(en[key] || ""), /admin/i, `EN key ${key} must not mention admin`);
+  }
+});
+

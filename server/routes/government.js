@@ -143,6 +143,16 @@ async function maybeHydrateFromRtdb(req) {
     dirty = true;
   }
 
+  if (
+    normalizedRtdb.adminBroadcast &&
+    Number(normalizedRtdb.adminBroadcast.triggeredAt || 0) >
+    Number(dbState.govState.adminBroadcast?.triggeredAt || 0)
+  ) {
+    dbState.govState.adminBroadcast = normalizedRtdb.adminBroadcast;
+    dbState.govState.updatedAt = Math.max(Number(dbState.govState.updatedAt) || 0, rtdbUpdatedAt);
+    dirty = true;
+  }
+
   const rtdbMarketTs = Number(rtdbGov.marketUpdatedAt) || 0;
   if (rtdbGov.marketConfig && typeof rtdbGov.marketConfig === "object" && rtdbMarketTs > (Number(dbState.marketUpdatedAt) || 0)) {
     const { normalizeMarketConfig } = await import("../db.js");

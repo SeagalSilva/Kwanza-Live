@@ -8,6 +8,7 @@ import { applyServerMapIfChanged, syncMapFromServer } from "./government.js";
 import { applyServerMarketIfChanged } from "./economy.js";
 import { isDraggingMapItem } from "../world/editor.js";
 import { handleServerBannerBroadcast } from "./adSign.js";
+import { checkAndTriggerBroadcast } from "./notifications.js";
 import { normalizeSkillsState } from "../data/skills.js";
 
 let offs = [];
@@ -120,6 +121,9 @@ export function startSync(uid) {
         }
         if (v.signBannerBroadcast && typeof v.signBannerBroadcast === "object") {
           handleServerBannerBroadcast(v.signBannerBroadcast);
+        }
+        if (v.adminBroadcast && typeof v.adminBroadcast === "object") {
+          checkAndTriggerBroadcast(v);
         }
         if (!isDraggingMapItem()) {
           applyServerMapIfChanged(v);

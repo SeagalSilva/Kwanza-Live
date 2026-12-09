@@ -37,8 +37,12 @@ let hooks = {
   applyGatherNode: null,
   getGovUpdatedAt: null,
   getRestaurantVer: null,
+  getRestaurantSummary: null,
   onGovAhead: null,
   onRestaurantAhead: null,
+  onRestaurantSummary: null,
+  getAdminBroadcast: null,
+  onAdminBroadcast: null,
   fetchImpl: null
 };
 
@@ -210,6 +214,8 @@ export function buildHostSyncPayload(cityId = S.currentCity || "kwanza_central")
     hostNowMs: nowRef,
     govUpdatedAt: typeof hooks.getGovUpdatedAt === "function" ? Number(hooks.getGovUpdatedAt()) || 0 : 0,
     restaurantVer: typeof hooks.getRestaurantVer === "function" ? Number(hooks.getRestaurantVer()) || 0 : 0,
+    restaurantSummary: typeof hooks.getRestaurantSummary === "function" ? hooks.getRestaurantSummary(cityId) : null,
+    adminBroadcast: typeof hooks.getAdminBroadcast === "function" ? hooks.getAdminBroadcast() : null,
     mines: Array.isArray(mines) ? mines.slice(0, 32) : [],
     forest: Array.isArray(forest) ? forest.slice(0, 32) : [],
     recentActions: actions
@@ -303,6 +309,14 @@ export function ingestRemoteHostSync(senderUid, syncData) {
   ) {
     lastRestPullAt = Date.now();
     try { hooks.onRestaurantAhead(); } catch (_) {}
+  }
+
+  if (syncData.restaurantSummary && typeof hooks.onRestaurantSummary === "function") {
+    try { hooks.onRestaurantSummary(syncData.restaurantSummary); } catch (_) {}
+  }
+
+  if (syncData.adminBroadcast && typeof hooks.onAdminBroadcast === "function") {
+    try { hooks.onAdminBroadcast(syncData.adminBroadcast); } catch (_) {}
   }
 
   return true;

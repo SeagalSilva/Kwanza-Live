@@ -57,6 +57,7 @@ const { BUILDINGS, GRID, T, isBlockedStatic } = await import("../js/world/map.js
 const {
   RESTAURANT_TABLES,
   RESTAURANT_WAITER,
+  RESTAURANT_KITCHEN_SPOT,
   isRestaurantBlocked,
   enterRestaurantRoom,
   exitRestaurantRoom,
@@ -74,8 +75,16 @@ function resetDiningTestState(me) {
     for (const seat of tbl.seats) {
       seat.occupied = false;
       seat.occupant = null;
+      seat.occupantName = null;
+      seat.orderId = null;
+      seat.orderFoodEmoji = null;
       seat.plate = null;
       seat.dirty = false;
+      seat.dirtyEmoji = null;
+      seat.dirtyAt = 0;
+      seat._dirtyFromServer = false;
+      seat._dirtyFromHost = false;
+      seat._dirtySourceKey = null;
     }
   }
   clearPlayerSeatState(me);
@@ -1003,6 +1012,324 @@ test("Server waiter snapshots expose deterministic vx/vy velocities and client d
     stopRestaurantSync();
     S.uid = prevUid;
     S.room = prevRoom;
+    dbState.govState = savedGovBackup;
+    __resetRestaurantRealtimeForTests();
+  }
+});
+
+test("Action-synchronized Waiter walks smoothly toward target seat across frames without rubber-banding to stale server coordinates", async () => {
+  const { dbState } = await import("../server/db.js");
+  const { __resetRestaurantRealtimeForTests } = await import("../server/services/restaurantRealtime.js");
+  const { applyServerRestaurantSnapshot, stopRestaurantSync } = await import("../js/systems/restaurantSync.js");
+
+  const savedGovBackup = JSON.parse(JSON.stringify(dbState.govState || {}));
+  __resetRestaurantRealtimeForTests();
+
+  const prevUid = S.uid;
+  const prevRoom = S.room;
+  const me = { x: 10, y: 14, dir: "up", moving: false, phase: 0, target: null, pending: null, action: null };
+  resetDiningTestState(me);
+
+  try {
+    S.uid = "action_sync_observer";
+    S.room = "restaurant";
+
+    const seat = RESTAURANT_TABLES[0].seats[0];
+    const baseNow = 1_780_010_000_000;
+
+    // Initial action: Waiter starts at kitchen and walks to table_1 seat 0 to take order
+    applyServerRestaurantSnapshot({
+      cityId: "kwanza_central",
+      serverNow: baseNow,
+      version: 1,
+      waiter: {
+        location: "restaurant",
+        x: RESTAURANT_KITCHEN_SPOT.x,
+        y: RESTAURANT_KITCHEN_SPOT.y,
+        vx: 0,
+        vy: 1.5,
+        dir: "down",
+        moving: true,
+        state: "to_customer_order",
+        subPhase: "walk",
+        activeOrderId: "ord_action_1",
+        targetTableId: "table_1",
+        targetSeatIdx: 0
+      },
+      seats: [],
+      orders: []
+    });
+
+    const initialY = RESTAURANT_WAITER.y;
+    for (let f = 0; f < 18; f++) {
+      updateRestaurant(0.016, me);
+    }
+    const progressedX = RESTAURANT_WAITER.x;
+    const progressedY = RESTAURANT_WAITER.y;
+    assert.ok(
+      Math.hypot(progressedX - RESTAURANT_KITCHEN_SPOT.x, progressedY - initialY) > 0.8,
+      "Waiter should advance smoothly toward target seat locally at 60fps"
+    );
+
+    // Next server packet carries slightly lagging coordinates, Waiter must NOT snap backward
+    applyServerRestaurantSnapshot({
+      cityId: "kwanza_central",
+      serverNow: baseNow + 250,
+      version: 2,
+      waiter: {
+        location: "restaurant",
+        x: RESTAURANT_KITCHEN_SPOT.x,
+        y: RESTAURANT_KITCHEN_SPOT.y + 0.15,
+        vx: 0,
+        vy: 1.5,
+        dir: "down",
+        moving: true,
+        state: "to_customer_order",
+        subPhase: "walk",
+        activeOrderId: "ord_action_1",
+        targetTableId: "table_1",
+        targetSeatIdx: 0
+      },
+      seats: [],
+      orders: []
+    });
+    updateRestaurant(0.016, me);
+    assert.ok(
+      Math.hypot(RESTAURANT_WAITER.x - seat.x, RESTAURANT_WAITER.y - seat.y) <=
+      Math.hypot(progressedX - seat.x, progressedY - seat.y) + 0.05,
+      "Client must not rubber-band backward on slight coordinate drift during same action"
+    );
+
+    // When server switches action to going_to_kitchen, Waiter steers back toward kitchen smoothly
+    applyServerRestaurantSnapshot({
+      cityId: "kwanza_central",
+      serverNow: baseNow + 900,
+      version: 3,
+      waiter: {
+        location: "restaurant",
+        x: RESTAURANT_WAITER.x,
+        y: RESTAURANT_WAITER.y,
+        vx: 0,
+        vy: -2.0,
+        dir: "up",
+        moving: true,
+        state: "going_to_kitchen",
+        subPhase: "walk",
+        activeOrderId: "ord_action_1",
+        targetTableId: "table_1",
+        targetSeatIdx: 0
+      },
+      seats: [],
+      orders: []
+    });
+    const distBeforeKitchen = Math.hypot(RESTAURANT_KITCHEN_SPOT.x - RESTAURANT_WAITER.x, RESTAURANT_KITCHEN_SPOT.y - RESTAURANT_WAITER.y);
+    for (let f = 0; f < 10; f++) {
+      updateRestaurant(0.016, me);
+    }
+    const distAfterKitchen = Math.hypot(RESTAURANT_KITCHEN_SPOT.x - RESTAURANT_WAITER.x, RESTAURANT_KITCHEN_SPOT.y - RESTAURANT_WAITER.y);
+    assert.ok(distAfterKitchen < distBeforeKitchen, "Waiter should steer toward kitchen when action transitions to going_to_kitchen");
+  } finally {
+    stopRestaurantSync();
+    S.uid = prevUid;
+    S.room = prevRoom;
+    dbState.govState = savedGovBackup;
+    __resetRestaurantRealtimeForTests();
+  }
+});
+
+test("Server snapshots & remote RTDB actions show other players' meals and dirty dishes and clear cleanly once wiped", async () => {
+  const { dbState } = await import("../server/db.js");
+  const {
+    __resetRestaurantRealtimeForTests,
+    registerPaidOrder,
+    sitPlayerAtSeat,
+    getRestaurantSnapshot
+  } = await import("../server/services/restaurantRealtime.js");
+  const { applyServerRestaurantSnapshot, stopRestaurantSync } = await import("../js/systems/restaurantSync.js");
+
+  const savedGovBackup = JSON.parse(JSON.stringify(dbState.govState || {}));
+  __resetRestaurantRealtimeForTests();
+
+  const prevUid = S.uid;
+  const prevRoom = S.room;
+  const prevCity = S.currentCity;
+  const prevPlayers = S.players;
+  const me = { x: 10, y: 14, dir: "up", moving: false, phase: 0, target: null, pending: null, action: null };
+  resetDiningTestState(me);
+
+  try {
+    // 1. Server side exposes orderFoodEmoji, targetTableId, targetSeatIdx, dirtyEmoji, dirtyAt
+    let fakeNow = 1_780_020_000_000;
+    const reg = registerPaidOrder({
+      cityId: "kwanza_central",
+      uid: "remote_diner",
+      playerName: "Bia",
+      foodId: "fish_dish",
+      foodEmoji: "🐟",
+      foodName: "Peixe",
+      energyGain: 40,
+      nowMs: fakeNow
+    });
+    sitPlayerAtSeat({
+      cityId: "kwanza_central",
+      uid: "remote_diner",
+      playerName: "Bia",
+      tableId: "table_1",
+      seatIdx: 0,
+      orderId: reg.order.id,
+      nowMs: fakeNow
+    });
+
+    const seatedSnap = getRestaurantSnapshot("kwanza_central", fakeNow + 50);
+    const t1s0 = seatedSnap.seats.find((s) => s.tableId === "table_1" && s.seatIdx === 0);
+    assert.equal(t1s0.orderFoodEmoji, "🐟");
+    assert.equal(seatedSnap.waiter.targetTableId, "table_1");
+    assert.equal(seatedSnap.waiter.targetSeatIdx, 0);
+
+    // Advance through kitchen + eating until dirty dish appears on server snapshot
+    let dirtySnap = null;
+    for (let i = 0; i < 200; i++) {
+      fakeNow += 150;
+      const snap = getRestaurantSnapshot("kwanza_central", fakeNow);
+      const s = snap.seats.find((x) => x.tableId === "table_1" && x.seatIdx === 0);
+      if (s?.dirty) {
+        dirtySnap = snap;
+        break;
+      }
+    }
+    assert.ok(dirtySnap, "Server should leave a dirty dish on the seat after meal completion");
+    const dirtySeatSnap = dirtySnap.seats.find((x) => x.tableId === "table_1" && x.seatIdx === 0);
+    assert.equal(dirtySeatSnap.dirtyEmoji, "🐟");
+    assert.ok(dirtySeatSnap.dirtyAt > 0);
+
+    // 2. Multi-worker / RTDB cross-player immersion: observer receives empty local worker snapshot
+    // while remote player shares eating and then dirty_left via S.players[uid].restAction (even with skewed clock)
+    S.uid = "local_observer";
+    S.room = "restaurant";
+    S.currentCity = "kwanza_central";
+    S.players = {
+      remote_diner_2: {
+        uid: "remote_diner_2",
+        name: "CarlosP",
+        x: RESTAURANT_TABLES[1].seats[1].x,
+        y: RESTAURANT_TABLES[1].seats[1].y,
+        room: "restaurant",
+        restAction: {
+          cityId: "kwanza_central",
+          orderId: "ord_remote_skew",
+          stage: "eating",
+          foodEmoji: "🥩",
+          plate: "🥩",
+          tableId: "table_2",
+          seatIdx: 1,
+          updatedAt: Date.now() - 120_000
+        }
+      }
+    };
+
+    const emptySeatList = RESTAURANT_TABLES.flatMap((tbl) =>
+      tbl.seats.map((_, idx) => ({
+        tableId: tbl.id,
+        seatIdx: idx,
+        occupied: false,
+        occupant: null,
+        occupantName: null,
+        orderId: null,
+        orderFoodEmoji: null,
+        plate: null,
+        dirty: false,
+        dirtyEmoji: null,
+        dirtyAt: 0
+      }))
+    );
+
+    const baseSnap = {
+      cityId: "kwanza_central",
+      serverNow: 1_780_030_000_000,
+      version: 10,
+      waiter: {
+        location: "restaurant",
+        x: 7,
+        y: 5,
+        vx: 0,
+        vy: 0,
+        dir: "down",
+        moving: false,
+        state: "idle",
+        subPhase: null
+      },
+      seats: emptySeatList,
+      orders: []
+    };
+
+    applyServerRestaurantSnapshot(baseSnap);
+    updateRestaurant(0.016, me);
+    const t2s1 = RESTAURANT_TABLES[1].seats[1];
+    assert.equal(t2s1.occupied, true);
+    assert.equal(t2s1.occupantName, "CarlosP");
+    assert.equal(t2s1.plate, "🥩");
+
+    // Remote player finishes meal and leaves dirty dish
+    S.players.remote_diner_2.restAction = {
+      cityId: "kwanza_central",
+      orderId: "ord_remote_skew",
+      stage: "dirty_left",
+      foodEmoji: "🥩",
+      tableId: "table_2",
+      seatIdx: 1,
+      dirty: true,
+      dirtyEmoji: "🥩",
+      dirtyAt: Date.now() - 180_000
+    };
+
+    // Apply two consecutive empty server ticks to verify RTDB dirty dish is NOT wiped prematurely on frame 2
+    applyServerRestaurantSnapshot({ ...baseSnap, version: 11 });
+    updateRestaurant(0.016, me);
+    applyServerRestaurantSnapshot({ ...baseSnap, version: 12 });
+    updateRestaurant(0.016, me);
+
+    assert.equal(t2s1.occupied, false);
+    assert.equal(t2s1.dirty, true, "Dirty dish from remote player must remain visible on subsequent ticks until Waiter cleans it");
+    assert.equal(t2s1.dirtyEmoji, "🥩");
+
+    // Once Waiter wipes table_2 seat 1 (wiping -> returning_dishes), dish clears and stays cleaned even if stale RTDB remains
+    applyServerRestaurantSnapshot({
+      ...baseSnap,
+      version: 13,
+      waiter: {
+        ...baseSnap.waiter,
+        state: "cleaning_table",
+        subPhase: "wiping",
+        targetTableId: "table_2",
+        targetSeatIdx: 1
+      }
+    });
+    updateRestaurant(0.016, me);
+
+    applyServerRestaurantSnapshot({
+      ...baseSnap,
+      version: 14,
+      waiter: {
+        ...baseSnap.waiter,
+        state: "returning_dishes",
+        subPhase: "walk",
+        targetTableId: null,
+        targetSeatIdx: null
+      }
+    });
+    updateRestaurant(0.016, me);
+
+    assert.equal(t2s1.dirty, false, "Dirty dish must clear after Waiter finishes wiping");
+    // Next tick with same stale RTDB dirty_left must NOT resurrect the cleaned dish
+    applyServerRestaurantSnapshot({ ...baseSnap, version: 15 });
+    updateRestaurant(0.016, me);
+    assert.equal(t2s1.dirty, false, "Cleaned dirty dish must stay clean and not resurrect from stale RTDB presence");
+  } finally {
+    stopRestaurantSync();
+    S.uid = prevUid;
+    S.room = prevRoom;
+    S.currentCity = prevCity;
+    S.players = prevPlayers;
     dbState.govState = savedGovBackup;
     __resetRestaurantRealtimeForTests();
   }

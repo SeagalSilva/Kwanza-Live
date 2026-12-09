@@ -159,6 +159,12 @@ async function reconcileGovStateWithRtdb(serverData) {
   const serverMapTs = getEffectiveMapTs(serverData);
   const rtdbMapTs = getEffectiveMapTs(rtdbSnap);
 
+  const srvBroadcast = serverData.adminBroadcast && typeof serverData.adminBroadcast === "object" ? serverData.adminBroadcast : null;
+  const rtdbBroadcast = rtdbSnap?.adminBroadcast && typeof rtdbSnap.adminBroadcast === "object" ? rtdbSnap.adminBroadcast : null;
+  const bestBroadcast = (Number(rtdbBroadcast?.triggeredAt) || 0) > (Number(srvBroadcast?.triggeredAt) || 0)
+    ? rtdbBroadcast
+    : srvBroadcast;
+
   if (rtdbSnap && rtdbMapTs > serverMapTs && hasMapData(rtdbSnap)) {
     const merged = {
       ...serverData,
@@ -169,6 +175,7 @@ async function reconcileGovStateWithRtdb(serverData) {
       playerCities: { ...(rtdbSnap.playerCities || {}), ...(serverData.playerCities || {}) },
       cityDecrees: { ...(rtdbSnap.cityDecrees || {}), ...(serverData.cityDecrees || {}) },
       customLands: toSafeRtdbArray(rtdbSnap.customLands),
+      adminBroadcast: bestBroadcast || null,
       mapUpdatedAt: rtdbMapTs
     };
     const activeCityId =
@@ -205,6 +212,10 @@ async function reconcileGovStateWithRtdb(serverData) {
 
   if (isAdmin() && serverMapTs > rtdbMapTs && serverMapTs > 1) {
     mirrorGovStateToRtdb(serverData).catch(() => {});
+  }
+
+  if (bestBroadcast && bestBroadcast !== srvBroadcast) {
+    return { ...serverData, adminBroadcast: bestBroadcast };
   }
 
   return serverData;
@@ -553,6 +564,21 @@ export async function adminBroadcastNotification(title, message) {
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success) throw new Error(data?.error || "Broadcast failed");
+    const govWithBroadcast = {
+      ...(data.govState || {}),
+      adminBroadcast: data.broadcast || data.govState?.adminBroadcast || null
+    };
+    await mirrorGovStateToRtdb(govWithBroadcast);
+    if (data.broadcast) {
+      try {
+        await update(ref(db, "world/govState"), {
+          adminBroadcast: data.broadcast,
+          updatedAt: Number(govWithBroadcast.updatedAt) || Date.now()
+        });
+      } catch (_) {}
+      checkAndTriggerBroadcast({ adminBroadcast: data.broadcast });
+      emit("gov:adminBroadcast", data.broadcast);
+    }
     toast(t("notif.sentSuccess"), "good", 4000);
     return data;
   } catch (err) {

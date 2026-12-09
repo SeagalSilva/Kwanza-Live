@@ -1,14 +1,5 @@
 {
-  "chatMessages": [
-    {
-      "id": 9,
-      "clientMsgId": "c_1796805103842_sygf5c7",
-      "uid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
-      "name": "SeagalSilva",
-      "text": "hi",
-      "time": 1796805100847
-    }
-  ],
+  "chatMessages": [],
   "nextMsgId": 10,
   "workstationUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
@@ -524,7 +515,7 @@
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
       "cycleId": 998225,
-      "depositedPP": 979,
+      "depositedPP": 1524,
       "readyToClaimBronze": 165,
       "history": [
         {
@@ -5396,6 +5387,21 @@
       "pendingDailyClaims": {},
       "claimedDailyDates": {},
       "dailyHistory": []
+    },
+    "K9jTvJUaYgdx9S0R7JfiyaQ9i1G3": {
+      "cycleId": 998225,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
     }
   },
   "govState": {
@@ -5591,9 +5597,15 @@
       "labelKey": "ad.signTitle",
       "triggeredAt": 1796310710832
     },
-    "adminBroadcast": null,
+    "adminBroadcast": {
+      "byUid": "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1",
+      "id": "notif_1796806010336_5qtzf",
+      "message": "Os seus trabalhadores e colheitas esperam por si. Entre agora para faturar!",
+      "title": "Volte para Kwanza Live!",
+      "triggeredAt": 1796806010336
+    },
     "billboardAds": {},
-    "updatedAt": 1796759386890,
+    "updatedAt": 1796806010336,
     "mapUpdatedAt": 1796759386890
   },
   "landOperations": {
@@ -6871,12 +6883,12 @@
         "players": {
           "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
             "name": "SeagalSilva",
-            "points": 1150,
-            "earnedPoints": 1150,
-            "unspentEarnedPoints": 0,
+            "points": 2285,
+            "earnedPoints": 2285,
+            "unspentEarnedPoints": 1135,
             "depositedPoints": 1150,
             "firstEarnedAt": 1796803830173,
-            "updatedAt": 1796805197668
+            "updatedAt": 1796805947099
           },
           "LqlzK6PXRdR6tHLH1QOnbQmoddR2": {
             "name": "mina",
@@ -6903,7 +6915,7 @@
             "unspentEarnedPoints": 0,
             "depositedPoints": 717,
             "firstEarnedAt": 1796802340459,
-            "updatedAt": 1796805260799
+            "updatedAt": 1796805789665
           },
           "dXslVrLFIehDbaufIYGevs0UXRq2": {
             "name": "Amaurialmeida",
@@ -6934,12 +6946,12 @@
           },
           "x7IoykW4a7TDjLGxaK3GZY80qLF3": {
             "name": "Gojo",
-            "points": 8253,
-            "earnedPoints": 5722,
-            "unspentEarnedPoints": 1829,
-            "depositedPoints": 6424,
+            "points": 8753,
+            "earnedPoints": 6222,
+            "unspentEarnedPoints": 1784,
+            "depositedPoints": 6969,
             "firstEarnedAt": 1796796797896,
-            "updatedAt": 1796805260799
+            "updatedAt": 1796806428275
           },
           "u_gm_cap_1796804233681": {
             "name": "Farmer",
@@ -7094,9 +7106,9 @@
           "x": 10,
           "y": 2,
           "cycle": 0,
-          "respawnAt": 1796805403910,
+          "respawnAt": 1796806911576,
           "spawnedAt": 0,
-          "updatedAt": 1796805284352
+          "updatedAt": 1796806792021
         },
         "rock_2": {
           "id": "rock_2",
@@ -7625,7 +7637,7 @@
           "cycle": 0,
           "respawnAt": 0,
           "spawnedAt": 0,
-          "updatedAt": 1796805283899
+          "updatedAt": 1796806791566
         },
         "tree_2": {
           "id": "tree_2",
@@ -10532,7 +10544,8 @@
     "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796803955580_zrvbt": 1796803960733,
     "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796803968459_gah2o": 1796803978413,
     "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796805163588_7i5fx": 1796805174765,
-    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796805194212_ufhu9": 1796805196774
+    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796805194212_ufhu9": 1796805196774,
+    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796805945037_fpo42": 1796805946272
   },
   "rewardsUsers": {
     "CNp6ZR4tjnaoTz8lSr93YQ89Jsj1": {
@@ -10542,23 +10555,24 @@
         "dayKey": "2026-12-09",
         "streakClaimedToday": true,
         "ptcCount": 0,
-        "adClickCount": 10,
+        "adClickCount": 11,
         "bazaarSellCount": 2,
         "bazaarBuyCount": 1,
         "playCount": 12,
         "claimedMissions": [
           "daily_bazaar",
-          "daily_play"
+          "daily_play",
+          "daily_ads"
         ],
-        "lastAdClickAt": 1796805193298,
+        "lastAdClickAt": 1796805944233,
         "lastPlayAt": 1796800513557,
         "seenEventIds": {}
       },
       "weekly": {
         "weekKey": "2026-W50",
-        "boostPts": 1176,
+        "boostPts": 1213,
         "ptcCount": 0,
-        "adClickCount": 48,
+        "adClickCount": 49,
         "bazaarCount": 13,
         "playCount": 36,
         "claimedTiers": [
@@ -10569,9 +10583,9 @@
       },
       "monthly": {
         "monthKey": "2026-12",
-        "boostPts": 1419,
+        "boostPts": 1456,
         "ptcCount": 0,
-        "adClickCount": 57,
+        "adClickCount": 58,
         "bazaarCount": 13,
         "playCount": 55,
         "activeDays": [
@@ -10587,7 +10601,7 @@
       },
       "totals": {
         "ptc": 0,
-        "adClick": 57,
+        "adClick": 58,
         "bazaar": 13,
         "play": 55
       },
@@ -10609,7 +10623,8 @@
         "mission:2026-12-09:daily_bazaar": 1796798538865,
         "mission:2026-12-09:daily_play": 1796800350149,
         "streak:2026-12-09": 1796798546410,
-        "weekly:2026-W50:weekly_3": 1796753794080
+        "weekly:2026-W50:weekly_3": 1796753794080,
+        "mission:2026-12-09:daily_ads": 1796805884231
       }
     },
     "x7IoykW4a7TDjLGxaK3GZY80qLF3": {

@@ -11,6 +11,9 @@ let syncedCity = null;
 let latestSnapshot = null;
 let latestReceivedAt = 0;
 let lastSseMessageAt = 0;
+let lastSseOpenAt = 0;
+let latestHostSummary = null;
+let latestHostSummaryAt = 0;
 let unsubMapUpdate = null;
 let liveFetchInFlight = null;
 
@@ -32,6 +35,82 @@ export function getLatestRestaurantReceivedAt() {
 
 export function getLatestRestaurantVersion() {
   return Number(latestSnapshot?.version) || 0;
+}
+
+export function getLatestHostRestaurantSummary() {
+  if (!latestHostSummary || latestHostSummary.cityId !== currentCity()) return null;
+  if (Date.now() - latestHostSummaryAt > 20_000) return null;
+  return latestHostSummary;
+}
+
+export function getHostRestaurantSummary(cityId = currentCity()) {
+  const snap = latestSnapshot;
+  if (!snap || snap.cityId !== cityId) return null;
+  if (Date.now() - latestReceivedAt > 20_000) return null;
+  return {
+    cityId: snap.cityId,
+    ver: Number(snap.version) || 0,
+    at: Number(snap.serverNow) || Date.now(),
+    waiter: snap.waiter
+      ? {
+          location: snap.waiter.location,
+          state: snap.waiter.state,
+          subPhase: snap.waiter.subPhase || null,
+          targetTableId: snap.waiter.targetTableId || null,
+          targetSeatIdx: typeof snap.waiter.targetSeatIdx === "number" ? snap.waiter.targetSeatIdx : null,
+          outdoorTarget: snap.waiter.outdoorTarget || null,
+          waterBankFace: snap.waiter.waterBankFace || "down",
+          waiterTray: snap.waiter.waiterTray || null,
+          waiterTool: snap.waiter.waiterTool || null,
+          activeOrderId: snap.waiter.activeOrderId || null,
+          dir: snap.waiter.dir || "down",
+          x: snap.waiter.x,
+          y: snap.waiter.y,
+          bubbleKey: snap.waiter.bubbleKey || null,
+          bubbleRemainingMs: snap.waiter.bubbleRemainingMs || 0
+        }
+      : null,
+    seats: Array.isArray(snap.seats)
+      ? snap.seats
+          .filter((s) => s.occupied || s.plate || s.dirty || s.orderFoodEmoji)
+          .map((s) => ({
+            tableId: s.tableId,
+            seatIdx: s.seatIdx,
+            occupied: Boolean(s.occupied),
+            occupant: s.occupant || null,
+            occupantName: s.occupantName || null,
+            orderId: s.orderId || null,
+            orderFoodEmoji: s.orderFoodEmoji || null,
+            plate: s.plate || null,
+            dirty: Boolean(s.dirty),
+            dirtyEmoji: s.dirtyEmoji || null,
+            dirtyAt: Number(s.dirtyAt) || 0
+          }))
+      : [],
+    orders: Array.isArray(snap.orders)
+      ? snap.orders.slice(0, 12).map((o) => ({
+          id: o.id,
+          uid: o.uid,
+          playerName: o.playerName,
+          foodEmoji: o.foodEmoji,
+          foodName: o.foodName,
+          stage: o.stage,
+          tableId: o.tableId,
+          seatIdx: o.seatIdx,
+          queuePos: o.queuePos || 0,
+          eatTimer: o.eatTimer || 0,
+          eatDuration: o.eatDuration || 5
+        }))
+      : []
+  };
+}
+
+export function applyHostRestaurantSummary(summary) {
+  if (!summary || typeof summary !== "object") return;
+  if (summary.cityId && summary.cityId !== currentCity()) return;
+  latestHostSummary = summary;
+  latestHostSummaryAt = Date.now();
+  emit("restaurantHostSummary", summary);
 }
 
 export function applyServerRestaurantSnapshot(snap) {
@@ -96,6 +175,9 @@ function connectStream() {
   if (typeof EventSource !== "undefined") {
     try {
       const es = new EventSource(`/api/restaurant/stream?cityId=${encodeURIComponent(cityId)}`);
+      es.onopen = () => {
+        lastSseOpenAt = Date.now();
+      };
       es.addEventListener("restaurant", (ev) => {
         try {
           lastSseMessageAt = Date.now();
@@ -128,12 +210,18 @@ function scheduleAdaptivePoll() {
   if (!S.uid) return;
 
   const inArea = isInRestaurantArea();
-  const waiterOutdoors = latestSnapshot?.waiter?.location === "world";
+  const waiterState = latestSnapshot?.waiter?.state || "idle";
+  const hasActiveActivity =
+    waiterState !== "idle" ||
+    Boolean(S.restaurantOrder) ||
+    (Array.isArray(latestSnapshot?.orders) && latestSnapshot.orders.length > 0);
+  const sseConnected = Boolean(eventSource && eventSource.readyState === 1);
   const sseFreshMs = Date.now() - lastSseMessageAt;
-  const sseHealthy = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && sseFreshMs < 900);
+  const sseHealthy = sseConnected && ((lastSseMessageAt > 0 && sseFreshMs < 1800) || (lastSseOpenAt > 0 && Date.now() - lastSseOpenAt < 4000));
+
   const delayMs = inArea
-    ? (sseHealthy ? 900 : 180)
-    : (waiterOutdoors ? (sseHealthy ? 900 : 200) : (sseHealthy ? 2500 : 850));
+    ? (sseHealthy ? 1600 : (hasActiveActivity ? 550 : 1200))
+    : (sseHealthy ? 3500 : (hasActiveActivity ? 1800 : 3000));
 
   pollTimer = setTimeout(async () => {
     pollTimer = null;
@@ -142,13 +230,15 @@ function scheduleAdaptivePoll() {
     if (cityId !== syncedCity) {
       latestSnapshot = null;
       latestReceivedAt = 0;
+      latestHostSummary = null;
+      latestHostSummaryAt = 0;
       connectStream();
       scheduleAdaptivePoll();
       return;
     }
     const staleNow = Date.now() - lastSseMessageAt;
-    const streamAlive = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && staleNow < 950);
-    if (!streamAlive) {
+    const streamJustDelivered = Boolean(eventSource && eventSource.readyState === 1 && lastSseMessageAt > 0 && staleNow < 1100);
+    if (!streamJustDelivered) {
       await fetchRestaurantLiveSnapshot().catch(() => {});
     }
     scheduleAdaptivePoll();
@@ -195,6 +285,9 @@ export function stopRestaurantSync() {
   latestSnapshot = null;
   latestReceivedAt = 0;
   lastSseMessageAt = 0;
+  lastSseOpenAt = 0;
+  latestHostSummary = null;
+  latestHostSummaryAt = 0;
 }
 
 export async function notifyRestaurantSit({ tableId, seatIdx, orderId = null }) {

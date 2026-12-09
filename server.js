@@ -73,6 +73,13 @@ app.get("/api/config.js", (req, res) => {
   res.send(`window.__FIREBASE_CONFIG__ = ${JSON.stringify(config)};`);
 });
 
+// Serve Service Worker with no-cache and root scope headers
+app.get("/sw.js", (req, res) => {
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  res.setHeader("Service-Worker-Allowed", "/");
+  res.sendFile(path.join(__dirname, "sw.js"));
+});
+
 // Serve static assets from project root
 app.use(express.static(__dirname, {
   extensions: ["html", "htm"]

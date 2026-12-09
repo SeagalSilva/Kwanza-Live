@@ -16,20 +16,23 @@ import {
   isLocalHost,
   hostNow
 } from "./hostSync.js";
+import { on } from "../bus.js";
 import { reportRtdbConnected } from "./networkGuard.js";
 
 const STALE_MS = 60_000;
 let offs = [];
 let myRef = null;
 let lastSent = { x: 0, y: 0, d: "", room: "", city: "", t: 0, actSeq: 0, eqKey: "" };
+let lastSentRestKey = "";
+let unsubRestAction = null;
 
 const DISCONNECT_FIELDS = [
   "x", "y", "d", "m", "room", "city", "t", "chat", "gatherSync", "eq",
-  "act", "isAdmin", "joinedAt", "hostSync", "netSlow"
+  "act", "restAction", "isAdmin", "joinedAt", "hostSync", "netSlow"
 ];
 const PRESENCE_FIELDS = [
   "name", "look", "eq", "x", "y", "d", "m", "room", "city", "t", "chat",
-  "act", "gatherSync", "isAdmin", "joinedAt", "hostSync", "netSlow"
+  "act", "restAction", "gatherSync", "isAdmin", "joinedAt", "hostSync", "netSlow"
 ];
 
 function sanitizeEquipped(eq) {
@@ -130,6 +133,39 @@ export function publishCityPresence(cityId) {
   update(myRef, { city: cityId, t: serverTimestamp() }).catch(() => {});
 }
 
+export function publishRestaurantAction(restAction = null) {
+  if (!myRef) return;
+  const clean = restAction && typeof restAction === "object"
+    ? {
+        cityId: String(restAction.cityId || S.currentCity || "kwanza_central"),
+        orderId: restAction.orderId ? String(restAction.orderId) : null,
+        stage: String(restAction.stage || "none"),
+        foodId: restAction.foodId ? String(restAction.foodId) : null,
+        foodEmoji: restAction.foodEmoji ? String(restAction.foodEmoji) : null,
+        foodName: restAction.foodName ? String(restAction.foodName).slice(0, 48) : null,
+        energyGain: Number(restAction.energyGain) || 0,
+        tableId: restAction.tableId ? String(restAction.tableId) : null,
+        seatIdx: typeof restAction.seatIdx === "number" ? restAction.seatIdx : null,
+        plate: restAction.plate ? String(restAction.plate) : null,
+        dirty: Boolean(restAction.dirty),
+        dirtyEmoji: restAction.dirtyEmoji ? String(restAction.dirtyEmoji) : null,
+        dirtyAt: Number(restAction.dirtyAt) || 0,
+        eatDuration: Number(restAction.eatDuration) || 5,
+        updatedAt: Number(restAction.updatedAt) || Date.now()
+      }
+    : null;
+
+  const key = clean
+    ? `${clean.cityId}|${clean.orderId}|${clean.stage}|${clean.tableId}|${clean.seatIdx}|${clean.plate}|${clean.dirty ? 1 : 0}|${clean.dirtyEmoji}|${clean.dirtyAt}`
+    : "null";
+  if (key === lastSentRestKey) return;
+  lastSentRestKey = key;
+  update(myRef, { restAction: clean, t: serverTimestamp() }).catch(() => {});
+  if (isLocalHost()) {
+    broadcastHostSync({ force: true });
+  }
+}
+
 const round = (n) => Math.round(n * 100) / 100;
 
 function serializeLocalAction(me, actionObj = me?.action) {
@@ -193,6 +229,9 @@ export function startPresence(me) {
       publishActionNow(me, action);
     }
   });
+  unsubRestAction = on("rest:localAction", (payload) => {
+    publishRestaurantAction(payload);
+  });
 
   // (Re)announce myself every time the connection is (re)established.
   offs.push(onValue(ref(db, ".info/connected"), (s) => {
@@ -243,8 +282,9 @@ export function startPresence(me) {
     }
     const p = S.players[s.key];
     const cleanEq = sanitizeEquipped(v.eq);
-    if (!p) S.players[s.key] = { ...v, look: sanitizeLook(v.look), eq: cleanEq, dx: v.x, dy: v.y, phase: 0 };
-    else Object.assign(p, v, { look: sanitizeLook(v.look), eq: cleanEq });
+    const cleanRest = v.restAction && typeof v.restAction === "object" ? v.restAction : null;
+    if (!p) S.players[s.key] = { ...v, look: sanitizeLook(v.look), eq: cleanEq, restAction: cleanRest, dx: v.x, dy: v.y, phase: 0 };
+    else Object.assign(p, v, { look: sanitizeLook(v.look), eq: cleanEq, restAction: cleanRest });
 
     if (v.act && typeof v.act === "object" && v.act.k) {
       recordPlayerActionForHost(s.key, v.act);
@@ -300,6 +340,7 @@ export const isFresh = (p) => !p.t || now() - p.t < STALE_MS;
 
 export function stopPresence() {
   registerLocalActionHook(null);
+  if (unsubRestAction) { try { unsubRestAction(); } catch (_) {} unsubRestAction = null; }
   offs.forEach((off) => { try { off(); } catch (_) {} });
   offs = [];
   latestGatherCache.clear();
@@ -313,5 +354,6 @@ export function stopPresence() {
   }
   myRef = null;
   lastSent = { x: 0, y: 0, d: "", room: "", city: "", t: 0, actSeq: 0, eqKey: "" };
+  lastSentRestKey = "";
   S.players = {};
 }

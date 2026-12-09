@@ -24,10 +24,10 @@ import { startRewardsSync, stopRewardsSync } from "./systems/rewards.js";
 import { restorePendingPtcOnEnter } from "./systems/ptc.js";
 import { openPtcTasksModal } from "./ui/modals/ptcTasks.js";
 import { maybeAutoStartTutorial, closeTutorial, setTutorialPlayer } from "./ui/tutorial.js";
-import { initClientNotifications, stopClientNotifications } from "./systems/notifications.js";
-import { getLatestRestaurantVersion, forceRestaurantSyncNow } from "./systems/restaurantSync.js";
+import { initClientNotifications, stopClientNotifications, getLatestActiveBroadcast, checkAndTriggerBroadcast } from "./systems/notifications.js";
+import { getLatestRestaurantVersion, forceRestaurantSyncNow, getHostRestaurantSummary, applyHostRestaurantSummary } from "./systems/restaurantSync.js";
 import { publishHostSync, getBufferedGatherNodes, applyHostGatherNode } from "./systems/presence.js";
-import { startHostSync, stopHostSync } from "./systems/hostSync.js";
+import { startHostSync, stopHostSync, broadcastHostSync } from "./systems/hostSync.js";
 import {
   startNetworkGuard,
   stopNetworkGuard,
@@ -52,6 +52,10 @@ initLogin();
 
 on("lang", () => {
   if (isNetworkDisconnected()) renderConnectionScreen();
+});
+
+on("gov:adminBroadcast", () => {
+  broadcastHostSync({ force: true });
 });
 
 // Show force-continue button on loading screen if taking more than 2.5s
@@ -107,8 +111,12 @@ function beginHostSync() {
     applyGatherNode: applyHostGatherNode,
     getGovUpdatedAt: getLastMapUpdatedAt,
     getRestaurantVer: getLatestRestaurantVersion,
+    getRestaurantSummary: getHostRestaurantSummary,
+    getAdminBroadcast: getLatestActiveBroadcast,
     onGovAhead: () => { syncMapFromServer().catch(() => {}); },
-    onRestaurantAhead: () => { forceRestaurantSyncNow().catch(() => {}); }
+    onRestaurantAhead: () => { forceRestaurantSyncNow().catch(() => {}); },
+    onRestaurantSummary: applyHostRestaurantSummary,
+    onAdminBroadcast: (b) => { checkAndTriggerBroadcast({ adminBroadcast: b }); }
   });
 }
 

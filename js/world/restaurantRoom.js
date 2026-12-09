@@ -3,6 +3,7 @@
 // with a deterministic local fallback for guest/offline unit tests.
 import { TILE } from "../config.js";
 import { S, energy, getLocalEquippedGear } from "../state.js";
+import { emit } from "../bus.js";
 import { t } from "../i18n.js";
 import { playEnterBuilding, playDungeonHeal, playHarvest } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
@@ -10,6 +11,7 @@ import { commit, savePath } from "../systems/db.js";
 import {
   getLatestRestaurantSnapshot,
   getLatestRestaurantReceivedAt,
+  getLatestHostRestaurantSummary,
   applyServerRestaurantSnapshot,
   forceRestaurantSyncNow,
   notifyRestaurantSit,
@@ -108,6 +110,54 @@ let sitEpoch = 0;
 let sitPendingOrderId = null;
 let syncMissingSinceMs = 0;
 let lastForcedSyncAt = 0;
+let waiterPosSyncedOnce = false;
+let lastWaiterActionKey = "";
+let lastCleaningSeatKey = null;
+let lastCleaningWasWiping = false;
+const cleanedSeatsAt = new Map();
+const cleanedDirtySourceKeys = new Set();
+const seenRemoteDirtyLocalAt = new Map();
+const lastRemoteEatFxAt = new Map();
+
+function broadcastLocalRestAction(overridePayload = null) {
+  if (!S.uid) return;
+  if (overridePayload !== undefined && overridePayload !== null) {
+    emit("rest:localAction", overridePayload);
+    return;
+  }
+  const cityId = S.currentCity || "kwanza_central";
+  const ord = S.restaurantOrder;
+  if (ord) {
+    emit("rest:localAction", {
+      cityId,
+      orderId: ord.id || null,
+      stage: ord.stage || "choose_seat",
+      foodId: ord.foodId || null,
+      foodEmoji: ord.foodEmoji || "🍲",
+      foodName: ord.foodName || null,
+      energyGain: Number(ord.energyGain) || 0,
+      tableId: ord.tableId || S.diningTable?.id || null,
+      seatIdx: typeof ord.seatIdx === "number" ? ord.seatIdx : (S.diningTable && S.diningSeat ? S.diningTable.seats.indexOf(S.diningSeat) : null),
+      plate: ord.stage === "eating" ? (ord.foodEmoji || "🍲") : null,
+      dirty: false,
+      eatDuration: ord.eatDuration || 5,
+      updatedAt: Date.now()
+    });
+    return;
+  }
+  if (S.diningSeat && S.diningTable) {
+    const idx = S.diningTable.seats.indexOf(S.diningSeat);
+    emit("rest:localAction", {
+      cityId,
+      stage: "casual_sit",
+      tableId: S.diningTable.id,
+      seatIdx: idx >= 0 ? idx : null,
+      updatedAt: Date.now()
+    });
+    return;
+  }
+  emit("rest:localAction", null);
+}
 
 function spawnRoomParticle(room, p) {
   if (localParticles.length > 90) localParticles.shift();
@@ -168,10 +218,12 @@ export function clearPlayerSeatState(me = null, { notifyServer = false } = {}) {
     S.diningSeat.occupied = false;
     S.diningSeat.occupant = null;
     S.diningSeat.occupantName = null;
+    S.diningSeat.orderFoodEmoji = null;
     S.diningSeat = null;
   }
   S.diningTable = null;
   if (me && me.action?.kind === "eat") me.action = null;
+  if (!S.restaurantOrder) broadcastLocalRestAction(null);
   if (notifyServer && S.uid) {
     notifyRestaurantStand().catch(() => {});
   }
@@ -197,6 +249,7 @@ export function startRestaurantDiningOrder({ orderId = null, foodId, foodEmoji, 
     eatDuration: 5.0,
     lastEatFxAt: 0
   };
+  broadcastLocalRestAction();
   if (typeof document !== "undefined") {
     toast(t("rest.chooseSeatPrompt"), "good", 5000);
   }
@@ -226,6 +279,9 @@ export function exitRestaurantRoom(me, exitBuilding) {
   clearPlayerSeatState(me);
   if (S.restaurantOrder && S.restaurantOrder.stage !== "choose_seat") {
     S.restaurantOrder = null;
+    broadcastLocalRestAction(null);
+  } else {
+    broadcastLocalRestAction();
   }
   if (S.uid) {
     notifyRestaurantLeave({ keepalive: true }).catch(() => {});
@@ -295,6 +351,9 @@ function sitAtChosenSeat(me, tbl, seat, seatIdx) {
   seat.occupant = S.uid || "local";
   seat.occupantName = S.profile?.username || "Jogador";
   seat.dirty = false;
+  seat.dirtyEmoji = null;
+  seat.dirtyAt = 0;
+  cleanedSeatsAt.set(`${tbl.id}:${seatIdx}`, Date.now());
   S.diningSeat = seat;
   S.diningTable = tbl;
 
@@ -307,12 +366,14 @@ function sitAtChosenSeat(me, tbl, seat, seatIdx) {
     S.restaurantOrder.tableId = tbl.id;
     S.restaurantOrder.seatIdx = seatIdx;
     S.restaurantOrder.kitchenRemaining = 5.0;
+    seat.orderFoodEmoji = S.restaurantOrder.foodEmoji || "🍲";
     if (!S.uid && typeof document !== "undefined") {
       toast(t("rest.satDownMsg"), "good", 4000);
     }
   } else if (!S.uid && typeof document !== "undefined") {
     toast(t("rest.satAtChair"), "good", 2600);
   }
+  broadcastLocalRestAction();
 
   if (S.uid) {
     const myEpoch = ++sitEpoch;
@@ -436,6 +497,7 @@ export function handleRestaurantTap(wx, wy, me) {
           S.restaurantOrder.stage = "walking_to_seat";
           S.restaurantOrder.tableId = tbl.id;
           S.restaurantOrder.seatIdx = idx;
+          broadcastLocalRestAction();
         }
         me.target = { x: seat.x, y: seat.y };
         me.pending = { kind: "seat", table: tbl, seat, seatIdx: idx };
@@ -453,6 +515,7 @@ export function handleRestaurantTap(wx, wy, me) {
           S.restaurantOrder.stage = "walking_to_seat";
           S.restaurantOrder.tableId = tbl.id;
           S.restaurantOrder.seatIdx = chosen.idx;
+          broadcastLocalRestAction();
         }
         me.target = { x: chosen.s.x, y: chosen.s.y };
         me.pending = { kind: "seat", table: tbl, seat: chosen.s, seatIdx: chosen.idx };
@@ -630,41 +693,248 @@ function startNextIdleRoutine() {
   }
 }
 
-function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
-  const sw = snap.waiter;
-  if (sw) {
-    const recvAt = getLatestRestaurantReceivedAt() || nowMs;
-    const extrapSec = sw.moving ? Math.max(0, Math.min(0.32, (nowMs - recvAt) / 1000)) : 0;
-    const vx = sw.moving ? (Number(sw.vx) || 0) : 0;
-    const vy = sw.moving ? (Number(sw.vy) || 0) : 0;
-    const targetX = sw.x + vx * extrapSec;
-    const targetY = sw.y + vy * extrapSec;
-
-    if (sw.location !== RESTAURANT_WAITER.location || Math.hypot(sw.x - RESTAURANT_WAITER.x, sw.y - RESTAURANT_WAITER.y) > 6.5) {
-      RESTAURANT_WAITER.location = sw.location;
-      RESTAURANT_WAITER.x = sw.x;
-      RESTAURANT_WAITER.y = sw.y;
-    } else {
-      const rate = sw.moving ? 16 : 20;
-      const k = 1 - Math.exp(-rate * Math.max(0, dt));
-      RESTAURANT_WAITER.x += (targetX - RESTAURANT_WAITER.x) * k;
-      RESTAURANT_WAITER.y += (targetY - RESTAURANT_WAITER.y) * k;
+function resolveWaiterTargetSeat(sw, snap) {
+  if (sw.targetTableId && typeof sw.targetSeatIdx === "number") {
+    const direct = findTableAndSeat(sw.targetTableId, sw.targetSeatIdx);
+    if (direct) return direct;
+  }
+  if (sw.activeOrderId && Array.isArray(snap?.orders)) {
+    const ord = snap.orders.find((o) => o.id === sw.activeOrderId);
+    if (ord?.tableId && typeof ord.seatIdx === "number") {
+      return findTableAndSeat(ord.tableId, ord.seatIdx);
     }
-    RESTAURANT_WAITER.vx = vx;
-    RESTAURANT_WAITER.vy = vy;
-    RESTAURANT_WAITER.dir = sw.dir || "down";
-    const residualDist = Math.hypot(targetX - RESTAURANT_WAITER.x, targetY - RESTAURANT_WAITER.y);
-    RESTAURANT_WAITER.moving = Boolean(sw.moving) || residualDist > 0.08;
-    if (RESTAURANT_WAITER.moving) RESTAURANT_WAITER.phase += dt * 9.5;
-    else if (sw.waiterTool) RESTAURANT_WAITER.phase += dt * 2.8;
-    else RESTAURANT_WAITER.phase += dt * 0.7;
+  }
+  return null;
+}
 
+function configureWaiterActionWaypoints(sw, snap) {
+  const front = getRestaurantBuildingFront();
+  const st = sw.state || "idle";
+  const sub = sw.subPhase || "";
+  const loc = sw.location || "restaurant";
+
+  if (st === "idle_counter") {
+    RESTAURANT_WAITER.waypoints = [
+      { x: 5.5, y: 4.55 },
+      { x: 13.8, y: 4.55 },
+      { x: 8.2, y: 4.55, dir: "up" }
+    ];
+    return;
+  }
+  if (st === "idle_manager" && sub === "walk") {
+    RESTAURANT_WAITER.waypoints = [{ x: 10.0, y: 4.45, dir: "up" }];
+    return;
+  }
+  if (st === "idle_notes" && sub === "walk") {
+    RESTAURANT_WAITER.waypoints = [{ x: 11.4, y: 9.2, dir: "down" }];
+    return;
+  }
+  if (st === "to_customer_order" && sub === "returning_inside") {
+    if (loc === "world") {
+      RESTAURANT_WAITER.waypoints = [
+        ...buildWorldPathWaypoints(RESTAURANT_WAITER.x, RESTAURANT_WAITER.y, front.x, front.y, "up")
+      ];
+    } else {
+      RESTAURANT_WAITER.waypoints = [];
+    }
+    return;
+  }
+  if (st === "idle_outside_clients") {
+    if (sub === "walk") {
+      if (loc === "restaurant") {
+        RESTAURANT_WAITER.waypoints = [{ x: RESTAURANT_SPAWN.x, y: 14.6 }];
+      } else {
+        const tgt = sw.outdoorTarget || { ...findMainRoadClientsSpot(front), dir: "down" };
+        RESTAURANT_WAITER.waypoints = buildWorldPathWaypoints(RESTAURANT_WAITER.x, RESTAURANT_WAITER.y, tgt.x, tgt.y, tgt.dir || "down");
+      }
+    } else if (sub === "return") {
+      if (loc === "world") {
+        RESTAURANT_WAITER.waypoints = buildWorldPathWaypoints(RESTAURANT_WAITER.x, RESTAURANT_WAITER.y, front.x, front.y, "up");
+      } else {
+        RESTAURANT_WAITER.waypoints = [{ x: 10.0, y: 8.5, dir: "down" }];
+      }
+    } else {
+      RESTAURANT_WAITER.waypoints = [];
+    }
+    return;
+  }
+  if (st === "idle_outside_water") {
+    if (sub === "walk") {
+      if (loc === "restaurant") {
+        RESTAURANT_WAITER.waypoints = [{ x: RESTAURANT_SPAWN.x, y: 14.6 }];
+      } else {
+        const bank = sw.outdoorTarget || findWaterBankTarget(null, front);
+        const fDir = bank.dir || sw.waterBankFace || "down";
+        RESTAURANT_WAITER.waypoints = buildWorldPathWaypoints(RESTAURANT_WAITER.x, RESTAURANT_WAITER.y, bank.x, bank.y, fDir);
+      }
+    } else if (sub === "return") {
+      if (loc === "world") {
+        RESTAURANT_WAITER.waypoints = buildWorldPathWaypoints(RESTAURANT_WAITER.x, RESTAURANT_WAITER.y, front.x, front.y, "up");
+      } else {
+        RESTAURANT_WAITER.waypoints = [{ x: RESTAURANT_KITCHEN_SPOT.x, y: RESTAURANT_KITCHEN_SPOT.y, dir: "up" }];
+      }
+    } else {
+      RESTAURANT_WAITER.waypoints = [];
+    }
+    return;
+  }
+  RESTAURANT_WAITER.waypoints = [];
+}
+
+function stepActionSyncedWaiter(dt, sw, snap) {
+  const safeDt = Math.max(0.001, Math.min(0.05, dt || 0.016));
+  const loc = sw.location || "restaurant";
+  const serverX = typeof sw.x === "number" ? sw.x : RESTAURANT_WAITER.x;
+  const serverY = typeof sw.y === "number" ? sw.y : RESTAURANT_WAITER.y;
+  const distToServer = Math.hypot(serverX - RESTAURANT_WAITER.x, serverY - RESTAURANT_WAITER.y);
+
+  // Snap position ONLY on first join, indoor/outdoor transition, or extreme desync (never fight packet-by-packet!)
+  const maxDrift = loc === "world" ? 13.0 : 9.0;
+  if (!waiterPosSyncedOnce || RESTAURANT_WAITER.location !== loc || distToServer > maxDrift) {
+    waiterPosSyncedOnce = true;
+    RESTAURANT_WAITER.location = loc;
+    RESTAURANT_WAITER.x = serverX;
+    RESTAURANT_WAITER.y = serverY;
+    lastWaiterActionKey = "";
+  }
+
+  const tgtKey = sw.outdoorTarget ? `${sw.outdoorTarget.x},${sw.outdoorTarget.y}` : "";
+  const actionKey = `${loc}|${sw.state}|${sw.subPhase || ""}|${sw.activeOrderId || ""}|${sw.targetTableId || ""}|${sw.targetSeatIdx ?? ""}|${tgtKey}`;
+  if (actionKey !== lastWaiterActionKey) {
+    lastWaiterActionKey = actionKey;
+    configureWaiterActionWaypoints(sw, snap);
+  }
+
+  const st = sw.state || "idle";
+  const sub = sw.subPhase || "";
+  const seatRef = resolveWaiterTargetSeat(sw, snap);
+  const serviceSpot = seatRef ? seatServiceSpot(seatRef.table, seatRef.seat) : null;
+
+  if (st === "to_customer_order") {
+    if (sub === "returning_inside") {
+      if (RESTAURANT_WAITER.waypoints.length > 0) followWaypoints(safeDt, 5.2);
+      else moveWaiterToward(serverX, serverY, 5.2, safeDt);
+      return;
+    }
+    if (sub === "walk" && serviceSpot) {
+      const dist = Math.hypot(serviceSpot.x - RESTAURANT_WAITER.x, serviceSpot.y - RESTAURANT_WAITER.y);
+      const speed = dist > 2.0 && !sw.moving ? 6.0 : 4.5;
+      moveWaiterToward(serviceSpot.x, serviceSpot.y, speed, safeDt);
+      return;
+    }
+    if (serviceSpot && Math.hypot(serviceSpot.x - RESTAURANT_WAITER.x, serviceSpot.y - RESTAURANT_WAITER.y) > 0.25) {
+      moveWaiterToward(serviceSpot.x, serviceSpot.y, 5.6, safeDt);
+    } else {
+      RESTAURANT_WAITER.moving = false;
+      RESTAURANT_WAITER.dir = seatRef
+        ? vectorToDir8(seatRef.seat.x - RESTAURANT_WAITER.x, seatRef.seat.y - RESTAURANT_WAITER.y, sw.dir || "up")
+        : (sw.dir || "down");
+      RESTAURANT_WAITER.phase += safeDt * 3.2;
+    }
+    return;
+  }
+
+  if (st === "going_to_kitchen") {
+    moveWaiterToward(RESTAURANT_KITCHEN_SPOT.x, RESTAURANT_KITCHEN_SPOT.y, 4.5, safeDt);
+    return;
+  }
+
+  if (st === "preparing_in_kitchen") {
+    if (Math.hypot(RESTAURANT_KITCHEN_SPOT.x - RESTAURANT_WAITER.x, RESTAURANT_KITCHEN_SPOT.y - RESTAURANT_WAITER.y) > 0.25) {
+      moveWaiterToward(RESTAURANT_KITCHEN_SPOT.x, RESTAURANT_KITCHEN_SPOT.y, 5.4, safeDt);
+    } else {
+      RESTAURANT_WAITER.moving = false;
+      RESTAURANT_WAITER.dir = "up";
+      RESTAURANT_WAITER.phase += safeDt * 2.5;
+    }
+    return;
+  }
+
+  if (st === "serving_food") {
+    if (serviceSpot) {
+      moveWaiterToward(serviceSpot.x, serviceSpot.y, 4.5, safeDt);
+    } else {
+      moveWaiterToward(serverX, serverY, 4.5, safeDt);
+    }
+    return;
+  }
+
+  if (st === "cleaning_table") {
+    if (sub === "walk" && serviceSpot) {
+      moveWaiterToward(serviceSpot.x, serviceSpot.y, 3.7, safeDt);
+    } else if (serviceSpot && Math.hypot(serviceSpot.x - RESTAURANT_WAITER.x, serviceSpot.y - RESTAURANT_WAITER.y) > 0.25) {
+      moveWaiterToward(serviceSpot.x, serviceSpot.y, 4.8, safeDt);
+    } else {
+      RESTAURANT_WAITER.moving = false;
+      RESTAURANT_WAITER.dir = seatRef
+        ? vectorToDir8(seatRef.table.x - RESTAURANT_WAITER.x, seatRef.table.y - RESTAURANT_WAITER.y, sw.dir || "up")
+        : (sw.dir || "up");
+      RESTAURANT_WAITER.phase += safeDt * 3.0;
+    }
+    return;
+  }
+
+  if (st === "returning_dishes") {
+    moveWaiterToward(RESTAURANT_KITCHEN_SPOT.x, RESTAURANT_KITCHEN_SPOT.y, 3.7, safeDt);
+    return;
+  }
+
+  if (st === "idle_counter") {
+    if (RESTAURANT_WAITER.waypoints.length > 0) followWaypoints(safeDt, 2.6);
+    else {
+      RESTAURANT_WAITER.moving = false;
+      RESTAURANT_WAITER.phase += safeDt * 0.7;
+    }
+    return;
+  }
+
+  if (st === "idle_manager" || st === "idle_notes") {
+    if (sub === "walk" && RESTAURANT_WAITER.waypoints.length > 0) {
+      followWaypoints(safeDt, 2.8);
+    } else {
+      RESTAURANT_WAITER.moving = false;
+      RESTAURANT_WAITER.dir = sw.dir || (st === "idle_manager" ? "up" : "down");
+      RESTAURANT_WAITER.phase += safeDt * (st === "idle_notes" ? 2.4 : 0.7);
+    }
+    return;
+  }
+
+  if (st === "idle_outside_clients" || st === "idle_outside_water") {
+    const spd = st === "idle_outside_water" ? 3.3 : 3.2;
+    if ((sub === "walk" || sub === "return") && RESTAURANT_WAITER.waypoints.length > 0) {
+      followWaypoints(safeDt, spd);
+    } else {
+      RESTAURANT_WAITER.moving = false;
+      RESTAURANT_WAITER.dir = sw.dir || (st === "idle_outside_water" ? (sw.waterBankFace || "down") : "down");
+      RESTAURANT_WAITER.phase += safeDt * 0.9;
+    }
+    return;
+  }
+
+  // Idle state: hold smoothly in place without snapping backward
+  RESTAURANT_WAITER.moving = false;
+  if (sw.dir && Math.hypot(serverX - RESTAURANT_WAITER.x, serverY - RESTAURANT_WAITER.y) < 0.8) {
+    RESTAURANT_WAITER.dir = sw.dir;
+  }
+  RESTAURANT_WAITER.phase += safeDt * (sw.waiterTool ? 2.8 : 0.7);
+}
+
+function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
+  const recvAt = getLatestRestaurantReceivedAt() || nowMs;
+  const hostSummary = getLatestHostRestaurantSummary();
+  const useHostWaiter = Boolean(hostSummary?.waiter && (hostSummary.ver || 0) > (snap.version || 0));
+  const sw = useHostWaiter ? { ...snap.waiter, ...hostSummary.waiter } : snap.waiter;
+
+  if (sw) {
+    stepActionSyncedWaiter(dt, sw, snap);
+    RESTAURANT_WAITER.vx = sw.vx || 0;
+    RESTAURANT_WAITER.vy = sw.vy || 0;
     RESTAURANT_WAITER.state = sw.state || "idle";
     RESTAURANT_WAITER.subPhase = sw.subPhase || null;
     RESTAURANT_WAITER.taskTimer = Math.max(0, (RESTAURANT_WAITER.state === "preparing_in_kitchen" && RESTAURANT_WAITER.taskTimer > 0)
-      ? Math.min(sw.taskTimer + 0.2, Math.max(0, RESTAURANT_WAITER.taskTimer - dt))
+      ? Math.min((sw.taskTimer || 0) + 0.2, Math.max(0, RESTAURANT_WAITER.taskTimer - dt))
       : Number(sw.taskTimer) || 0);
-    if (sw.state === "preparing_in_kitchen" && Math.abs(RESTAURANT_WAITER.taskTimer - sw.taskTimer) > 0.35) {
+    if (sw.state === "preparing_in_kitchen" && Math.abs(RESTAURANT_WAITER.taskTimer - (sw.taskTimer || 0)) > 0.35) {
       RESTAURANT_WAITER.taskTimer = Number(sw.taskTimer) || 0;
     }
     RESTAURANT_WAITER.taskDuration = Number(sw.taskDuration) || 0;
@@ -701,7 +971,7 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
       RESTAURANT_WAITER.bubble = null;
     }
 
-    // Subtle decorative particles driven by authoritative server Waiter state
+    // Subtle decorative particles driven by Waiter state
     if (RESTAURANT_WAITER.state === "preparing_in_kitchen" && Math.random() < dt * 2.5) {
       spawnRoomParticle("restaurant", {
         x: (RESTAURANT_KITCHEN_SPOT.x + (Math.random() - 0.5) * 0.7) * TILE,
@@ -721,26 +991,86 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
     }
   }
 
-  // Sync table seats (occupancy, occupant uid/name, plate emoji, dirty state)
+  // Track Waiter wiping transitions so Host/Server cleaning clears RTDB dirty dishes accurately
+  if (sw) {
+    const curCleanKey = (sw.state === "cleaning_table" && sw.targetTableId && typeof sw.targetSeatIdx === "number")
+      ? `${sw.targetTableId}:${sw.targetSeatIdx}`
+      : null;
+    if (lastCleaningSeatKey && lastCleaningWasWiping && (curCleanKey !== lastCleaningSeatKey || sw.state !== "cleaning_table")) {
+      cleanedSeatsAt.set(lastCleaningSeatKey, nowMs);
+      const [tId, sIdxStr] = lastCleaningSeatKey.split(":");
+      const wipedRef = findTableAndSeat(tId, Number(sIdxStr));
+      if (wipedRef) {
+        if (wipedRef.seat._dirtySourceKey) cleanedDirtySourceKeys.add(wipedRef.seat._dirtySourceKey);
+        wipedRef.seat.dirty = false;
+        wipedRef.seat.dirtyEmoji = null;
+        wipedRef.seat._dirtyFromServer = false;
+        wipedRef.seat._dirtySourceKey = null;
+      }
+      lastCleaningSeatKey = null;
+      lastCleaningWasWiping = false;
+    }
+    if (curCleanKey) {
+      lastCleaningSeatKey = curCleanKey;
+      if (sw.subPhase === "wiping") lastCleaningWasWiping = true;
+    } else if (sw.state !== "cleaning_table") {
+      lastCleaningSeatKey = null;
+      lastCleaningWasWiping = false;
+    }
+  }
+
+  // Sync table seats (occupancy, occupant uid/name, order ticket, plate emoji, dirty state)
   if (Array.isArray(snap.seats)) {
     let myMatchedTable = null;
     let myMatchedSeat = null;
     for (const sSnap of snap.seats) {
       const ref = findTableAndSeat(sSnap.tableId, sSnap.seatIdx);
       if (!ref) continue;
+      const seatKey = `${sSnap.tableId}:${sSnap.seatIdx}`;
+      const wasDirty = Boolean(ref.seat.dirty);
+      const isNowDirty = Boolean(sSnap.dirty);
+      const serverOwnedDirty = Boolean(ref.seat._dirtyFromServer);
+
+      if (isNowDirty) {
+        ref.seat._dirtyFromServer = true;
+        if (sSnap.dirtyAt) {
+          const prevClean = cleanedSeatsAt.get(seatKey) || 0;
+          if (sSnap.dirtyAt > prevClean) cleanedSeatsAt.delete(seatKey);
+        }
+      } else if (wasDirty && serverOwnedDirty) {
+        // Server confirmed dirty dish was wiped
+        cleanedSeatsAt.set(seatKey, nowMs);
+        if (ref.seat._dirtySourceKey) {
+          cleanedDirtySourceKeys.add(ref.seat._dirtySourceKey);
+          ref.seat._dirtySourceKey = null;
+        }
+        ref.seat._dirtyFromServer = false;
+      } else if (sSnap.occupied) {
+        ref.seat._dirtyFromServer = false;
+        ref.seat._dirtySourceKey = null;
+      }
+
+      const preserveRemoteDirty = !isNowDirty && !sSnap.occupied && wasDirty && !serverOwnedDirty && Boolean(ref.seat._dirtySourceKey || ref.seat._dirtyFromHost);
+
       ref.seat.occupied = Boolean(sSnap.occupied);
       ref.seat.occupant = sSnap.occupant || null;
       ref.seat.occupantName = sSnap.occupantName || null;
       ref.seat.orderId = sSnap.orderId || null;
+      ref.seat.orderFoodEmoji = sSnap.orderFoodEmoji || null;
       ref.seat.plate = sSnap.plate || null;
-      ref.seat.dirty = Boolean(sSnap.dirty);
+      if (!preserveRemoteDirty) {
+        ref.seat.dirty = isNowDirty;
+        ref.seat.dirtyEmoji = sSnap.dirtyEmoji || (isNowDirty ? ref.seat.dirtyEmoji || "🍽️" : null);
+        ref.seat.dirtyAt = Number(sSnap.dirtyAt) || (isNowDirty ? (ref.seat.dirtyAt || nowMs) : 0);
+        if (!isNowDirty) ref.seat._dirtyFromHost = false;
+      }
 
       if (S.uid && ref.seat.occupied && ref.seat.occupant === S.uid) {
         myMatchedTable = ref.table;
         myMatchedSeat = ref.seat;
       }
 
-      if (RESTAURANT_WAITER.state === "cleaning_table" && RESTAURANT_WAITER.subPhase === "wiping" && ref.seat.dirty && Math.random() < dt * 1.6) {
+      if (RESTAURANT_WAITER.state === "cleaning_table" && RESTAURANT_WAITER.subPhase === "wiping" && ref.seat.dirty && Math.random() < dt * 2.4) {
         if (Math.hypot(RESTAURANT_WAITER.x - ref.seat.x, RESTAURANT_WAITER.y - ref.seat.y) < 1.8) {
           const px = (ref.table.x + ref.seat.plateOffsetX) * TILE;
           const py = (ref.table.y + ref.seat.plateOffsetY) * TILE;
@@ -756,6 +1086,97 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
     }
     S.diningSeat = myMatchedSeat;
     S.diningTable = myMatchedTable;
+  }
+
+  // Merge Host summary seats/dirty plates only if Host is strictly ahead of this instance's snapshot
+  if (hostSummary && Array.isArray(hostSummary.seats) && (hostSummary.ver || 0) > (snap.version || 0)) {
+    for (const hs of hostSummary.seats) {
+      const ref = findTableAndSeat(hs.tableId, hs.seatIdx);
+      if (!ref) continue;
+      const seatKey = `${hs.tableId}:${hs.seatIdx}`;
+      const cleanedAt = cleanedSeatsAt.get(seatKey) || 0;
+      if (hs.occupied && !ref.seat.occupied && hs.occupant !== S.uid) {
+        ref.seat.occupied = true;
+        ref.seat.occupant = hs.occupant || null;
+        ref.seat.occupantName = hs.occupantName || null;
+        ref.seat.orderId = hs.orderId || ref.seat.orderId;
+        ref.seat.orderFoodEmoji = hs.orderFoodEmoji || ref.seat.orderFoodEmoji;
+        ref.seat.plate = hs.plate || ref.seat.plate;
+      }
+      if (hs.dirty && !ref.seat.occupied && !ref.seat.dirty && (hs.dirtyAt || hostSummary.at || 0) > cleanedAt) {
+        ref.seat.dirty = true;
+        ref.seat.dirtyEmoji = hs.dirtyEmoji || "🍲";
+        ref.seat.dirtyAt = hs.dirtyAt || hostSummary.at || nowMs;
+        ref.seat._dirtyFromHost = true;
+      }
+    }
+  }
+
+  // Merge live RTDB player restAction so remote purchases, plates, and dirty dishes ALWAYS appear in the same city!
+  const myCity = S.currentCity || "kwanza_central";
+  for (const [uid, p] of Object.entries(S.players || {})) {
+    if (!uid || uid === S.uid || !p || !p.restAction) continue;
+    const ra = p.restAction;
+    if (ra.cityId && ra.cityId !== myCity) continue;
+
+    if (ra.tableId && typeof ra.seatIdx === "number") {
+      const ref = findTableAndSeat(ra.tableId, ra.seatIdx);
+      if (!ref) continue;
+
+      if (ra.stage === "seated_queued" || ra.stage === "being_served" || ra.stage === "eating" || ra.stage === "casual_sit") {
+        if (!ref.seat.occupied || ref.seat.occupant === uid) {
+          ref.seat.occupied = true;
+          ref.seat.occupant = uid;
+          ref.seat.occupantName = p.name || ref.seat.occupantName || "Jogador";
+          if (ra.orderId && !ref.seat.orderId) ref.seat.orderId = ra.orderId;
+          if (ra.foodEmoji) ref.seat.orderFoodEmoji = ra.foodEmoji;
+          if (ra.stage === "eating") {
+            ref.seat.plate = ra.plate || ra.foodEmoji || ref.seat.plate || "🍲";
+            ref.seat.dirty = false;
+            ref.seat.dirtyEmoji = null;
+          }
+        }
+      } else if (ra.stage === "dirty_left" && ra.dirty) {
+        const sourceKey = `${uid}:${ra.orderId || ra.dirtyAt || ra.tableId + ":" + ra.seatIdx}`;
+        if (!seenRemoteDirtyLocalAt.has(sourceKey)) seenRemoteDirtyLocalAt.set(sourceKey, nowMs);
+        const localSeenAt = seenRemoteDirtyLocalAt.get(sourceKey) || nowMs;
+        if (cleanedDirtySourceKeys.has(sourceKey)) continue;
+        if (nowMs - localSeenAt > 40_000) {
+          cleanedDirtySourceKeys.add(sourceKey);
+          continue;
+        }
+        if (!ref.seat.occupied && !ref.seat.dirty) {
+          ref.seat.dirty = true;
+          ref.seat.dirtyEmoji = ra.dirtyEmoji || ra.foodEmoji || "🍲";
+          ref.seat.dirtyAt = localSeenAt;
+          ref.seat._dirtySourceKey = sourceKey;
+        }
+      }
+    }
+  }
+
+  // Spawn appetizing steam/food aroma particles above ALL occupied eating plates (remote + local)
+  if (S.room === "restaurant") {
+    for (const tbl of RESTAURANT_TABLES) {
+      for (let idx = 0; idx < tbl.seats.length; idx++) {
+        const seat = tbl.seats[idx];
+        if (!seat.occupied || !seat.plate || seat.occupant === S.uid) continue;
+        const sKey = `${tbl.id}:${idx}`;
+        const lastFx = lastRemoteEatFxAt.get(sKey) || 0;
+        if (nowMs - lastFx > 720) {
+          lastRemoteEatFxAt.set(sKey, nowMs);
+          const px = (tbl.x + seat.plateOffsetX) * TILE;
+          const py = (tbl.y + seat.plateOffsetY) * TILE;
+          spawnRoomParticle("restaurant", {
+            x: px + (Math.random() - 0.5) * 10,
+            y: py - 5,
+            emoji: Math.random() < 0.45 ? "✨" : seat.plate,
+            vy: -18,
+            ttl: 850
+          });
+        }
+      }
+    }
   }
 
   // Sync local player's order state
@@ -795,6 +1216,30 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
         toast(t("rest.finishedMeal", { energy: gain }), "good", 4500);
       }
 
+      if (ref) {
+        ref.seat.occupied = false;
+        ref.seat.occupant = null;
+        ref.seat.occupantName = null;
+        ref.seat.orderId = null;
+        ref.seat.orderFoodEmoji = null;
+        ref.seat.plate = null;
+        ref.seat.dirty = true;
+        ref.seat.dirtyEmoji = serverCompleted.foodEmoji || "🍲";
+        ref.seat.dirtyAt = nowMs;
+      }
+      broadcastLocalRestAction({
+        cityId: S.currentCity || "kwanza_central",
+        orderId: serverCompleted.id,
+        stage: "dirty_left",
+        foodEmoji: serverCompleted.foodEmoji || "🍲",
+        tableId: serverCompleted.tableId || null,
+        seatIdx: typeof serverCompleted.seatIdx === "number" ? serverCompleted.seatIdx : null,
+        dirty: true,
+        dirtyEmoji: serverCompleted.foodEmoji || "🍲",
+        dirtyAt: nowMs,
+        updatedAt: nowMs
+      });
+
       S.diningSeat = null;
       S.diningTable = null;
       S.restaurantOrder = null;
@@ -828,6 +1273,7 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
         ? Math.min(serverActive.eatTimer + 0.25, Math.max(0, prevEatTimer - dt))
         : serverActive.eatTimer;
 
+      const prevOrderStage = S.restaurantOrder?.stage;
       S.restaurantOrder = {
         ...(S.restaurantOrder || {}),
         id: serverActive.id,
@@ -844,6 +1290,9 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
         eatDuration: serverActive.eatDuration || 5.0,
         lastEatFxAt: S.restaurantOrder?.lastEatFxAt || 0
       };
+      if (prevOrderStage !== S.restaurantOrder.stage) {
+        broadcastLocalRestAction();
+      }
 
       if (keepSitInFlight) {
         const optRef = findTableAndSeat(S.restaurantOrder.tableId, S.restaurantOrder.seatIdx);
@@ -851,6 +1300,7 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
           optRef.seat.occupied = true;
           optRef.seat.occupant = S.uid;
           optRef.seat.occupantName = S.profile?.username || "Jogador";
+          optRef.seat.orderFoodEmoji = S.restaurantOrder.foodEmoji || "🍲";
           S.diningSeat = optRef.seat;
           S.diningTable = optRef.table;
         }
@@ -895,6 +1345,7 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
       // Order missing on server while local client was locked -> unlock player cleanly
       const oldRef = findTableAndSeat(S.restaurantOrder.tableId, S.restaurantOrder.seatIdx);
       S.restaurantOrder = null;
+      broadcastLocalRestAction(null);
       if (oldRef && S.room === "restaurant") {
         me.x = oldRef.seat.exitX;
         me.y = oldRef.seat.exitY;
@@ -1004,8 +1455,11 @@ export function updateRestaurant(dt, me) {
       if (ref) {
         ref.seat.occupied = false;
         ref.seat.occupant = null;
+        ref.seat.orderFoodEmoji = null;
         ref.seat.plate = null;
         ref.seat.dirty = true;
+        ref.seat.dirtyEmoji = order.foodEmoji || "🍲";
+        ref.seat.dirtyAt = nowMs;
         RESTAURANT_WAITER.pendingCleanups.push({
           table: ref.table,
           seat: ref.seat,
@@ -1213,6 +1667,8 @@ export function updateRestaurant(dt, me) {
       }
       if (RESTAURANT_WAITER.taskTimer <= 0) {
         clean.seat.dirty = false;
+        clean.seat.dirtyEmoji = null;
+        clean.seat.dirtyAt = 0;
         clean.seat.plate = null;
         RESTAURANT_WAITER.waiterTool = null;
         RESTAURANT_WAITER.waiterTray = "🍽️";
@@ -1999,31 +2455,71 @@ export function renderRestaurantRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
         ctx.fill();
         drawEmoji(ctx, "🕯️", tx, ty - 4, 10);
 
-        // Plates & Dirty Dishes placed cleanly on left/right sides of tabletop
+        // Plates, Order Coasters & Dirty Dishes placed cleanly on left/right sides of tabletop
         for (const seat of tbl.seats) {
           const px = (tbl.x + seat.plateOffsetX) * TILE_SIZE;
           const py = (tbl.y + seat.plateOffsetY) * TILE_SIZE;
           if (seat.plate) {
-            ctx.fillStyle = "#f5f5f5";
+            ctx.fillStyle = "rgba(0,0,0,0.22)";
             ctx.beginPath();
-            ctx.arc(px, py + 1, 7.5, 0, Math.PI * 2);
+            ctx.arc(px + 0.5, py + 2.2, 8.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fafafa";
+            ctx.beginPath();
+            ctx.arc(px, py + 1, 8.6, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = "#cfd8dc";
-            ctx.lineWidth = 1;
+            ctx.lineWidth = 1.2;
             ctx.stroke();
-            drawEmoji(ctx, seat.plate, px, py + 0.5, 11);
-          } else if (seat.dirty) {
-            ctx.fillStyle = "#d7ccc8";
+            ctx.strokeStyle = "rgba(245,197,24,0.45)";
+            ctx.lineWidth = 0.8;
             ctx.beginPath();
-            ctx.arc(px, py + 1, 6.8, 0, Math.PI * 2);
+            ctx.arc(px, py + 1, 6.4, 0, Math.PI * 2);
+            ctx.stroke();
+            drawEmoji(ctx, seat.plate, px, py + 0.5, 12.5);
+          } else if (seat.dirty) {
+            // Dirty plate with visible leftover smudges, fork, food remnants & crumpled napkin
+            ctx.fillStyle = "rgba(0,0,0,0.22)";
+            ctx.beginPath();
+            ctx.arc(px + 0.5, py + 2.2, 8.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#e6dcd5";
+            ctx.beginPath();
+            ctx.arc(px, py + 1, 8.3, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = "#8d6e63";
-            ctx.lineWidth = 1;
+            ctx.lineWidth = 1.2;
             ctx.stroke();
+            // Sauce smudges & leftover crumbs
+            ctx.fillStyle = "rgba(155, 86, 40, 0.55)";
+            ctx.beginPath();
+            ctx.ellipse(px - 1, py + 1.2, 4.2, 2.5, -0.35, 0, Math.PI * 2);
+            ctx.fill();
             ctx.fillStyle = "#6d4c41";
-            ctx.fillRect(px - 2.5, py - 0.5, 2.5, 1.5);
-            ctx.fillRect(px + 1, py + 2, 2, 1.5);
-            drawEmoji(ctx, "🧻", px + 5, py + 3.5, 8);
+            ctx.fillRect(px - 3.2, py - 1.2, 2.4, 1.6);
+            ctx.fillRect(px + 1.2, py + 2.2, 2.2, 1.6);
+            // Tiny resting cutlery line across plate
+            ctx.strokeStyle = "#b0bec5";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(px - 4.5, py + 4.5);
+            ctx.lineTo(px + 4.2, py - 2.6);
+            ctx.stroke();
+            if (seat.dirtyEmoji) {
+              ctx.save();
+              ctx.globalAlpha = 0.42;
+              drawEmoji(ctx, seat.dirtyEmoji, px - 1.5, py + 0.5, 7.5);
+              ctx.restore();
+            }
+            drawEmoji(ctx, "🧻", px + 6.5, py + 4, 10);
+          } else if (seat.occupied && (seat.orderId || seat.orderFoodEmoji)) {
+            // Seated & waiting for waiter: order ticket coaster + mini glass
+            ctx.fillStyle = "#fff8dc";
+            ctx.fillRect(px - 5, py - 2.5, 10, 7);
+            ctx.strokeStyle = "#d4af37";
+            ctx.lineWidth = 0.9;
+            ctx.strokeRect(px - 5, py - 2.5, 10, 7);
+            drawEmoji(ctx, "🧾", px, py + 1, 8.5);
           }
         }
       }
@@ -2040,12 +2536,34 @@ export function renderRestaurantRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
 
   // Remote players (rendered realistically seated & eating when occupying a table chair!)
   const snap = S.uid ? getLatestRestaurantSnapshot() : null;
+  const myCity = S.currentCity || "kwanza_central";
   const remoteOrdersByUid = new Map();
   if (snap && Array.isArray(snap.orders)) {
     for (const ro of snap.orders) {
       if (ro.uid && ro.uid !== S.uid) remoteOrdersByUid.set(ro.uid, ro);
     }
   }
+  for (const [pUid, p] of Object.entries(S.players || {})) {
+    if (!pUid || pUid === S.uid || !p?.restAction) continue;
+    const ra = p.restAction;
+    if (ra.cityId && ra.cityId !== myCity) continue;
+    if (nowMs - (ra.updatedAt || 0) > 65_000) continue;
+    if (ra.stage === "dirty_left" || ra.stage === "casual_sit") continue;
+    if (!remoteOrdersByUid.has(pUid)) {
+      remoteOrdersByUid.set(pUid, {
+        uid: pUid,
+        stage: ra.stage,
+        foodEmoji: ra.foodEmoji || "🍲",
+        foodName: ra.foodName || "",
+        tableId: ra.tableId || null,
+        seatIdx: ra.seatIdx ?? null,
+        queuePos: 1,
+        eatDuration: ra.eatDuration || 5.0,
+        eatTimer: Math.max(0, (ra.eatDuration || 5.0) - Math.max(0, (nowMs - (ra.updatedAt || nowMs)) / 1000))
+      });
+    }
+  }
+
   const seatedChairByUid = new Map();
   for (const tbl of RESTAURANT_TABLES) {
     for (const seat of tbl.seats) {
@@ -2064,10 +2582,10 @@ export function renderRestaurantRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
     const ry = seatedChair ? seatedChair.y : o.p.dy;
     const rDir = seatedChair ? seatedChair.dir : (o.p.d || "down");
     let rAct = getActivePlayerAction(o.p, nowMs);
-    if (!rAct && rOrder?.stage === "eating") {
-      const durMs = Math.round((rOrder.eatDuration || 5.0) * 1000);
-      const elapsedMs = Math.max(0, Math.round(((rOrder.eatDuration || 5.0) - (rOrder.eatTimer || 0)) * 1000));
-      rAct = { kind: "eat", startedAt: nowMs - elapsedMs, durationMs: durMs, dir: rDir, emoji: rOrder.foodEmoji };
+    if (!rAct && (rOrder?.stage === "eating" || (seatedChair && seatedChair.plate))) {
+      const durMs = Math.round((rOrder?.eatDuration || 5.0) * 1000);
+      const elapsedMs = Math.max(0, Math.round(((rOrder?.eatDuration || 5.0) - (rOrder?.eatTimer || 2.5)) * 1000));
+      rAct = { kind: "eat", startedAt: nowMs - elapsedMs, durationMs: durMs, dir: rDir, emoji: seatedChair?.plate || rOrder?.foodEmoji || "🍲" };
     }
     entities.push({
       y: (ry + (seatedChair ? 0.08 : 0)) * TILE_SIZE,
@@ -2125,16 +2643,26 @@ export function renderRestaurantRoom(ctx, view, g, { sanitizeLook, drawSpeechBub
     drawWaiterOverlays(ctx, nowMs, drawSpeechBubble);
   }
 
-  // Remote nametags & queued/prep status badges
+  // Remote nametags & queued/buying/prep/eating status badges
   for (const o of g.others) {
     if ((o.p.room || "world") !== "restaurant") continue;
     const seatedChair = seatedChairByUid.get(o.id);
     const rx = seatedChair ? seatedChair.x : o.p.dx;
     const ry = seatedChair ? seatedChair.y : o.p.dy;
     const rOrder = remoteOrdersByUid.get(o.id);
-    const tag = rOrder?.stage === "seated_queued"
-      ? `${o.p.name || "?"} · ⏳#${rOrder.queuePos || 1}`
-      : (rOrder?.stage === "being_served" ? `${o.p.name || "?"} · ${rOrder.foodEmoji || "🍳"}` : (o.p.name || "?"));
+    const foodIco = seatedChair?.plate || rOrder?.foodEmoji || seatedChair?.orderFoodEmoji || "🍲";
+    let tag = o.p.name || "?";
+    if (rOrder?.stage === "choose_seat" || rOrder?.stage === "walking_to_seat") {
+      tag = `${tag} · 🧾 ${foodIco}`;
+    } else if (rOrder?.stage === "seated_queued") {
+      tag = `${tag} · ⏳#${rOrder.queuePos || 1} ${foodIco}`;
+    } else if (rOrder?.stage === "being_served") {
+      tag = `${tag} · 👨‍🍳 ${foodIco}`;
+    } else if (rOrder?.stage === "eating" || seatedChair?.plate) {
+      tag = `${tag} · 😋 ${foodIco}`;
+    } else if (seatedChair?.orderFoodEmoji) {
+      tag = `${tag} · ⏳ ${seatedChair.orderFoodEmoji}`;
+    }
     drawBadge(ctx, tag, rx * TILE_SIZE, ry * TILE_SIZE - 54, "rgba(14,23,18,0.78)", "#ffffff", null);
   }
 
