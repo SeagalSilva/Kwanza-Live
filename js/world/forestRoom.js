@@ -24,6 +24,18 @@ import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 const currentCityId = () => S.currentCity || "kwanza_central";
 
+async function getAuthHeaders(includeJson = false) {
+  const headers = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  try {
+    if (S.user && typeof S.user.getIdToken === "function") {
+      const token = await S.user.getIdToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+  } catch (_) {}
+  return headers;
+}
+
 function isNewerGatherNode(current, incoming) {
   if (!incoming || typeof incoming !== "object" || !incoming.id) return false;
   if (!current || typeof current !== "object") return true;
@@ -355,9 +367,10 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
 
     try {
       const cityId = currentCityId();
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/forest/chop", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           treeId: tree.id,
           cityId,
@@ -928,10 +941,11 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
         moving: !!o.p.m,
         action: getActivePlayerAction(o.p, syncNowMs),
         equipped: o.p.eq,
-        holdTool: "axe"
+        holdTool: o.p.eq?.axe ? "axe" : null
       })
     });
   }
+  const myAxeId = equippedTool("axe");
   entities.push({
     y: g.me.y * TILE_SIZE,
     draw: () => drawCharacter(ctx, g.me.x * TILE_SIZE, g.me.y * TILE_SIZE, look, {
@@ -940,7 +954,7 @@ export function renderForestRoom(ctx, view, g, { sanitizeLook }) {
       moving: g.me.moving,
       action: getActivePlayerAction(g.me, nowMs),
       equipped: getLocalEquippedGear(),
-      holdTool: "axe"
+      holdTool: myAxeId ? "axe" : null
     })
   });
 

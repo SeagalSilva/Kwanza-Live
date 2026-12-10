@@ -4,7 +4,7 @@ import { TILE } from "../config.js";
 import { S } from "../state.js";
 import { t } from "../i18n.js";
 import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji, getBillboardDesign } from "../data/billboard.js";
-import { itemIcon, itemName } from "../data/items.js";
+import { itemEmoji, itemName } from "../data/items.js";
 
 const UI_FONT = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
 
@@ -884,7 +884,7 @@ export function drawBuilding(ctx, b, time = 0) {
 
         const curSymbolStr = (c) => c === "gold" ? "🥇" : (c === "silver" ? "🥈" : "🥉");
         const refText = activeAd.reference
-          ? ` · 📦 ${itemIcon(activeAd.reference.item)} ${itemName(activeAd.reference.item)} ×${activeAd.reference.qty} (${activeAd.reference.price} ${curSymbolStr(activeAd.reference.currency)})`
+          ? ` · 📦 ${itemEmoji(activeAd.reference.item)} ${itemName(activeAd.reference.item)} ×${activeAd.reference.qty} (${activeAd.reference.price} ${curSymbolStr(activeAd.reference.currency)})`
           : "";
 
         const msg = `${isPriority ? "⭐ 2× " : ""}${adDesign?.badge || ""} ${adTheme.tag} ${adEmoji} ${activeAd.text}${refText} · 👤 ${activeAd.sellerName || "?"} · ⏱️ ${rem}`;

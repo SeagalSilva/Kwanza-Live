@@ -42,6 +42,7 @@ import {
   readUserProfileFromRtdb
 } from "../services/firebaseWallet.js";
 import { getBackpackSpec } from "../../js/data/weight.js";
+import { TOOLS, isBlacksmithBuyableTool } from "../../js/data/tools.js";
 
 const inFlightWithdraws = new Set();
 
@@ -73,11 +74,11 @@ async function maybeHydrateMarketFromRtdb(req) {
   const rtdbRes = await fetchMarketConfigFromRtdb({ idToken, adminUid });
   if (rtdbRes && (rtdbRes.crops || rtdbRes.animals || rtdbRes.blacksmith)) {
     const rtdbTs = Number(rtdbRes.updatedAt) || 0;
-    if (rtdbTs > curTs || (curTs === 0 && rtdbTs > 0)) {
+    if (rtdbTs > curTs || curTs === 0) {
       if (rtdbRes.crops) dbState.marketConfig = normalizeMarketConfig(rtdbRes.crops);
       if (rtdbRes.animals) dbState.animalMarketConfig = normalizeAnimalMarketConfig(rtdbRes.animals);
       if (rtdbRes.blacksmith) dbState.blacksmithConfig = normalizeBlacksmithConfig(rtdbRes.blacksmith);
-      dbState.marketUpdatedAt = rtdbTs;
+      dbState.marketUpdatedAt = rtdbTs > 0 ? rtdbTs : 1;
       saveDb();
     }
   }
@@ -240,6 +241,13 @@ router.post("/admin/update-market", async (req, res) => {
             return res.status(400).json({ success: false, error: `Invalid craftFeeBronze for ${id}` });
           }
           cur.craftFeeBronze = cf;
+        }
+        if (incoming.repairFeeBronze !== undefined) {
+          const rf = Math.floor(Number(incoming.repairFeeBronze));
+          if (!Number.isFinite(rf) || rf < 1 || rf > 10_000_000) {
+            return res.status(400).json({ success: false, error: `Invalid repairFeeBronze for ${id}` });
+          }
+          cur.repairFeeBronze = rf;
         }
       }
     }
@@ -536,6 +544,73 @@ router.post("/buy-backpack", async (req, res) => {
     currency: "silver",
     priceSilver: bp.priceSilver,
     newSilver: debit.current,
+    newQty: invCredit.current
+  });
+});
+
+// Buy one of the 5 allowed Blacksmith shop items at the Admin-configured Bronze price
+router.post("/buy-tool", async (req, res) => {
+  const { uid: rawUid, toolId } = req.body || {};
+  if (!rawUid || !toolId) {
+    return res.status(400).json({ success: false, allowed: false, error: "UID e toolId obrigatórios." });
+  }
+  const baseId = String(toolId).split("--")[0];
+  const baseSpec = TOOLS[baseId];
+  if (!baseSpec || !isBlacksmithBuyableTool(baseId)) {
+    return res.status(400).json({
+      success: false,
+      allowed: false,
+      errorCode: "TOOL_NOT_BUYABLE",
+      error: "Este item não está disponível para compra direta no Ferreiro. Monta-o na bigorna."
+    });
+  }
+
+  const auth = await resolveAuth(req, rawUid);
+  if (!auth.verified || !auth.idToken) {
+    return res.status(401).json({ success: false, allowed: false, error: "Autenticação obrigatória." });
+  }
+  const uid = auth.uid;
+
+  await maybeHydrateMarketFromRtdb(req);
+  const bsCfg = ensureBlacksmithConfig();
+  const cfgRow = bsCfg.tools?.[baseId];
+  const priceBronze = Math.max(1, Math.round(Number(cfgRow?.buyBronze ?? baseSpec.buyBronze) || 1));
+
+  const debit = await adjustCurrency(uid, auth.idToken, "bronze", -priceBronze);
+  if (!debit.ok) {
+    if (debit.errorCode === "INSUFFICIENT_FUNDS") {
+      return res.status(400).json({
+        success: false,
+        allowed: false,
+        errorCode: "INSUFFICIENT_BRONZE",
+        needed: priceBronze,
+        currentBronze: debit.current,
+        error: "Moedas de bronze insuficientes."
+      });
+    }
+    return res.status(502).json({
+      success: false,
+      allowed: false,
+      error: debit.error || "Falha ao debitar moedas de bronze."
+    });
+  }
+
+  const invCredit = await adjustInventory(uid, auth.idToken, baseId, 1);
+  if (!invCredit.ok) {
+    await adjustCurrency(uid, auth.idToken, "bronze", priceBronze).catch(() => {});
+    return res.status(502).json({
+      success: false,
+      allowed: false,
+      error: invCredit.error || "Falha ao entregar o item no inventário."
+    });
+  }
+
+  return res.json({
+    success: true,
+    allowed: true,
+    toolId: baseId,
+    priceBronze,
+    newBronze: debit.current,
     newQty: invCredit.current
   });
 });

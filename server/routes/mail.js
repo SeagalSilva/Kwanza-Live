@@ -19,7 +19,10 @@ import {
   resolveOptionalFirebaseUid,
   hydrateUserPoolFromFirebase,
   syncAllPlayersPoolFromFirebase,
-  persistUserPoolToFirebase
+  persistUserPoolToFirebase,
+  rtdbRequest,
+  signLedger,
+  verifyLedgerSignature
 } from "../services/firebasePoolSync.js";
 import {
   atomicAdjustUserCurrency,
@@ -28,27 +31,54 @@ import {
 } from "../services/firebaseWallet.js";
 import { verifyAdsLabToken } from "./captcha.js";
 
-function ensureUserMailbox(uid, lang = "pt") {
+const hydratedMailboxUids = new Map();
+const MAILBOX_HYDRATE_TTL_MS = 8_000;
+const GIFT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+
+function ensureUserMailboxMeta(uid) {
+  if (!dbState.userMailReadVirtual || typeof dbState.userMailReadVirtual !== "object") {
+    dbState.userMailReadVirtual = {};
+  }
+  if (!dbState.userMailReadVirtual[uid] || typeof dbState.userMailReadVirtual[uid] !== "object") {
+    dbState.userMailReadVirtual[uid] = {};
+  }
+  if (!dbState.userReceivedGifts || typeof dbState.userReceivedGifts !== "object") {
+    dbState.userReceivedGifts = {};
+  }
+  if (!dbState.userReceivedGifts[uid] || typeof dbState.userReceivedGifts[uid] !== "object") {
+    dbState.userReceivedGifts[uid] = {};
+  }
+  return {
+    readVirtualIds: dbState.userMailReadVirtual[uid],
+    receivedGiftIds: dbState.userReceivedGifts[uid]
+  };
+}
+
+function buildWelcomeMail(uid, lang = "pt") {
   const isEn = lang === "en";
+  return {
+    id: `welcome_${uid}`,
+    type: "system",
+    sender: isEn ? "Central Post Office" : "Correios Centrais",
+    senderIcon: "📮",
+    subject: isEn ? "Welcome to Kwanza Post Office!" : "Bem-vindo ao Correio de Kwanza!",
+    body: isEn
+      ? "Here you receive your official mail, important notices, and accumulated rewards from Job Center shifts (30 min) or the Daily Pool. Unclaimed rewards stay safely stored here for up to 7 days!"
+      : "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
+    reward: { bronze: 5 },
+    claimed: false,
+    read: false,
+    createdAt: Date.now()
+  };
+}
+
+function ensureUserMailbox(uid, lang = "pt") {
   if (!dbState.userMail) dbState.userMail = {};
   if (!Array.isArray(dbState.userMail[uid])) {
-    dbState.userMail[uid] = [];
-    dbState.userMail[uid].push({
-      id: `welcome_${uid}`,
-      type: "system",
-      sender: isEn ? "Central Post Office" : "Correios Centrais",
-      senderIcon: "📮",
-      subject: isEn ? "Welcome to Kwanza Post Office!" : "Bem-vindo ao Correio de Kwanza!",
-      body: isEn
-        ? "Here you receive your official mail, important notices, and accumulated rewards from Job Center shifts (30 min) or the Daily Pool. Unclaimed rewards stay safely stored here for up to 7 days!"
-        : "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
-      reward: { bronze: 5 },
-      claimed: false,
-      read: false,
-      createdAt: Date.now()
-    });
+    dbState.userMail[uid] = [buildWelcomeMail(uid, lang)];
     saveDb();
   }
+  ensureUserMailboxMeta(uid);
   return dbState.userMail[uid];
 }
 
@@ -63,6 +93,146 @@ function formatCustomMailForLang(m, uid, lang) {
       ? "Here you receive your official mail, important notices, and accumulated rewards from Job Center shifts (30 min) or the Daily Pool. Unclaimed rewards stay safely stored here for up to 7 days!"
       : "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!"
   };
+}
+
+function mergeMailLists(uid, incomingList, lang = "pt") {
+  const curList = ensureUserMailbox(uid, lang);
+  const byId = new Map();
+  for (const m of curList) {
+    if (m && m.id) byId.set(m.id, m);
+  }
+  let dirty = false;
+  for (const inc of Array.isArray(incomingList) ? incomingList : []) {
+    if (!inc || !inc.id) continue;
+    const prev = byId.get(inc.id);
+    if (!prev) {
+      byId.set(inc.id, { ...inc });
+      dirty = true;
+    } else {
+      if (inc.claimed && !prev.claimed) {
+        prev.claimed = true;
+        prev.read = true;
+        prev.claimedAt = prev.claimedAt || inc.claimedAt || Date.now();
+        dirty = true;
+      }
+      if (inc.read && !prev.read) {
+        prev.read = true;
+        dirty = true;
+      }
+    }
+  }
+  const merged = [...byId.values()]
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+    .slice(0, 60);
+  dbState.userMail[uid] = merged;
+  if (dirty) saveDb();
+  return dirty;
+}
+
+async function hydrateMailboxFromRtdb(uid, idToken, lang = "pt") {
+  if (!uid || !idToken) return false;
+  const lastAt = hydratedMailboxUids.get(uid) || 0;
+  if (lastAt > 0 && Date.now() - lastAt < MAILBOX_HYDRATE_TTL_MS && Array.isArray(dbState.userMail?.[uid])) {
+    return false;
+  }
+
+  let dirty = false;
+  try {
+    const [boxNode, playersNode] = await Promise.all([
+      rtdbRequest("GET", `users/${encodeURIComponent(uid)}/save/mailbox`, idToken).catch(() => null),
+      rtdbRequest("GET", "world/players", idToken).catch(() => null)
+    ]);
+    hydratedMailboxUids.set(uid, Date.now());
+
+    const meta = ensureUserMailboxMeta(uid);
+    if (boxNode && typeof boxNode === "object") {
+      if (boxNode.readVirtualIds && typeof boxNode.readVirtualIds === "object") {
+        for (const [k, ts] of Object.entries(boxNode.readVirtualIds)) {
+          const n = Number(ts) || 0;
+          if (n > (Number(meta.readVirtualIds[k]) || 0)) {
+            meta.readVirtualIds[k] = n;
+            dirty = true;
+          }
+        }
+      }
+      if (boxNode.receivedGiftIds && typeof boxNode.receivedGiftIds === "object") {
+        for (const [k, ts] of Object.entries(boxNode.receivedGiftIds)) {
+          if (ts && !meta.receivedGiftIds[k]) {
+            meta.receivedGiftIds[k] = Number(ts) || Date.now();
+            dirty = true;
+          }
+        }
+      }
+      if (Array.isArray(boxNode.customMails)) {
+        if (mergeMailLists(uid, boxNode.customMails, lang)) {
+          dirty = true;
+        }
+      }
+    }
+
+    // Collect any cross-instance sentGifts addressed to this user
+    if (playersNode && typeof playersNode === "object") {
+      const now = Date.now();
+      const box = ensureUserMailbox(uid, lang);
+      for (const [senderUid, pObj] of Object.entries(playersNode)) {
+        const sent = pObj && typeof pObj === "object" ? pObj.sentGifts : null;
+        if (!sent || typeof sent !== "object") continue;
+        for (const [giftId, envelope] of Object.entries(sent)) {
+          if (!envelope || typeof envelope !== "object" || !envelope.payload) continue;
+          const gp = envelope.payload;
+          if (String(gp.toUid || "") !== String(uid)) continue;
+          if (String(gp.fromUid || "") !== String(senderUid)) continue;
+          if (now - (Number(gp.createdAt) || 0) > GIFT_RETENTION_MS) continue;
+          if (meta.receivedGiftIds[giftId] || box.some((m) => m && m.id === giftId)) {
+            if (!meta.receivedGiftIds[giftId]) {
+              meta.receivedGiftIds[giftId] = Number(gp.createdAt) || now;
+              dirty = true;
+            }
+            continue;
+          }
+          if (!verifyLedgerSignature(senderUid, envelope)) continue;
+          const bronze = Math.floor(Number(gp.bronze) || 0);
+          if (bronze < 1) continue;
+          box.unshift({
+            id: giftId,
+            type: "gift",
+            fromUid: senderUid,
+            sender: String(gp.senderName || senderUid).slice(0, 32),
+            senderIcon: "🎁",
+            subject: `🎁 Presente de ${String(gp.senderName || senderUid).slice(0, 32)}`,
+            body: gp.message ? String(gp.message).slice(0, 300) : "Recebeste um presente especial!",
+            reward: { bronze },
+            claimed: false,
+            read: false,
+            createdAt: Number(gp.createdAt) || now
+          });
+          meta.receivedGiftIds[giftId] = Number(gp.createdAt) || now;
+          dirty = true;
+        }
+      }
+    }
+
+    if (dirty) saveDb();
+    return dirty;
+  } catch (err) {
+    console.warn("[mail] hydrate error:", err?.message || err);
+    return false;
+  }
+}
+
+async function persistMailboxToRtdb(uid, idToken) {
+  if (!uid || !idToken) return false;
+  const mails = ensureUserMailbox(uid);
+  const meta = ensureUserMailboxMeta(uid);
+  const payload = {
+    customMails: mails.slice(0, 60),
+    readVirtualIds: meta.readVirtualIds,
+    receivedGiftIds: meta.receivedGiftIds,
+    updatedAt: Date.now()
+  };
+  return Boolean(
+    await rtdbRequest("PUT", `users/${encodeURIComponent(uid)}/save/mailbox`, idToken, payload).catch(() => null)
+  );
 }
 
 function ensurePendingMailClaims() {
@@ -97,13 +267,16 @@ export function createMailRouter({
     const knownDailyDates = req.query.claimedDates ? String(req.query.claimedDates) : null;
     const knownShiftCycles = req.query.claimedShifts ? String(req.query.claimedShifts) : null;
 
+    let mailboxHydratedDirty = false;
     if (auth.idToken) {
-      await Promise.all([
-        hydrateUserPoolFromFirebase(uid, auth.idToken),
-        syncAllPlayersPoolFromFirebase(auth.idToken)
+      const results = await Promise.all([
+        hydrateUserPoolFromFirebase(uid, auth.idToken, { deferSettle: true }),
+        syncAllPlayersPoolFromFirebase(auth.idToken, { deferSettle: true }),
+        hydrateMailboxFromRtdb(uid, auth.idToken, lang)
       ]);
+      mailboxHydratedDirty = Boolean(results[2]);
     } else {
-      await syncAllPlayersPoolFromFirebase("");
+      await syncAllPlayersPoolFromFirebase("", { deferSettle: true });
     }
 
     settlePastDailyPools();
@@ -111,6 +284,7 @@ export function createMailRouter({
     const dailyView = getDailyPoolView(uid, Date.now(), knownDailyDates);
     const userRecord = ensureWorkstationUserRecord(uid);
     const customMails = ensureUserMailbox(uid, lang);
+    const { readVirtualIds } = ensureUserMailboxMeta(uid);
 
     const mails = [];
     let totalClaimableBronze = 0;
@@ -125,8 +299,11 @@ export function createMailRouter({
       const shiftSummary = unclaimedShifts.length > 0
         ? (isEn ? " Ready shifts: " : " Turnos prontos: ") + unclaimedShifts.map((h) => `${h.depositedPP} PP → +${h.bronzeEarned} 🥉`).join(" · ") + "."
         : "";
+      const shiftCreatedAt = (unclaimedShifts[0]?.completedAt) || Date.now();
+      const shiftId = `shift_reward_${uid}`;
+      const shiftRead = Boolean(readVirtualIds[shiftId] && readVirtualIds[shiftId] >= shiftCreatedAt);
       mails.push({
-        id: `shift_reward_${uid}`,
+        id: shiftId,
         type: "shift_reward",
         sender: isEn ? "Job Center" : "Posto de Trabalho",
         senderIcon: "🔨",
@@ -136,8 +313,8 @@ export function createMailRouter({
           : `Os teus turnos de 30 min no Posto de Trabalho foram processados e guardados! Tens ${shiftBronze} moedas de bronze acumuladas e prontas para levantamento.${shiftSummary}`,
         reward: { bronze: shiftBronze },
         claimed: false,
-        read: false,
-        createdAt: (unclaimedShifts[0]?.completedAt) || Date.now()
+        read: shiftRead,
+        createdAt: shiftCreatedAt
       });
     }
 
@@ -151,8 +328,11 @@ export function createMailRouter({
       const dailySummary = unclaimedDaily.length > 0
         ? (isEn ? " Ready days: " : " Dias prontos: ") + unclaimedDaily.map((d) => `${d.date} (#${d.rank}: +${d.bronzeEarned} 🥉)`).join(" · ") + "."
         : "";
+      const dailyCreatedAt = (unclaimedDaily[0]?.settledAt) || Date.now();
+      const dailyId = `daily_pool_${uid}`;
+      const dailyRead = Boolean(readVirtualIds[dailyId] && readVirtualIds[dailyId] >= dailyCreatedAt);
       mails.push({
-        id: `daily_pool_${uid}`,
+        id: dailyId,
         type: "daily_pool",
         sender: isEn ? "Kwanza Daily Pool" : "Pool Diária de Kwanza",
         senderIcon: "🏆",
@@ -162,8 +342,8 @@ export function createMailRouter({
           : `Parabéns pela tua participação na Pool Diária! Tens ${dailyBronze} moedas de bronze de dias anteriores prontas para levantamento único.${dailySummary}`,
         reward: { bronze: dailyBronze },
         claimed: false,
-        read: false,
-        createdAt: (unclaimedDaily[0]?.settledAt) || Date.now()
+        read: dailyRead,
+        createdAt: dailyCreatedAt
       });
     }
 
@@ -207,7 +387,10 @@ export function createMailRouter({
     const unreadCount = mails.filter((m) => !m.read || (m.reward && !m.claimed)).length;
 
     if (auth.idToken) {
-      persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+      await persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+      if (mailboxHydratedDirty) {
+        await persistMailboxToRtdb(uid, auth.idToken).catch(() => {});
+      }
     }
 
     res.json({
@@ -228,7 +411,11 @@ export function createMailRouter({
     const key = auth.verified ? auth.uid : String(rawUid);
 
     if (auth.idToken) {
-      await hydrateUserPoolFromFirebase(key, auth.idToken);
+      await Promise.all([
+        hydrateUserPoolFromFirebase(key, auth.idToken, { deferSettle: true }),
+        syncAllPlayersPoolFromFirebase(auth.idToken, { deferSettle: true }),
+        hydrateMailboxFromRtdb(key, auth.idToken)
+      ]);
     }
 
     settlePastDailyPools();
@@ -359,7 +546,10 @@ export function createMailRouter({
       saveDb();
     }
     if (key && auth.idToken) {
-      await persistUserPoolToFirebase(key, auth.idToken);
+      await Promise.all([
+        persistUserPoolToFirebase(key, auth.idToken),
+        persistMailboxToRtdb(key, auth.idToken)
+      ]);
     }
     res.json({ success: true });
   });
@@ -422,6 +612,9 @@ export function createMailRouter({
     if (!recipient || !recipient.uid) {
       return res.status(404).json({ error: "Recipient player not found", errorCode: "RECIPIENT_NOT_FOUND" });
     }
+    if (String(recipient.uid) === String(key)) {
+      return res.status(400).json({ error: "Cannot send a gift to yourself", errorCode: "SELF_GIFT" });
+    }
 
     if (effectiveVerifyCaptcha) {
       if (!captchaToken) {
@@ -462,9 +655,10 @@ export function createMailRouter({
     } catch (_) {}
     if (!resolvedSenderName) resolvedSenderName = key;
 
+    const nowMs = Date.now();
+    const giftId = `gift_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
     try {
       const recipientMails = ensureUserMailbox(recipient.uid, "pt");
-      const giftId = `gift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       recipientMails.unshift({
         id: giftId,
         type: "gift",
@@ -476,7 +670,7 @@ export function createMailRouter({
         reward: { bronze },
         claimed: false,
         read: false,
-        createdAt: Date.now()
+        createdAt: nowMs
       });
 
       saveDb();
@@ -486,6 +680,25 @@ export function createMailRouter({
     }
 
     if (key && auth.idToken && usingDefaultWallet) {
+      const giftPayload = {
+        uid: key,
+        fromUid: key,
+        toUid: recipient.uid,
+        giftId,
+        senderName: resolvedSenderName,
+        bronze,
+        message: message ? String(message).slice(0, 300) : "",
+        cycleId: 0,
+        createdAt: nowMs,
+        updatedAt: nowMs
+      };
+      const { sig, bootId } = signLedger(key, giftPayload);
+      rtdbRequest(
+        "PUT",
+        `world/players/${encodeURIComponent(key)}/sentGifts/${encodeURIComponent(giftId)}`,
+        auth.idToken,
+        { payload: giftPayload, sig, bootId }
+      ).catch(() => {});
       persistUserPoolToFirebase(key, auth.idToken).catch(() => {});
     }
 
@@ -500,15 +713,25 @@ export function createMailRouter({
     });
   });
 
-  router.post("/mark-read", (req, res) => {
-    const { uid, mailId } = req.body || {};
-    if (!uid || !mailId) return res.status(400).json({ error: "UID and mailId required" });
+  router.post("/mark-read", async (req, res) => {
+    const { uid: rawUid, mailId } = req.body || {};
+    if (!rawUid || !mailId) return res.status(400).json({ error: "UID and mailId required" });
 
-    const customMails = ensureUserMailbox(String(uid));
-    const target = customMails.find((m) => m.id === mailId);
+    const auth = await resolveOptionalFirebaseUid(req, rawUid);
+    const uid = auth.verified ? auth.uid : String(rawUid);
+    const idStr = String(mailId);
+
+    const customMails = ensureUserMailbox(uid);
+    const { readVirtualIds } = ensureUserMailboxMeta(uid);
+    const target = customMails.find((m) => m.id === idStr);
     if (target) {
       target.read = true;
-      saveDb();
+    } else if (idStr.startsWith(`shift_reward_${uid}`) || idStr.startsWith(`daily_pool_${uid}`) || idStr.startsWith(`vip_notice_${uid}`)) {
+      readVirtualIds[idStr] = Date.now();
+    }
+    saveDb();
+    if (auth.idToken) {
+      persistMailboxToRtdb(uid, auth.idToken).catch(() => {});
     }
     res.json({ success: true });
   });

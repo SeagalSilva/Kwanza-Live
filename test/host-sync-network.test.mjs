@@ -303,12 +303,13 @@ test("Admin identity is completely hidden from other players in Online Players U
   assert.equal(onlinePlayersSrc.includes("hostBanner"), false, "Online Players modal must never reveal Sync Host takeover");
 });
 
-test("Host broadcastHostSync skips identical idle payloads and omits unchanged gather nodes on fast waiter frames", async () => {
+test("Host broadcastHostSync skips Waiter coordinate movement and emits lightweight delta only on Waiter action changes", async () => {
   resetState();
   stopHostSync({ resetJoined: true });
 
   const published = [];
   let waiterX = 7.0;
+  let waiterState = "idle";
   try {
     S.uid = "host_delta_1";
     S.user = { uid: "host_delta_1", email: "host@example.com" };
@@ -324,7 +325,7 @@ test("Host broadcastHostSync skips identical idle payloads and omits unchanged g
         cityId: "kwanza_central",
         ver: 1,
         at: Date.now(),
-        waiter: { location: "restaurant", state: "idle", x: waiterX, y: 5.2, dir: "down", moving: waiterX !== 7.0 },
+        waiter: { location: "restaurant", state: waiterState, x: waiterX, y: 5.2, dir: "down", moving: waiterX !== 7.0 },
         seats: [],
         orders: []
       })
@@ -338,17 +339,19 @@ test("Host broadcastHostSync skips identical idle payloads and omits unchanged g
     assert.equal(published.length, 1);
 
     await new Promise((r) => setTimeout(r, 170));
-    const skippedIdle = broadcastHostSync();
-    assert.equal(skippedIdle, null, "Unchanged state within 2.5s must skip redundant RTDB write");
+    // Pure coordinate/movement change must NOT trigger a Host broadcast
+    waiterX = 8.4;
+    const skippedMove = broadcastHostSync();
+    assert.equal(skippedMove, null, "Waiter coordinate move without action change must skip RTDB write");
     assert.equal(published.length, 1);
 
-    // Move Waiter (gather unchanged) -> emits lightweight delta WITHOUT mines/forest arrays!
-    waiterX = 8.4;
+    // Waiter action state change (gather unchanged) -> emits lightweight delta WITHOUT mines/forest arrays!
+    waiterState = "serving_food";
     const delta = broadcastHostSync();
-    assert.ok(delta, "Waiter movement must broadcast immediately");
+    assert.ok(delta, "Waiter action change must broadcast immediately");
     assert.equal(delta.mines, undefined, "Delta broadcast must omit unchanged mines array");
     assert.equal(delta.forest, undefined, "Delta broadcast must omit unchanged forest array");
-    assert.equal(delta.restaurantSummary.waiter.x, 8.4);
+    assert.equal(delta.restaurantSummary.waiter.state, "serving_food");
   } finally {
     stopHostSync({ resetJoined: true });
     resetState();

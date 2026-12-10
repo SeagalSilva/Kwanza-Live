@@ -28,6 +28,18 @@ import { drawDungeonEnemy, drawPlayerDungeonHpBar, drawDungeonDropBag } from "./
 import { getDungeonExit } from "./map.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
+
+async function getAuthHeaders(includeJson = false) {
+  const headers = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  try {
+    if (S.user && typeof S.user.getIdToken === "function") {
+      const token = await S.user.getIdToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+  } catch (_) {}
+  return headers;
+}
 import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 function getDungeonGearBonus() {
@@ -558,9 +570,10 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
   if (f.kind === "exit") {
     actionBusy = true;
     try {
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/dungeon/extract", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           uid: S.uid,
           name: S.profile?.username || "Jogador"
@@ -830,9 +843,10 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
     }
     actionBusy = true;
     try {
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/dungeon/next-floor", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           uid: S.uid,
           name: S.profile?.username || "Jogador"

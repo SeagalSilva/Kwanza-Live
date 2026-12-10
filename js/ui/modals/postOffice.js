@@ -25,6 +25,9 @@ export function openPostOffice() {
     events: ["mail", "save", "lang"],
     shouldRepaint: (evt) => evt === "lang" || filter !== "gift",
     render(body, api) {
+      const prevListEl = body.querySelector(".mail-list-wrap");
+      const prevListScroll = prevListEl ? prevListEl.scrollTop : 0;
+
       const state = getMailState();
       const allMails = state.mails || [];
       const totalClaimable = state.totalClaimableBronze || 0;
@@ -34,7 +37,7 @@ export function openPostOffice() {
       if (filter === "rewards") {
         filtered = allMails.filter((m) => m.reward && !m.claimed);
       } else if (filter === "unread") {
-        filtered = allMails.filter((m) => !m.read);
+        filtered = allMails.filter((m) => !m.read || (expandedMailId && m.id === expandedMailId));
       }
 
       const rewardCount = allMails.filter((m) => m.reward && !m.claimed).length;
@@ -183,13 +186,21 @@ export function openPostOffice() {
         </div>
       `;
 
+      const nextListEl = body.querySelector(".mail-list-wrap");
+      if (nextListEl && prevListScroll > 0) {
+        nextListEl.scrollTop = prevListScroll;
+      }
+
       // Event bindings
       const claimAllBtn = body.querySelector("#mail-claim-all-btn");
       if (claimAllBtn) {
-        claimAllBtn.onclick = () => {
+        claimAllBtn.onclick = async () => {
           if (getMailState().claiming) return;
           claimAllBtn.disabled = true;
-          claimAllMail();
+          const ok = await claimAllMail();
+          if (!ok && claimAllBtn.isConnected) {
+            claimAllBtn.disabled = !!getMailState().claiming;
+          }
         };
       }
 
@@ -243,18 +254,22 @@ export function openPostOffice() {
         btn.onclick = (e) => {
           e.stopPropagation();
           filter = btn.dataset.tab;
+          expandedMailId = null;
           api.repaint();
         };
       });
 
       body.querySelectorAll(".mail-claim-one-btn").forEach((btn) => {
-        btn.onclick = (e) => {
+        btn.onclick = async (e) => {
           e.stopPropagation();
           if (getMailState().claiming) return;
           const mid = btn.dataset.claimId;
           if (mid) {
             btn.disabled = true;
-            claimMail(mid);
+            const ok = await claimMail(mid);
+            if (!ok && btn.isConnected) {
+              btn.disabled = !!getMailState().claiming;
+            }
           }
         };
       });
@@ -264,7 +279,7 @@ export function openPostOffice() {
           if (e.target.closest("button")) return;
           const mid = card.dataset.mailId;
           expandedMailId = (expandedMailId === mid) ? null : mid;
-          markMailRead(mid);
+          markMailRead(mid, { emitEvent: false });
           api.repaint();
         };
       });

@@ -9,6 +9,7 @@ import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 export const POSTOFFICE_W = 18;
 export const POSTOFFICE_H = 14;
@@ -64,6 +65,7 @@ export function enterPostOfficeRoom(me, exitEditFn) {
   me.pending = null;
   playEnterBuilding();
   if (typeof document !== "undefined") toast(t("mail.welcomeRoom"), "good", 4500);
+  checkAndTriggerRoomTutorial("postOffice");
 }
 
 export function exitPostOfficeRoom(me, exitBuilding) {

@@ -248,13 +248,14 @@ export function clearPlayerSeatState(me = null, { notifyServer = false } = {}) {
   }
 }
 
-export function startRestaurantDiningOrder({ orderId = null, foodId, foodEmoji, foodName, energyGain, snapshot = null }) {
+export function startRestaurantDiningOrder({ orderId = null, orderToken = null, foodId, foodEmoji, foodName, energyGain, snapshot = null }) {
   orderSeq += 1;
   clearPlayerSeatState();
   lastStartedEatOrderId = null;
   if (snapshot) applyServerRestaurantSnapshot(snapshot);
   S.restaurantOrder = {
     id: orderId || `ord_${Date.now()}_${orderSeq}`,
+    orderToken: orderToken || null,
     stage: "choose_seat", // "choose_seat" -> "walking_to_seat" -> "seated_queued" / "being_served" / "eating"
     foodId: foodId || "bread",
     foodEmoji: foodEmoji || "🥖",
@@ -397,10 +398,11 @@ function sitAtChosenSeat(me, tbl, seat, seatIdx) {
   if (S.uid) {
     const myEpoch = ++sitEpoch;
     const orderId = S.restaurantOrder?.id || null;
+    const orderToken = S.restaurantOrder?.orderToken || null;
     if (hasOrderToServe && orderId) {
       sitPendingOrderId = orderId;
     }
-    notifyRestaurantSit({ tableId: tbl.id, seatIdx, orderId }).then((res) => {
+    notifyRestaurantSit({ tableId: tbl.id, seatIdx, orderId, orderToken }).then((res) => {
       if (myEpoch !== sitEpoch) return;
       if (sitPendingOrderId === orderId) sitPendingOrderId = null;
 
@@ -409,10 +411,12 @@ function sitAtChosenSeat(me, tbl, seat, seatIdx) {
         if (S.restaurantOrder && hasOrderToServe) {
           if (res.errorCode === "ORDER_NOT_FOUND") {
             S.restaurantOrder = null;
+            broadcastLocalRestAction(null);
           } else {
             S.restaurantOrder.stage = "choose_seat";
             S.restaurantOrder.tableId = null;
             S.restaurantOrder.seatIdx = null;
+            broadcastLocalRestAction();
           }
         }
         me.x = seat.exitX;
@@ -426,8 +430,13 @@ function sitAtChosenSeat(me, tbl, seat, seatIdx) {
       }
 
       if (hasOrderToServe && !res.order) {
-        // Order no longer active on server; avoid leaving the player locked in seated_queued
+        // Order no longer active on server; clear seat cleanly and avoid locking player
+        clearPlayerSeatState(me);
         S.restaurantOrder = null;
+        broadcastLocalRestAction(null);
+        me.x = seat.exitX;
+        me.y = seat.exitY;
+        me.dir = "down";
         if (typeof document !== "undefined") {
           toast(t("rest.waitOrderLost"), "bad");
         }
@@ -601,6 +610,12 @@ export function tickRestaurantPending(me, handleLeaveRestaurant, openRestaurantM
       if (p.seat.occupied && p.seat.occupant !== (S.uid || "local")) {
         me.pending = null;
         me.target = null;
+        if (S.restaurantOrder?.stage === "walking_to_seat") {
+          S.restaurantOrder.stage = "choose_seat";
+          S.restaurantOrder.tableId = null;
+          S.restaurantOrder.seatIdx = null;
+          broadcastLocalRestAction();
+        }
         toast(t("rest.chairOccupied"), "bad");
         return;
       }
@@ -772,12 +787,7 @@ export function buildLiveHostRestaurantSummary(cityId = S.currentCity || "kwanza
     at: nowMs,
     waiter: {
       location: RESTAURANT_WAITER.location || "restaurant",
-      x: Math.round((Number(RESTAURANT_WAITER.x) || 0) * 100) / 100,
-      y: Math.round((Number(RESTAURANT_WAITER.y) || 0) * 100) / 100,
-      vx: Math.round((Number(RESTAURANT_WAITER.vx) || 0) * 100) / 100,
-      vy: Math.round((Number(RESTAURANT_WAITER.vy) || 0) * 100) / 100,
       dir: RESTAURANT_WAITER.dir || "down",
-      moving: Boolean(RESTAURANT_WAITER.moving),
       state: RESTAURANT_WAITER.state || "idle",
       subPhase: RESTAURANT_WAITER.subPhase || null,
       targetTableId: RESTAURANT_WAITER.targetTableId || null,
@@ -787,6 +797,8 @@ export function buildLiveHostRestaurantSummary(cityId = S.currentCity || "kwanza
       waiterTray: RESTAURANT_WAITER.waiterTray || null,
       waiterTool: RESTAURANT_WAITER.waiterTool || null,
       activeOrderId: RESTAURANT_WAITER.activeOrderId || null,
+      taskTimer: Number(RESTAURANT_WAITER.taskTimer) || 0,
+      taskDuration: Number(RESTAURANT_WAITER.taskDuration) || 0,
       action: activeAct && activeAct.remainingMs > 0 ? activeAct : null,
       bubbleKey: bRem > 0 ? RESTAURANT_WAITER.bubbleKey : null,
       bubbleRemainingMs: bRem
@@ -897,17 +909,19 @@ function configureWaiterActionWaypoints(sw, snap) {
 function stepActionSyncedWaiter(dt, sw, snap) {
   const safeDt = Math.max(0.001, Math.min(0.05, dt || 0.016));
   const loc = sw.location || "restaurant";
-  const serverX = typeof sw.x === "number" ? sw.x : RESTAURANT_WAITER.x;
-  const serverY = typeof sw.y === "number" ? sw.y : RESTAURANT_WAITER.y;
-  const distToServer = Math.hypot(serverX - RESTAURANT_WAITER.x, serverY - RESTAURANT_WAITER.y);
+  const front = getRestaurantBuildingFront();
 
-  // Snap position ONLY on first join, indoor/outdoor transition, or extreme desync (never fight packet-by-packet!)
-  const maxDrift = loc === "world" ? 13.0 : 9.0;
-  if (!waiterPosSyncedOnce || RESTAURANT_WAITER.location !== loc || distToServer > maxDrift) {
+  // Only align room location at first join or when Waiter enters/exits the building — never sync exact x/y inside a room!
+  if (!waiterPosSyncedOnce || RESTAURANT_WAITER.location !== loc) {
     waiterPosSyncedOnce = true;
     RESTAURANT_WAITER.location = loc;
-    RESTAURANT_WAITER.x = serverX;
-    RESTAURANT_WAITER.y = serverY;
+    if (loc === "world") {
+      RESTAURANT_WAITER.x = front.x;
+      RESTAURANT_WAITER.y = front.y;
+    } else {
+      RESTAURANT_WAITER.x = RESTAURANT_SPAWN.x;
+      RESTAURANT_WAITER.y = Math.min(14.0, RESTAURANT_SPAWN.y);
+    }
     lastWaiterActionKey = "";
   }
 
@@ -925,14 +939,16 @@ function stepActionSyncedWaiter(dt, sw, snap) {
 
   if (st === "to_customer_order") {
     if (sub === "returning_inside") {
-      if (RESTAURANT_WAITER.waypoints.length > 0) followWaypoints(safeDt, 5.2);
-      else moveWaiterToward(serverX, serverY, 5.2, safeDt);
+      if (RESTAURANT_WAITER.waypoints.length > 0) followWaypoints(safeDt, 5.8);
+      else if (loc === "world") moveWaiterToward(front.x, front.y, 5.8, safeDt);
+      else {
+        RESTAURANT_WAITER.moving = false;
+        RESTAURANT_WAITER.phase += safeDt * 3.0;
+      }
       return;
     }
     if (sub === "walk" && serviceSpot) {
-      const dist = Math.hypot(serviceSpot.x - RESTAURANT_WAITER.x, serviceSpot.y - RESTAURANT_WAITER.y);
-      const speed = dist > 2.0 && !sw.moving ? 6.0 : 4.5;
-      moveWaiterToward(serviceSpot.x, serviceSpot.y, speed, safeDt);
+      moveWaiterToward(serviceSpot.x, serviceSpot.y, 4.5, safeDt);
       return;
     }
     if (serviceSpot && Math.hypot(serviceSpot.x - RESTAURANT_WAITER.x, serviceSpot.y - RESTAURANT_WAITER.y) > 0.25) {
@@ -967,14 +983,15 @@ function stepActionSyncedWaiter(dt, sw, snap) {
     if (serviceSpot) {
       moveWaiterToward(serviceSpot.x, serviceSpot.y, 4.5, safeDt);
     } else {
-      moveWaiterToward(serverX, serverY, 4.5, safeDt);
+      RESTAURANT_WAITER.moving = false;
+      RESTAURANT_WAITER.phase += safeDt * 1.2;
     }
     return;
   }
 
   if (st === "cleaning_table") {
     if (sub === "walk" && serviceSpot) {
-      moveWaiterToward(serviceSpot.x, serviceSpot.y, 3.7, safeDt);
+      moveWaiterToward(serviceSpot.x, serviceSpot.y, 3.8, safeDt);
     } else if (serviceSpot && Math.hypot(serviceSpot.x - RESTAURANT_WAITER.x, serviceSpot.y - RESTAURANT_WAITER.y) > 0.25) {
       moveWaiterToward(serviceSpot.x, serviceSpot.y, 4.8, safeDt);
     } else {
@@ -988,7 +1005,7 @@ function stepActionSyncedWaiter(dt, sw, snap) {
   }
 
   if (st === "returning_dishes") {
-    moveWaiterToward(RESTAURANT_KITCHEN_SPOT.x, RESTAURANT_KITCHEN_SPOT.y, 3.7, safeDt);
+    moveWaiterToward(RESTAURANT_KITCHEN_SPOT.x, RESTAURANT_KITCHEN_SPOT.y, 3.8, safeDt);
     return;
   }
 
@@ -1024,12 +1041,82 @@ function stepActionSyncedWaiter(dt, sw, snap) {
     return;
   }
 
-  // Idle state: hold smoothly in place without snapping backward
+  // Idle state: stand smoothly in place locally
   RESTAURANT_WAITER.moving = false;
-  if (sw.dir && Math.hypot(serverX - RESTAURANT_WAITER.x, serverY - RESTAURANT_WAITER.y) < 0.8) {
-    RESTAURANT_WAITER.dir = sw.dir;
-  }
   RESTAURANT_WAITER.phase += safeDt * (sw.waiterTool ? 2.8 : 0.7);
+}
+
+function applyWaiterActionStateAndEffects(dt, sw, snapOrSummary, recvAt, nowMs) {
+  if (!sw) return;
+  stepActionSyncedWaiter(dt, sw, snapOrSummary);
+  RESTAURANT_WAITER.state = sw.state || "idle";
+  RESTAURANT_WAITER.subPhase = sw.subPhase || null;
+  RESTAURANT_WAITER.targetTableId = sw.targetTableId || null;
+  RESTAURANT_WAITER.targetSeatIdx = typeof sw.targetSeatIdx === "number" ? sw.targetSeatIdx : null;
+  RESTAURANT_WAITER.taskTimer = Math.max(
+    0,
+    (RESTAURANT_WAITER.state === "preparing_in_kitchen" && RESTAURANT_WAITER.taskTimer > 0)
+      ? Math.min((sw.taskTimer || 0) + 0.2, Math.max(0, RESTAURANT_WAITER.taskTimer - dt))
+      : (Number(sw.taskTimer) || 0)
+  );
+  if (sw.state === "preparing_in_kitchen" && Math.abs(RESTAURANT_WAITER.taskTimer - (sw.taskTimer || 0)) > 0.35) {
+    RESTAURANT_WAITER.taskTimer = Number(sw.taskTimer) || 0;
+  }
+  RESTAURANT_WAITER.taskDuration = Number(sw.taskDuration) || 0;
+  RESTAURANT_WAITER.waiterTray = sw.waiterTray || null;
+  RESTAURANT_WAITER.waiterTool = sw.waiterTool || null;
+  RESTAURANT_WAITER.activeOrderId = sw.activeOrderId || null;
+
+  if (sw.action && sw.action.remainingMs > 0) {
+    const elapsedAtRecvMs = Math.max(0, sw.action.durationMs - sw.action.remainingMs);
+    const anchoredStart = (recvAt || nowMs) - elapsedAtRecvMs;
+    const cur = RESTAURANT_WAITER.action;
+    const sameAction = cur && cur.kind === sw.action.kind && cur.durationMs === sw.action.durationMs && Math.abs(cur.startedAt - anchoredStart) < 450;
+    RESTAURANT_WAITER.action = {
+      kind: sw.action.kind,
+      startedAt: sameAction ? cur.startedAt : anchoredStart,
+      durationMs: sw.action.durationMs
+    };
+  } else {
+    RESTAURANT_WAITER.action = null;
+  }
+
+  if (sw.bubbleKey && sw.bubbleRemainingMs > 0) {
+    const anchoredExpire = (recvAt || nowMs) + sw.bubbleRemainingMs;
+    const curB = RESTAURANT_WAITER.bubble;
+    const txt = t(sw.bubbleKey);
+    const sameBubble = curB && curB.text === txt && Math.abs(curB.expiresAt - anchoredExpire) < 450;
+    RESTAURANT_WAITER.bubbleKey = sw.bubbleKey;
+    RESTAURANT_WAITER.bubbleExpiresAt = sameBubble ? curB.expiresAt : anchoredExpire;
+    RESTAURANT_WAITER.bubble = {
+      text: txt,
+      expiresAt: RESTAURANT_WAITER.bubbleExpiresAt
+    };
+  } else if (RESTAURANT_WAITER.bubble && RESTAURANT_WAITER.bubble.expiresAt <= nowMs) {
+    RESTAURANT_WAITER.bubble = null;
+    RESTAURANT_WAITER.bubbleKey = null;
+  } else if (!sw.bubbleKey) {
+    RESTAURANT_WAITER.bubble = null;
+    RESTAURANT_WAITER.bubbleKey = null;
+  }
+
+  if (RESTAURANT_WAITER.state === "preparing_in_kitchen" && Math.random() < dt * 2.5) {
+    spawnRoomParticle("restaurant", {
+      x: (RESTAURANT_KITCHEN_SPOT.x + (Math.random() - 0.5) * 0.7) * TILE,
+      y: 2.8 * TILE,
+      emoji: Math.random() < 0.5 ? "💨" : "🍳",
+      vy: -16,
+      ttl: 900
+    });
+  } else if (RESTAURANT_WAITER.state === "idle_outside_water" && RESTAURANT_WAITER.subPhase === "scooping" && Math.random() < dt * 3.5) {
+    spawnRoomParticle("world", {
+      x: RESTAURANT_WAITER.x * TILE + (Math.random() - 0.5) * 14,
+      y: (RESTAURANT_WAITER.y + 0.7) * TILE,
+      emoji: "💧",
+      vy: -12,
+      ttl: 700
+    });
+  }
 }
 
 function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
@@ -1039,69 +1126,7 @@ function syncRestaurantFromServerSnapshot(dt, me, snap, nowMs) {
   const sw = useHostWaiter ? { ...snap.waiter, ...hostSummary.waiter } : snap.waiter;
 
   if (sw) {
-    stepActionSyncedWaiter(dt, sw, snap);
-    RESTAURANT_WAITER.vx = sw.vx || 0;
-    RESTAURANT_WAITER.vy = sw.vy || 0;
-    RESTAURANT_WAITER.state = sw.state || "idle";
-    RESTAURANT_WAITER.subPhase = sw.subPhase || null;
-    RESTAURANT_WAITER.taskTimer = Math.max(0, (RESTAURANT_WAITER.state === "preparing_in_kitchen" && RESTAURANT_WAITER.taskTimer > 0)
-      ? Math.min((sw.taskTimer || 0) + 0.2, Math.max(0, RESTAURANT_WAITER.taskTimer - dt))
-      : Number(sw.taskTimer) || 0);
-    if (sw.state === "preparing_in_kitchen" && Math.abs(RESTAURANT_WAITER.taskTimer - (sw.taskTimer || 0)) > 0.35) {
-      RESTAURANT_WAITER.taskTimer = Number(sw.taskTimer) || 0;
-    }
-    RESTAURANT_WAITER.taskDuration = Number(sw.taskDuration) || 0;
-    RESTAURANT_WAITER.waiterTray = sw.waiterTray || null;
-    RESTAURANT_WAITER.waiterTool = sw.waiterTool || null;
-    RESTAURANT_WAITER.activeOrderId = sw.activeOrderId || null;
-
-    if (sw.action && sw.action.remainingMs > 0) {
-      const elapsedAtRecvMs = Math.max(0, sw.action.durationMs - sw.action.remainingMs);
-      const anchoredStart = recvAt - elapsedAtRecvMs;
-      const cur = RESTAURANT_WAITER.action;
-      const sameAction = cur && cur.kind === sw.action.kind && cur.durationMs === sw.action.durationMs && Math.abs(cur.startedAt - anchoredStart) < 450;
-      RESTAURANT_WAITER.action = {
-        kind: sw.action.kind,
-        startedAt: sameAction ? cur.startedAt : anchoredStart,
-        durationMs: sw.action.durationMs
-      };
-    } else {
-      RESTAURANT_WAITER.action = null;
-    }
-
-    if (sw.bubbleKey && sw.bubbleRemainingMs > 0) {
-      const anchoredExpire = recvAt + sw.bubbleRemainingMs;
-      const curB = RESTAURANT_WAITER.bubble;
-      const txt = t(sw.bubbleKey);
-      const sameBubble = curB && curB.text === txt && Math.abs(curB.expiresAt - anchoredExpire) < 450;
-      RESTAURANT_WAITER.bubble = {
-        text: txt,
-        expiresAt: sameBubble ? curB.expiresAt : anchoredExpire
-      };
-    } else if (RESTAURANT_WAITER.bubble && RESTAURANT_WAITER.bubble.expiresAt <= nowMs) {
-      RESTAURANT_WAITER.bubble = null;
-    } else if (!sw.bubbleKey) {
-      RESTAURANT_WAITER.bubble = null;
-    }
-
-    // Subtle decorative particles driven by Waiter state
-    if (RESTAURANT_WAITER.state === "preparing_in_kitchen" && Math.random() < dt * 2.5) {
-      spawnRoomParticle("restaurant", {
-        x: (RESTAURANT_KITCHEN_SPOT.x + (Math.random() - 0.5) * 0.7) * TILE,
-        y: 2.8 * TILE,
-        emoji: Math.random() < 0.5 ? "💨" : "🍳",
-        vy: -16,
-        ttl: 900
-      });
-    } else if (RESTAURANT_WAITER.state === "idle_outside_water" && RESTAURANT_WAITER.subPhase === "scooping" && Math.random() < dt * 3.5) {
-      spawnRoomParticle("world", {
-        x: RESTAURANT_WAITER.x * TILE + (Math.random() - 0.5) * 14,
-        y: (RESTAURANT_WAITER.y + 0.7) * TILE,
-        emoji: "💧",
-        vy: -12,
-        ttl: 700
-      });
-    }
+    applyWaiterActionStateAndEffects(dt, sw, snap, useHostWaiter ? (getLatestHostSummaryReceivedAt() || recvAt) : recvAt, nowMs);
   }
 
   // Track Waiter wiping transitions so Host/Server cleaning clears RTDB dirty dishes accurately
@@ -1314,11 +1339,14 @@ function reconcileLocalOrderFromServer(dt, me, snap, nowMs) {
     notifyAckOrderComplete(serverCompleted.id).catch(() => {});
     const ref = findTableAndSeat(serverCompleted.tableId, serverCompleted.seatIdx);
 
-    const curEn = energy().current;
-    const maxEn = energy().max;
+    const curEn = Number(energy().current) || 0;
+    const maxEn = Math.max(100, Number(energy().max) || 100);
     const gain = Number(serverCompleted.energyGain) || 25;
     const nextEn = Math.min(maxEn, curEn + gain);
-    if (S.save?.energy) S.save.energy.current = nextEn;
+    if (S.save) {
+      if (!S.save.energy) S.save.energy = { current: nextEn, max: maxEn, lastRegen: nowMs };
+      else S.save.energy.current = nextEn;
+    }
     commit({ [savePath(S.uid, "energy/current")]: nextEn }).catch(() => {});
 
     playDungeonHeal();
@@ -1392,13 +1420,9 @@ function reconcileLocalOrderFromServer(dt, me, snap, nowMs) {
       serverActive.stage === "choose_seat" &&
       localStage === "seated_queued"
     );
-    const keepHostEating = Boolean(
-      (hostServedOrderIds.has(serverActive.id) || (localStage === "eating" && S.diningSeat?.plate)) &&
-      serverActive.stage !== "completed"
-    );
 
     const prevEatTimer = S.restaurantOrder?.id === serverActive.id ? S.restaurantOrder.eatTimer : serverActive.eatTimer;
-    const smoothEat = (serverActive.stage === "eating" || keepHostEating) && typeof prevEatTimer === "number"
+    const smoothEat = serverActive.stage === "eating" && typeof prevEatTimer === "number"
       ? Math.min((serverActive.eatTimer || 5.0) + 0.25, Math.max(0, prevEatTimer - dt))
       : serverActive.eatTimer;
 
@@ -1406,7 +1430,7 @@ function reconcileLocalOrderFromServer(dt, me, snap, nowMs) {
     S.restaurantOrder = {
       ...(S.restaurantOrder || {}),
       id: serverActive.id,
-      stage: keepSitInFlight ? "seated_queued" : (keepWalkingStage ? "walking_to_seat" : (keepHostEating ? "eating" : serverActive.stage)),
+      stage: keepSitInFlight ? "seated_queued" : (keepWalkingStage ? "walking_to_seat" : serverActive.stage),
       foodId: serverActive.foodId,
       foodEmoji: serverActive.foodEmoji,
       foodName: serverActive.foodName,
@@ -1485,116 +1509,10 @@ function reconcileLocalOrderFromServer(dt, me, snap, nowMs) {
   }
 }
 
-function stepHostSyncedWaiter(dt, hw, hostAt, recvAt, nowMs) {
-  const safeDt = Math.max(0.001, Math.min(0.05, dt || 0.016));
-  const loc = hw.location || "restaurant";
-  const targetX = typeof hw.x === "number" ? hw.x : RESTAURANT_WAITER.x;
-  const targetY = typeof hw.y === "number" ? hw.y : RESTAURANT_WAITER.y;
-  const distToHost = Math.hypot(targetX - RESTAURANT_WAITER.x, targetY - RESTAURANT_WAITER.y);
-
-  if (!waiterPosSyncedOnce || RESTAURANT_WAITER.location !== loc || distToHost > 4.0) {
-    waiterPosSyncedOnce = true;
-    RESTAURANT_WAITER.location = loc;
-    RESTAURANT_WAITER.x = targetX;
-    RESTAURANT_WAITER.y = targetY;
-  } else if (hw.moving) {
-    const ageSec = Math.min(0.2, Math.max(0, (nowMs - (recvAt || nowMs)) / 1000));
-    const vx = Number(hw.vx) || 0;
-    const vy = Number(hw.vy) || 0;
-    const predX = targetX + vx * ageSec;
-    const predY = targetY + vy * ageSec;
-    const pDx = predX - RESTAURANT_WAITER.x;
-    const pDy = predY - RESTAURANT_WAITER.y;
-    const pDist = Math.hypot(pDx, pDy);
-    const baseSpeed = Math.max(2.6, Math.hypot(vx, vy));
-    const speed = baseSpeed + Math.min(3.0, pDist * 3.5);
-    if (pDist > 0.06) {
-      const step = Math.min(pDist, speed * safeDt);
-      RESTAURANT_WAITER.x += (pDx / pDist) * step;
-      RESTAURANT_WAITER.y += (pDy / pDist) * step;
-      RESTAURANT_WAITER.dir = vectorToDir8(pDx, pDy, hw.dir || RESTAURANT_WAITER.dir);
-    } else {
-      RESTAURANT_WAITER.dir = hw.dir || RESTAURANT_WAITER.dir;
-    }
-    RESTAURANT_WAITER.moving = true;
-    RESTAURANT_WAITER.phase += safeDt * 9.5;
-  } else if (distToHost > 0.08) {
-    const speed = Math.max(3.6, Math.min(6.0, distToHost * 4.5));
-    moveWaiterToward(targetX, targetY, speed, safeDt);
-  } else {
-    RESTAURANT_WAITER.x = targetX;
-    RESTAURANT_WAITER.y = targetY;
-    RESTAURANT_WAITER.vx = 0;
-    RESTAURANT_WAITER.vy = 0;
-    RESTAURANT_WAITER.moving = false;
-    RESTAURANT_WAITER.dir = hw.dir || RESTAURANT_WAITER.dir;
-    RESTAURANT_WAITER.phase += safeDt * (hw.waiterTool ? 2.8 : 0.7);
-  }
-
-  RESTAURANT_WAITER.state = hw.state || "idle";
-  RESTAURANT_WAITER.subPhase = hw.subPhase || null;
-  RESTAURANT_WAITER.waiterTray = hw.waiterTray || null;
-  RESTAURANT_WAITER.waiterTool = hw.waiterTool || null;
-  RESTAURANT_WAITER.activeOrderId = hw.activeOrderId || null;
-  RESTAURANT_WAITER.targetTableId = hw.targetTableId || null;
-  RESTAURANT_WAITER.targetSeatIdx = typeof hw.targetSeatIdx === "number" ? hw.targetSeatIdx : null;
-
-  if (hw.action && hw.action.remainingMs > 0) {
-    const elapsedAtRecvMs = Math.max(0, hw.action.durationMs - hw.action.remainingMs);
-    const anchoredStart = (recvAt || nowMs) - elapsedAtRecvMs;
-    const cur = RESTAURANT_WAITER.action;
-    const sameAction = cur && cur.kind === hw.action.kind && cur.durationMs === hw.action.durationMs && Math.abs(cur.startedAt - anchoredStart) < 450;
-    RESTAURANT_WAITER.action = {
-      kind: hw.action.kind,
-      startedAt: sameAction ? cur.startedAt : anchoredStart,
-      durationMs: hw.action.durationMs
-    };
-  } else {
-    RESTAURANT_WAITER.action = null;
-  }
-
-  if (hw.bubbleKey && hw.bubbleRemainingMs > 0) {
-    const anchoredExpire = (recvAt || nowMs) + hw.bubbleRemainingMs;
-    const curB = RESTAURANT_WAITER.bubble;
-    const txt = t(hw.bubbleKey);
-    const sameBubble = curB && curB.text === txt && Math.abs(curB.expiresAt - anchoredExpire) < 450;
-    RESTAURANT_WAITER.bubbleKey = hw.bubbleKey;
-    RESTAURANT_WAITER.bubbleExpiresAt = sameBubble ? curB.expiresAt : anchoredExpire;
-    RESTAURANT_WAITER.bubble = {
-      text: txt,
-      expiresAt: RESTAURANT_WAITER.bubbleExpiresAt
-    };
-  } else if (RESTAURANT_WAITER.bubble && RESTAURANT_WAITER.bubble.expiresAt <= nowMs) {
-    RESTAURANT_WAITER.bubble = null;
-    RESTAURANT_WAITER.bubbleKey = null;
-  } else if (!hw.bubbleKey) {
-    RESTAURANT_WAITER.bubble = null;
-    RESTAURANT_WAITER.bubbleKey = null;
-  }
-
-  if (RESTAURANT_WAITER.state === "preparing_in_kitchen" && Math.random() < safeDt * 2.5) {
-    spawnRoomParticle("restaurant", {
-      x: (RESTAURANT_KITCHEN_SPOT.x + (Math.random() - 0.5) * 0.7) * TILE,
-      y: 2.8 * TILE,
-      emoji: Math.random() < 0.5 ? "💨" : "🍳",
-      vy: -16,
-      ttl: 900
-    });
-  } else if (RESTAURANT_WAITER.state === "idle_outside_water" && RESTAURANT_WAITER.subPhase === "scooping" && Math.random() < safeDt * 3.5) {
-    spawnRoomParticle("world", {
-      x: RESTAURANT_WAITER.x * TILE + (Math.random() - 0.5) * 14,
-      y: (RESTAURANT_WAITER.y + 0.7) * TILE,
-      emoji: "💧",
-      vy: -12,
-      ttl: 700
-    });
-  }
-}
-
 function syncRestaurantFromHostSummary(dt, me, hostSummary, snap, nowMs) {
   const recvAt = getLatestHostSummaryReceivedAt() || nowMs;
   if (hostSummary.waiter) {
-    stepHostSyncedWaiter(dt, hostSummary.waiter, hostSummary.at, recvAt, nowMs);
+    applyWaiterActionStateAndEffects(dt, hostSummary.waiter, hostSummary, recvAt, nowMs);
   }
 
   // Mirror all table seats directly from the Current Host
@@ -1675,7 +1593,7 @@ function syncRestaurantFromHostSummary(dt, me, hostSummary, snap, nowMs) {
   S.diningSeat = myMatchedSeat;
   S.diningTable = myMatchedTable;
 
-  // Still merge ultra-fresh remote RTDB restAction if Host hasn't reflected it yet (next 160ms tick will align)
+  // Still merge ultra-fresh remote RTDB restAction for remote dining guests, plates, and dirty dishes
   const myCity = S.currentCity || "kwanza_central";
   for (const [uid, p] of Object.entries(S.players || {})) {
     if (!uid || uid === S.uid || !p || !p.restAction) continue;
@@ -1722,37 +1640,15 @@ function syncRestaurantFromHostSummary(dt, me, hostSummary, snap, nowMs) {
     }
   }
 
-  // If Host Waiter just placed our plate while server SSE hasn't flipped yet, start eat FX immediately
-  if (
-    S.diningSeat &&
-    S.diningSeat.plate &&
-    S.restaurantOrder &&
-    (S.restaurantOrder.stage === "seated_queued" || S.restaurantOrder.stage === "being_served")
-  ) {
-    S.restaurantOrder.stage = "eating";
-    S.restaurantOrder.eatTimer = S.restaurantOrder.eatTimer || 5.0;
-    S.restaurantOrder.eatDuration = S.restaurantOrder.eatDuration || 5.0;
-    if (lastStartedEatOrderId !== S.restaurantOrder.id) {
-      lastStartedEatOrderId = S.restaurantOrder.id;
-      playHarvest();
-      if (typeof document !== "undefined") {
-        toast(t("rest.enjoyMealToast"), "good", 3200);
-      }
-      triggerPlayerAction(me, "eat", {
-        durationMs: Math.round((S.restaurantOrder.eatDuration || 5.0) * 1000),
-        dir: S.diningSeat.dir,
-        emoji: S.diningSeat.plate || S.restaurantOrder.foodEmoji
-      }, nowMs);
-    }
-  }
-
   if (snap) reconcileLocalOrderFromServer(dt, me, snap, nowMs);
 }
 
 function updateHostRestaurantSimulation(dt, me, snap, nowMs) {
-  // 1. Reconcile Host's own dining order with server rewards when online
+  // When connected to authoritative server snapshot, drive Waiter action & guest meals from snap
+  // so Host and Non-Host NEVER run divergent dining timers or fight each other!
   if (snap) {
-    reconcileLocalOrderFromServer(dt, me, snap, nowMs);
+    syncRestaurantFromServerSnapshot(dt, me, snap, nowMs);
+    return;
   }
 
   // 2. Reconcile all seats & guest orders from RTDB restAction + server snap into unified Host state

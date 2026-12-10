@@ -11,10 +11,14 @@ import {
   PART_IDS,
   TOOLS,
   TOOL_IDS,
+  BLACKSMITH_SHOP_TOOL_IDS,
+  isBlacksmithBuyableTool,
+  calcToolRepairCost,
   canCraftPart,
   canCraftTool,
   countOwnedBaseItem,
   listOwnedPartVariants,
+  listOwnedToolVariants,
   parsePartId
 } from "../../data/tools.js";
 import {
@@ -25,7 +29,14 @@ import {
 import { itemIcon, itemName } from "../../data/items.js";
 import { svgUiIcon } from "../../data/icons.js";
 import { money } from "../../data/currencies.js";
-import { refinePart, craftTool, buyTool, equipTool } from "../../systems/blacksmith.js";
+import {
+  refinePart,
+  craftTool,
+  buyTool,
+  equipTool,
+  fetchToolDurabilityMap,
+  repairToolAction
+} from "../../systems/blacksmith.js";
 import { getPlayerSkillSummary } from "../../systems/skills.js";
 import { isAdmin } from "../../systems/government.js";
 import { syncMarketConfigFromServer, updateBlacksmithConfigAdmin } from "../../systems/economy.js";
@@ -44,7 +55,8 @@ function buildBlacksmithAdminDraft() {
   for (const id of TOOL_IDS) {
     tools[id] = {
       buyBronze: String(Math.max(1, Math.round(Number(TOOLS[id]?.buyBronze) || 1))),
-      craftFeeBronze: String(Math.max(0, Math.round(Number(TOOLS[id]?.craftFeeBronze) || 0)))
+      craftFeeBronze: String(Math.max(0, Math.round(Number(TOOLS[id]?.craftFeeBronze) || 0))),
+      repairFeeBronze: String(Math.max(1, Math.round(Number(TOOLS[id]?.repairFeeBronze) || 10)))
     };
   }
   return { parts, tools };
@@ -289,15 +301,18 @@ export function openBlacksmithPartsModal() {
   });
 }
 
-// ── 2. Right Station: Bancada de Montagem (Assembly + Anvil Minigame + Instant Equip) ──
-export function openBlacksmithAssembleModal() {
-  let mode = "list"; // "list" | "prepare" | "minigame" | "result" | "admin"
+// ── 2. Right Station: Bancada de Montagem (Assembly + Anvil Minigame + Quick Shop + Repair) ──
+export function openBlacksmithAssembleModal(opts = {}) {
+  let mode = opts?.tab === "repair" ? "repair" : "list"; // "list" | "prepare" | "minigame" | "result" | "repair" | "admin"
   let activeToolId = null;
   let slotChoices = []; // array of { basePartId, chosenVariantId }
   let lastResult = null;
   let equippedImmediate = false;
   let savingAdmin = false;
   let adminDraft = buildBlacksmithAdminDraft();
+  let cachedDurabilityMap = null;
+  let durabilityPromise = null;
+  let repairRenderSeq = 0;
 
   syncMarketConfigFromServer();
 
@@ -328,8 +343,11 @@ export function openBlacksmithAssembleModal() {
     icon: () => svgUiIcon("anvil"),
     title: () => t("smith.stationAssemble"),
     events: ["save", "lang", "marketConfig"],
-    shouldRepaint: (evt) => evt === "lang" || mode === "list",
-    render(body, api) {
+    shouldRepaint: (evt) => {
+      if (evt === "save") cachedDurabilityMap = null;
+      return evt === "lang" || mode === "list" || mode === "repair";
+    },
+    async render(body, api) {
       const admin = isAdmin();
       if (!admin && mode === "admin") mode = "list";
       const bronzeBal = bal("bronze");
@@ -348,24 +366,32 @@ export function openBlacksmithAssembleModal() {
           <div class="gm-admin-grid">
             ${TOOL_IDS.map((id) => {
               const spec = TOOLS[id];
+              const buyable = isBlacksmithBuyableTool(id);
               const d = adminDraft.tools[id] || {
                 buyBronze: String(spec.buyBronze),
-                craftFeeBronze: String(spec.craftFeeBronze)
+                craftFeeBronze: String(spec.craftFeeBronze),
+                repairFeeBronze: String(spec.repairFeeBronze ?? 10)
               };
               return `
                 <div class="gm-admin-card" data-smith-tool-card="${id}">
                   <div class="gm-admin-head">
                     <span class="ico-lg">${itemIcon(id)}</span>
                     <strong>${esc(t(spec.i18nKey))}</strong>
+                    ${!buyable ? `<span class="qty" style="margin-left:auto; font-size:10.5px;">${esc(t("smith.adminCraftOnly"))}</span>` : ""}
                   </div>
                   <div class="gm-admin-fields">
-                    <label class="gm-admin-field">
-                      <span>${esc(t("smith.adminBuyPrice"))}</span>
-                      <input type="number" min="1" step="1" data-smith-tool-buy="${id}" value="${esc(d.buyBronze)}" />
-                    </label>
+                    ${buyable ? `
+                      <label class="gm-admin-field">
+                        <span>${esc(t("smith.adminBuyPrice"))}</span>
+                        <input type="number" min="1" step="1" data-smith-tool-buy="${id}" value="${esc(d.buyBronze)}" />
+                      </label>` : ""}
                     <label class="gm-admin-field">
                       <span>${esc(t("smith.adminCraftFee"))}</span>
                       <input type="number" min="0" step="1" data-smith-tool-fee="${id}" value="${esc(d.craftFeeBronze)}" />
+                    </label>
+                    <label class="gm-admin-field">
+                      <span>${esc(t("smith.adminRepairFee"))}</span>
+                      <input type="number" min="1" step="1" data-smith-tool-repair="${id}" value="${esc(d.repairFeeBronze)}" />
                     </label>
                   </div>
                 </div>`;
@@ -407,6 +433,12 @@ export function openBlacksmithAssembleModal() {
             if (adminDraft.tools[id]) adminDraft.tools[id].craftFeeBronze = inp.value;
           });
         });
+        body.querySelectorAll("[data-smith-tool-repair]").forEach((inp) => {
+          inp.addEventListener("input", () => {
+            const id = inp.dataset.smithToolRepair;
+            if (adminDraft.tools[id]) adminDraft.tools[id].repairFeeBronze = inp.value;
+          });
+        });
         body.querySelectorAll("[data-smith-part-fee]").forEach((inp) => {
           inp.addEventListener("input", () => {
             const id = inp.dataset.smithPartFee;
@@ -425,13 +457,20 @@ export function openBlacksmithAssembleModal() {
             const toolsPayload = {};
             for (const id of TOOL_IDS) {
               const d = adminDraft.tools[id] || {};
-              const buyBronze = Math.floor(Number(d.buyBronze));
+              const buyBronze = isBlacksmithBuyableTool(id)
+                ? Math.floor(Number(d.buyBronze))
+                : Math.max(1, Math.round(Number(TOOLS[id]?.buyBronze) || 1));
               const craftFeeBronze = Math.floor(Number(d.craftFeeBronze));
-              if (!Number.isFinite(buyBronze) || buyBronze < 1 || !Number.isFinite(craftFeeBronze) || craftFeeBronze < 0) {
+              const repairFeeBronze = Math.floor(Number(d.repairFeeBronze));
+              if (
+                !Number.isFinite(buyBronze) || buyBronze < 1 ||
+                !Number.isFinite(craftFeeBronze) || craftFeeBronze < 0 ||
+                !Number.isFinite(repairFeeBronze) || repairFeeBronze < 1
+              ) {
                 toast(t("msg.badPrice"), "bad");
                 return;
               }
-              toolsPayload[id] = { buyBronze, craftFeeBronze };
+              toolsPayload[id] = { buyBronze, craftFeeBronze, repairFeeBronze };
             }
             const partsPayload = {};
             for (const id of PART_IDS) {
@@ -457,6 +496,117 @@ export function openBlacksmithAssembleModal() {
               savingAdmin = false;
               if (saveBtn.isConnected) saveBtn.disabled = false;
             }
+          }
+        };
+        return;
+      }
+
+      if (mode === "repair") {
+        const seq = ++repairRenderSeq;
+        if (cachedDurabilityMap === null) {
+          if (!durabilityPromise) {
+            durabilityPromise = fetchToolDurabilityMap()
+              .catch(() => ({}))
+              .then((fetched) => {
+                cachedDurabilityMap = fetched || {};
+                durabilityPromise = null;
+                return cachedDurabilityMap;
+              });
+          }
+          await durabilityPromise;
+          if (seq !== repairRenderSeq || !body.isConnected || mode !== "repair") return;
+        }
+
+        const durMap = cachedDurabilityMap || {};
+        const ownedTools = listOwnedToolVariants(invMap);
+
+        body.innerHTML = `
+          <div class="balance" style="justify-content:space-between; flex-wrap:wrap;">
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span>${esc(t("gm.balance"))}</span>
+              ${money(bronzeBal, "bronze")}
+            </div>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              ${admin ? `<button class="btn small alt" id="smith-admin-btn" type="button">⚙️ ${esc(t("smith.adminPricesBtn"))}</button>` : ""}
+            </div>
+          </div>
+          <div class="tabs" style="margin-bottom:8px;">
+            <button class="tab" id="smith-tab-assemble" type="button">⚒️ ${esc(t("smith.tabAssembleShop"))}</button>
+            <button class="tab on" id="smith-tab-repair" type="button">🛠️ ${esc(t("smith.tabRepair"))}</button>
+          </div>
+          <p class="muted" style="font-size:12px; padding:0 2px 8px;">${esc(t("smith.repairIntro"))}</p>
+          ${ownedTools.length === 0
+            ? `<p class="muted" style="padding:14px 4px; text-align:center;">${esc(t("smith.repairNoTools"))}</p>`
+            : ownedTools.map(({ itemId, qty, spec }) => {
+                const rar = RARITIES[spec.rarity] || RARITIES.common;
+                const cls = TOOL_CLASSES[spec.itemClass] || TOOL_CLASSES.C;
+                const dur = durMap[itemId] || { current: 100, max: 100, broken: false };
+                const pct = Math.max(0, Math.min(100, Math.round((dur.current / (dur.max || 100)) * 100)));
+                const isFull = dur.current >= dur.max;
+                const barColor = dur.broken ? "#ef4444" : pct < 30 ? "#f59e0b" : "#22c55e";
+                const calc = calcToolRepairCost(itemId);
+                const cost = calc?.cost || 10;
+                const canAfford = bronzeBal >= cost;
+                const canRepair = !isFull && canAfford;
+
+                return `
+                  <div class="row" style="align-items:flex-start;">
+                    <span class="ico-lg">${itemIcon(itemId)}</span>
+                    <div class="grow" style="display:grid; gap:4px;">
+                      <div>
+                        <strong style="color:${rar.color};">${esc(t(spec.i18nKey))}</strong>
+                        ${qty > 1 ? `<span class="qty">×${fmtNum(qty)}</span>` : ""}
+                      </div>
+                      <small>
+                        <span style="color:${rar.color};">${esc(t(rar.i18nKey))}</span> ·
+                        <span style="color:${cls.color};">${esc(t("smith.classShort", { cls: spec.itemClass }))}</span>
+                      </small>
+                      <div class="inv-dur-row" style="max-width:220px;">
+                        <div class="inv-dur-track"><div class="inv-dur-fill" style="width:${pct}%; background:${barColor};"></div></div>
+                        <span class="inv-dur-txt" style="color:${dur.broken ? "#ef4444" : "var(--mut)"};">
+                          ${dur.broken ? esc(t("inv.broken")) : `${dur.current}/${dur.max}`}
+                        </span>
+                      </div>
+                      <small style="color:var(--mut);">
+                        ${esc(t("smith.repairCostBreakdown", {
+                          base: calc?.baseFee || cost,
+                          rarityPct: calc?.rarityPct || 0,
+                          classPct: calc?.classPct || 0
+                        }))}
+                      </small>
+                    </div>
+                    <div class="btns col">
+                      <button class="btn small ${canRepair ? "gold" : "alt"}" data-smith-repair="${esc(itemId)}" type="button" ${canRepair ? "" : "disabled"}>
+                        ${isFull
+                          ? `✔ ${esc(t("smith.repairFullBtn"))}`
+                          : `${money(cost, "bronze")} · ${esc(t("smith.btnRepair"))}`}
+                      </button>
+                    </div>
+                  </div>`;
+              }).join("")}`;
+
+        body.onclick = async (e) => {
+          if (e.target.closest("#smith-admin-btn") && admin) {
+            adminDraft = buildBlacksmithAdminDraft();
+            mode = "admin";
+            api.repaint();
+            return;
+          }
+          if (e.target.closest("#smith-tab-assemble")) {
+            mode = "list";
+            api.repaint();
+            return;
+          }
+          const repBtn = e.target.closest("[data-smith-repair]");
+          if (repBtn && !repBtn.disabled) {
+            repBtn.disabled = true;
+            try {
+              const ok = await repairToolAction(repBtn.dataset.smithRepair);
+              if (ok) cachedDurabilityMap = null;
+            } finally {
+              if (repBtn.isConnected) repBtn.disabled = false;
+            }
+            api.repaint();
           }
         };
         return;
@@ -716,7 +866,7 @@ export function openBlacksmithAssembleModal() {
         return;
       }
 
-      // List view (Assembly recipes + basic ready-to-buy counter; NO Parts Forge, NO Guide, NO Equip tab)
+      // List view (Assembly recipes + strictly 5-item Quick Buy counter + Repair tab)
       body.innerHTML = `
         <div class="balance" style="justify-content:space-between; flex-wrap:wrap;">
           <div style="display:flex; gap:8px; align-items:center;">
@@ -727,6 +877,10 @@ export function openBlacksmithAssembleModal() {
             <span class="qty">🍀 ${esc(t("skills.luckShort"))}: ${skills.luckPct}%</span>
             ${admin ? `<button class="btn small alt" id="smith-admin-btn" type="button">⚙️ ${esc(t("smith.adminPricesBtn"))}</button>` : ""}
           </div>
+        </div>
+        <div class="tabs" style="margin-bottom:8px;">
+          <button class="tab on" id="smith-tab-assemble" type="button">⚒️ ${esc(t("smith.tabAssembleShop"))}</button>
+          <button class="tab" id="smith-tab-repair" type="button">🛠️ ${esc(t("smith.tabRepair"))}</button>
         </div>
         <p class="muted" style="font-size:12px; padding:0 2px 6px;">${esc(t("smith.assembleIntro"))}</p>
         ${TOOL_IDS.map((id) => {
@@ -753,8 +907,9 @@ export function openBlacksmithAssembleModal() {
         }).join("")}
         <h3 style="margin-top:14px;">${esc(t("smith.quickBuyHeading"))}</h3>
         <p class="muted" style="font-size:11.5px; padding:0 2px 4px;">${esc(t("smith.quickBuyNote"))}</p>
-        ${TOOL_IDS.map((id) => {
+        ${BLACKSMITH_SHOP_TOOL_IDS.map((id) => {
           const spec = TOOLS[id];
+          if (!spec) return "";
           const canBuy = bronzeBal >= spec.buyBronze;
           return `
             <div class="row">
@@ -773,6 +928,12 @@ export function openBlacksmithAssembleModal() {
         if (e.target.closest("#smith-admin-btn") && admin) {
           adminDraft = buildBlacksmithAdminDraft();
           mode = "admin";
+          api.repaint();
+          return;
+        }
+        if (e.target.closest("#smith-tab-repair")) {
+          cachedDurabilityMap = null;
+          mode = "repair";
           api.repaint();
           return;
         }
@@ -846,6 +1007,7 @@ export function openBlacksmithGuideModal() {
 // Backwards-compatible dispatcher routing strictly to separate standalone screens
 export function openBlacksmithModal(opts = {}) {
   if (opts?.tab === "assemble") return openBlacksmithAssembleModal();
+  if (opts?.tab === "repair") return openBlacksmithAssembleModal({ tab: "repair" });
   if (opts?.tab === "guide") return openBlacksmithGuideModal();
   return openBlacksmithPartsModal();
 }

@@ -1468,3 +1468,107 @@ test("Current Host drives Waiter Carlos at 60fps and Non-Host mirrors Host direc
     S.profile = prevProfile;
   }
 });
+
+test("Restaurant deposit + buy delivers seller bronze mail, returns signed orderToken, and recovers order across instance restarts on /sit", async () => {
+  const express = (await import("express")).default;
+  const { createRestaurantRouter } = await import("../server/routes/restaurant.js");
+  const { dbState } = await import("../server/db.js");
+  const { __resetRestaurantRealtimeForTests } = await import("../server/services/restaurantRealtime.js");
+
+  const savedRestBackup = JSON.parse(JSON.stringify(dbState.restaurant || {}));
+  const savedMailBackup = JSON.parse(JSON.stringify(dbState.userMail || {}));
+  __resetRestaurantRealtimeForTests();
+  dbState.restaurant = { playerBreadClaims: {}, playerStock: {}, appliedPurchases: {} };
+  dbState.userMail = {};
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api/restaurant", createRestaurantRouter({
+    verifyCaptcha: async () => ({ valid: true }),
+    resolveAuth: async (_req, uid) => ({ ok: true, uid, idToken: "" })
+  }));
+
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+
+  try {
+    const port = server.address().port;
+    const base = `http://127.0.0.1:${port}/api/restaurant`;
+
+    // 1. Seller supplies prepared dish calulu
+    const depRes = await fetch(`${base}/deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "chef_seller_1",
+        name: "ChefZeca",
+        foodId: "dish_funge_beans",
+        qty: 2,
+        price: 45,
+        captchaToken: "ok"
+      })
+    });
+    const depJson = await depRes.json();
+    assert.equal(depRes.status, 200);
+    assert.equal(depJson.success, true);
+    assert.equal(depJson.playerStock.dish_funge_beans[0].qty, 2);
+    const listingId = depJson.listingId;
+
+    // 2. Buyer purchases 1 dish -> stock decrements to 1, seller receives bronze payment in mail, buyer receives signed orderToken
+    const buyRes = await fetch(`${base}/buy`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "hungry_buyer_1",
+        name: "Comprador",
+        cityId: "kwanza_central",
+        type: "player_food",
+        listingId,
+        foodId: "dish_funge_beans",
+        captchaToken: "ok"
+      })
+    });
+    const buyJson = await buyRes.json();
+    assert.equal(buyRes.status, 200);
+    assert.equal(buyJson.success, true);
+    assert.equal(buyJson.cost, 45);
+    assert.ok(buyJson.order?.id, "Buy must create active order");
+    assert.ok(buyJson.orderToken?.payload && buyJson.orderToken?.sig, "Buy must return signed orderToken");
+
+    const stateAfter = await (await fetch(`${base}/state/hungry_buyer_1`)).json();
+    assert.equal(stateAfter.playerStock.dish_funge_beans[0].qty, 1, "Remaining seller stock must persist accurately after purchase");
+
+    const sellerMail = dbState.userMail.chef_seller_1 || [];
+    assert.equal(sellerMail.length, 1, "Seller must receive restaurant sale payment mail");
+    assert.equal(sellerMail[0].reward.bronze, 45);
+    assert.equal(sellerMail[0].claimed, false);
+
+    // 3. Simulate Cloud Run worker memory reset before player sits -> /sit recovers seamlessly via signed orderToken
+    __resetRestaurantRealtimeForTests();
+    const sitRes = await fetch(`${base}/sit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "hungry_buyer_1",
+        name: "Comprador",
+        cityId: "kwanza_central",
+        tableId: "table_1",
+        seatIdx: 0,
+        orderId: buyJson.order.id,
+        orderToken: buyJson.orderToken
+      })
+    });
+    const sitJson = await sitRes.json();
+    assert.equal(sitRes.status, 200);
+    assert.equal(sitJson.success, true);
+    assert.equal(sitJson.order.id, buyJson.order.id);
+    assert.equal(sitJson.seat.occupied, true);
+  } finally {
+    server.close();
+    dbState.restaurant = savedRestBackup;
+    dbState.userMail = savedMailBackup;
+    __resetRestaurantRealtimeForTests();
+  }
+});
+

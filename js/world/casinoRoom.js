@@ -12,6 +12,7 @@ import { drawCharacter } from "./character.js";
 import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { drawSpeechBubble } from "./renderer.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 export const CASINO_W = 24;
 export const CASINO_H = 16;
@@ -155,6 +156,7 @@ export function enterCasinoRoom(me, exitEditFn) {
   me.pending = null;
   startCasinoSync();
   toast(t("cas.welcomeRoom"), "good");
+  checkAndTriggerRoomTutorial("casino");
 }
 
 export function exitCasinoRoom(me, casinoBuilding) {

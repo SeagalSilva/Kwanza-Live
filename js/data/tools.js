@@ -136,7 +136,8 @@ export const TOOLS = {
     lootBonusPct: 12,
     buyBronze: 60,
     craftFeeBronze: 10,
-    recipe: { part_wood_handle: 3 }
+    repairFeeBronze: 10,
+    recipe: { part_copper_head: 1, part_wood_handle: 2 }
   },
   tool_pickaxe_iron: {
     id: "tool_pickaxe_iron",
@@ -153,6 +154,7 @@ export const TOOLS = {
     lootBonusPct: 28,
     buyBronze: 220,
     craftFeeBronze: 25,
+    repairFeeBronze: 25,
     recipe: { part_iron_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_pickaxe_gold: {
@@ -170,6 +172,7 @@ export const TOOLS = {
     lootBonusPct: 50,
     buyBronze: 650,
     craftFeeBronze: 55,
+    repairFeeBronze: 50,
     recipe: { part_gold_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_pickaxe_diamond: {
@@ -187,6 +190,7 @@ export const TOOLS = {
     lootBonusPct: 80,
     buyBronze: 1500,
     craftFeeBronze: 110,
+    repairFeeBronze: 100,
     recipe: { part_diamond_core: 2, part_gold_ingot: 2, part_elder_shaft: 2 }
   },
 
@@ -206,6 +210,7 @@ export const TOOLS = {
     lootBonusPct: 12,
     buyBronze: 55,
     craftFeeBronze: 10,
+    repairFeeBronze: 10,
     recipe: { part_wood_handle: 2, part_copper_head: 2 }
   },
   tool_axe_iron: {
@@ -223,6 +228,7 @@ export const TOOLS = {
     lootBonusPct: 28,
     buyBronze: 210,
     craftFeeBronze: 20,
+    repairFeeBronze: 22,
     recipe: { part_iron_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_axe_gold: {
@@ -240,6 +246,7 @@ export const TOOLS = {
     lootBonusPct: 50,
     buyBronze: 620,
     craftFeeBronze: 50,
+    repairFeeBronze: 48,
     recipe: { part_gold_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_axe_diamond: {
@@ -257,6 +264,7 @@ export const TOOLS = {
     lootBonusPct: 80,
     buyBronze: 1450,
     craftFeeBronze: 100,
+    repairFeeBronze: 95,
     recipe: { part_diamond_core: 2, part_gold_ingot: 2, part_elder_shaft: 2 }
   },
 
@@ -276,6 +284,7 @@ export const TOOLS = {
     lootBonusPct: 10,
     buyBronze: 50,
     craftFeeBronze: 8,
+    repairFeeBronze: 8,
     recipe: { part_wood_handle: 3 }
   },
   tool_rod_iron: {
@@ -293,6 +302,7 @@ export const TOOLS = {
     lootBonusPct: 25,
     buyBronze: 190,
     craftFeeBronze: 20,
+    repairFeeBronze: 20,
     recipe: { part_iron_ingot: 2, part_hardwood_handle: 2 }
   },
   tool_rod_gold: {
@@ -310,6 +320,7 @@ export const TOOLS = {
     lootBonusPct: 45,
     buyBronze: 580,
     craftFeeBronze: 45,
+    repairFeeBronze: 42,
     recipe: { part_gold_ingot: 2, part_elder_shaft: 2 }
   },
   tool_rod_diamond: {
@@ -327,10 +338,29 @@ export const TOOLS = {
     lootBonusPct: 75,
     buyBronze: 1350,
     craftFeeBronze: 95,
+    repairFeeBronze: 85,
     recipe: { part_diamond_core: 2, part_elder_shaft: 2 }
   },
 
   // ── Espadas (Swords) ────────────────────────────────────────
+  tool_sword_improvised_iron: {
+    id: "tool_sword_improvised_iron",
+    category: "sword",
+    tier: "improvised_iron",
+    rank: 1,
+    emoji: "🗡️",
+    badgeEmoji: "🔩",
+    bladeColor: "#788491",
+    bladeHi: "#b0bec5",
+    i18nKey: "tool.sword_improvised_iron",
+    power: 2,
+    energySave: 0,
+    lootBonusPct: 10,
+    buyBronze: 200,
+    craftFeeBronze: 15,
+    repairFeeBronze: 25,
+    recipe: { part_iron_ingot: 1, part_wood_handle: 2 }
+  },
   tool_sword_iron: {
     id: "tool_sword_iron",
     category: "sword",
@@ -346,6 +376,7 @@ export const TOOLS = {
     lootBonusPct: 20,
     buyBronze: 250,
     craftFeeBronze: 30,
+    repairFeeBronze: 35,
     recipe: { part_iron_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_sword_gold: {
@@ -363,6 +394,7 @@ export const TOOLS = {
     lootBonusPct: 40,
     buyBronze: 700,
     craftFeeBronze: 60,
+    repairFeeBronze: 65,
     recipe: { part_gold_ingot: 3, part_hardwood_handle: 2 }
   },
   tool_sword_diamond: {
@@ -380,10 +412,29 @@ export const TOOLS = {
     lootBonusPct: 70,
     buyBronze: 1600,
     craftFeeBronze: 120,
+    repairFeeBronze: 125,
     recipe: { part_diamond_core: 2, part_gold_ingot: 2, part_elder_shaft: 2 }
   },
 
   // ── Armaduras (Armor) ───────────────────────────────────────
+  tool_armor_improvised_iron: {
+    id: "tool_armor_improvised_iron",
+    category: "armor",
+    tier: "improvised_iron",
+    rank: 1,
+    emoji: "🛡️",
+    badgeEmoji: "🔩",
+    bladeColor: "#636e78",
+    bladeHi: "#9aa8b5",
+    i18nKey: "tool.armor_improvised_iron",
+    power: 2,
+    energySave: 1,
+    lootBonusPct: 8,
+    buyBronze: 500,
+    craftFeeBronze: 20,
+    repairFeeBronze: 45,
+    recipe: { part_iron_ingot: 2, part_copper_head: 1 }
+  },
   tool_armor_iron: {
     id: "tool_armor_iron",
     category: "armor",
@@ -399,6 +450,7 @@ export const TOOLS = {
     lootBonusPct: 15,
     buyBronze: 300,
     craftFeeBronze: 35,
+    repairFeeBronze: 55,
     recipe: { part_iron_ingot: 5 }
   },
   tool_armor_diamond: {
@@ -416,6 +468,7 @@ export const TOOLS = {
     lootBonusPct: 50,
     buyBronze: 1800,
     craftFeeBronze: 140,
+    repairFeeBronze: 150,
     recipe: { part_diamond_core: 3, part_gold_ingot: 3 }
   }
 };
@@ -426,6 +479,61 @@ export const AXE_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "axe");
 export const ROD_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "rod");
 export const SWORD_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "sword");
 export const ARMOR_IDS = TOOL_IDS.filter((id) => TOOLS[id].category === "armor");
+
+export const BLACKSMITH_SHOP_TOOL_IDS = [
+  "tool_pickaxe_wood",
+  "tool_axe_wood",
+  "tool_rod_wood",
+  "tool_sword_improvised_iron",
+  "tool_armor_improvised_iron"
+];
+
+export function isBlacksmithBuyableTool(toolId) {
+  if (!toolId || typeof toolId !== "string") return false;
+  const baseId = toolId.split("--")[0];
+  return BLACKSMITH_SHOP_TOOL_IDS.includes(baseId);
+}
+
+export const REPAIR_RARITY_PCT = {
+  common: 0,
+  uncommon: 5,
+  rare: 12,
+  epic: 20,
+  legendary: 30
+};
+
+export const REPAIR_CLASS_PCT = {
+  D: 0,
+  C: 0,
+  B: 5,
+  A: 10,
+  S: 18,
+  SS: 25
+};
+
+export function calcToolRepairCost(toolId, blacksmithConfig = null) {
+  const parsed = parseToolId(toolId);
+  if (!parsed) return null;
+  const baseSpec = TOOLS[parsed.baseId];
+  if (!baseSpec) return null;
+  const cfgRow = blacksmithConfig?.tools?.[parsed.baseId];
+  const rawBase = cfgRow?.repairFeeBronze !== undefined ? cfgRow.repairFeeBronze : baseSpec.repairFeeBronze;
+  const baseFee = Math.max(1, Math.round(Number(rawBase) || 10));
+  const rarityPct = REPAIR_RARITY_PCT[parsed.rarity] ?? 0;
+  const classPct = REPAIR_CLASS_PCT[parsed.itemClass] ?? 0;
+  const totalPct = rarityPct + classPct;
+  const cost = Math.max(1, Math.round(baseFee * (1 + totalPct / 100)));
+  return {
+    baseId: parsed.baseId,
+    rarity: parsed.rarity,
+    itemClass: parsed.itemClass,
+    baseFee,
+    rarityPct,
+    classPct,
+    totalPct,
+    cost
+  };
+}
 
 export function makeToolVariantId(baseId, rarity = "common", itemClass = "C") {
   if (!TOOLS[baseId]) return baseId;
@@ -631,6 +739,13 @@ export function applyBlacksmithConfig(cfg) {
         const val = Math.max(0, Math.round(Number(row.craftFeeBronze)));
         if (Number.isFinite(val) && target.craftFeeBronze !== val) {
           target.craftFeeBronze = val;
+          changed = true;
+        }
+      }
+      if (row.repairFeeBronze !== undefined) {
+        const val = Math.max(1, Math.round(Number(row.repairFeeBronze)));
+        if (Number.isFinite(val) && target.repairFeeBronze !== val) {
+          target.repairFeeBronze = val;
           changed = true;
         }
       }

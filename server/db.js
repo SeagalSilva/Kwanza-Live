@@ -74,23 +74,25 @@ export function createDefaultBlacksmithConfig() {
       part_diamond_core:    { craftFeeBronze: 60 }
     },
     tools: {
-      tool_pickaxe_wood:    { buyBronze: 60,   craftFeeBronze: 10 },
-      tool_pickaxe_iron:    { buyBronze: 220,  craftFeeBronze: 25 },
-      tool_pickaxe_gold:    { buyBronze: 650,  craftFeeBronze: 55 },
-      tool_pickaxe_diamond: { buyBronze: 1500, craftFeeBronze: 110 },
-      tool_axe_wood:        { buyBronze: 55,   craftFeeBronze: 10 },
-      tool_axe_iron:        { buyBronze: 210,  craftFeeBronze: 20 },
-      tool_axe_gold:        { buyBronze: 620,  craftFeeBronze: 50 },
-      tool_axe_diamond:     { buyBronze: 1450, craftFeeBronze: 100 },
-      tool_rod_wood:        { buyBronze: 50,   craftFeeBronze: 8 },
-      tool_rod_iron:        { buyBronze: 190,  craftFeeBronze: 20 },
-      tool_rod_gold:        { buyBronze: 580,  craftFeeBronze: 45 },
-      tool_rod_diamond:     { buyBronze: 1350, craftFeeBronze: 95 },
-      tool_sword_iron:      { buyBronze: 250,  craftFeeBronze: 30 },
-      tool_sword_gold:      { buyBronze: 700,  craftFeeBronze: 60 },
-      tool_sword_diamond:   { buyBronze: 1600, craftFeeBronze: 120 },
-      tool_armor_iron:      { buyBronze: 300,  craftFeeBronze: 35 },
-      tool_armor_diamond:   { buyBronze: 1800, craftFeeBronze: 140 }
+      tool_pickaxe_wood:          { buyBronze: 60,   craftFeeBronze: 10,  repairFeeBronze: 10 },
+      tool_pickaxe_iron:          { buyBronze: 220,  craftFeeBronze: 25,  repairFeeBronze: 25 },
+      tool_pickaxe_gold:          { buyBronze: 650,  craftFeeBronze: 55,  repairFeeBronze: 50 },
+      tool_pickaxe_diamond:       { buyBronze: 1500, craftFeeBronze: 110, repairFeeBronze: 100 },
+      tool_axe_wood:              { buyBronze: 55,   craftFeeBronze: 10,  repairFeeBronze: 10 },
+      tool_axe_iron:              { buyBronze: 210,  craftFeeBronze: 20,  repairFeeBronze: 22 },
+      tool_axe_gold:              { buyBronze: 620,  craftFeeBronze: 50,  repairFeeBronze: 48 },
+      tool_axe_diamond:           { buyBronze: 1450, craftFeeBronze: 100, repairFeeBronze: 95 },
+      tool_rod_wood:              { buyBronze: 50,   craftFeeBronze: 8,   repairFeeBronze: 8 },
+      tool_rod_iron:              { buyBronze: 190,  craftFeeBronze: 20,  repairFeeBronze: 20 },
+      tool_rod_gold:              { buyBronze: 580,  craftFeeBronze: 45,  repairFeeBronze: 42 },
+      tool_rod_diamond:           { buyBronze: 1350, craftFeeBronze: 95,  repairFeeBronze: 85 },
+      tool_sword_improvised_iron: { buyBronze: 200,  craftFeeBronze: 15,  repairFeeBronze: 25 },
+      tool_sword_iron:            { buyBronze: 250,  craftFeeBronze: 30,  repairFeeBronze: 35 },
+      tool_sword_gold:            { buyBronze: 700,  craftFeeBronze: 60,  repairFeeBronze: 65 },
+      tool_sword_diamond:         { buyBronze: 1600, craftFeeBronze: 120, repairFeeBronze: 125 },
+      tool_armor_improvised_iron: { buyBronze: 500,  craftFeeBronze: 20,  repairFeeBronze: 45 },
+      tool_armor_iron:            { buyBronze: 300,  craftFeeBronze: 35,  repairFeeBronze: 55 },
+      tool_armor_diamond:         { buyBronze: 1800, craftFeeBronze: 140, repairFeeBronze: 150 }
     }
   };
 }
@@ -117,7 +119,10 @@ export function normalizeBlacksmithConfig(loaded) {
     const craftFeeBronze = Number.isFinite(Number(row.craftFeeBronze))
       ? Math.max(0, Math.min(10_000_000, Math.round(Number(row.craftFeeBronze))))
       : d.craftFeeBronze;
-    tools[id] = { buyBronze, craftFeeBronze };
+    const repairFeeBronze = Number.isFinite(Number(row.repairFeeBronze))
+      ? Math.max(1, Math.min(10_000_000, Math.round(Number(row.repairFeeBronze))))
+      : d.repairFeeBronze;
+    tools[id] = { buyBronze, craftFeeBronze, repairFeeBronze };
   }
   return { parts, tools };
 }

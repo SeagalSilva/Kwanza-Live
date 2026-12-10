@@ -27,6 +27,7 @@ export function renderDailyTab(cachedStatus, dailyResetLocalMs) {
     ? t("ws.tierTop", { top: topCount })
     : t("ws.tierRest");
 
+  const poolPct = Number(dp.poolPct) || (dp.ruleTier === "top10pct" ? 11 : dp.ruleTier === "top10" ? 6 : 4);
   const lb = Array.isArray(dp.leaderboard) ? dp.leaderboard : [];
   let lbRowsHtml = "";
   let cutoffShown = false;
@@ -88,7 +89,7 @@ export function renderDailyTab(cachedStatus, dailyResetLocalMs) {
           <span class="money">${money(dp.totalPoints || 0, "pp")}</span>
         </div>
         <div class="ws-kv sep">
-          <span class="muted">🏆 ${esc(t("ws.dailyPoolTotal"))}:</span>
+          <span class="muted">🏆 ${esc(t("ws.dailyPoolTotal", { pct: poolPct }))}:</span>
           <span class="money">${money(dp.poolBronze || 0, "bronze")}</span>
         </div>
         <div class="ws-kv">

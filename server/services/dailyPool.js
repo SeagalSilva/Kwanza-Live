@@ -264,13 +264,26 @@ export function reconcileClientClaimedDailyDates(uid, knownClaimedInput) {
 }
 
 /**
+ * Daily Pool percentage by participant count:
+ * - < 11 players: 4% of total accumulated PP
+ * - 11 to 100 players ("top 10" tier): 6% of total accumulated PP
+ * - > 100 players (101+): 11% of total accumulated PP
+ */
+export function getDailyPoolRate(participantsCount = 0) {
+  const n = Math.max(0, Math.floor(Number(participantsCount) || 0));
+  if (n > 100) return 0.11;
+  if (n >= 11) return 0.06;
+  return 0.04;
+}
+
+/**
  * Pure deterministic Daily Pool payout calculator.
  * Rules:
- * - Pool pot = 4% of total accumulated daily points across all participating players.
+ * - Pool pot = 4% (<11 players), 6% (11-100 players), or 11% (>100 players) of total accumulated daily points.
  * - If participants < 11: each player receives Math.floor(points * 0.04) (requires >= 25 PP for 1 bronze).
- * - If 11 <= participants <= 100: top 10 share the full 4% pool pot weighted by rank
+ * - If 11 <= participants <= 100: top 10 share the 6% pool pot (after 1% baseline for rest), weighted by rank
  *   with a guaranteed 1% floor so Top ranks always earn >= non-top (1%) and remain monotonic by rank.
- * - If participants >= 101: top Math.ceil(N / 100) * 10 (~10%) share the 4% pool pot; rest receive 1%.
+ * - If participants > 100: top Math.ceil(N / 100) * 10 (~10%) share the 11% pool pot; rest receive 1%.
  */
 export function calculateDailyPoolDistribution(dayObj) {
   const rawPlayers = dayObj?.players || {};
@@ -291,12 +304,15 @@ export function calculateDailyPoolDistribution(dayObj) {
 
   const participantsCount = list.length;
   const totalPoints = list.reduce((sum, p) => sum + p.points, 0);
-  const poolBronze = Math.floor(totalPoints * 0.04);
+  const poolRate = getDailyPoolRate(participantsCount);
+  const poolPct = Math.round(poolRate * 100);
+  const poolBronze = Math.floor(totalPoints * poolRate);
 
   if (participantsCount === 0) {
     return {
       participantsCount: 0,
       totalPoints: 0,
+      poolPct,
       poolBronze: 0,
       topCount: 0,
       ruleTier: "under11",
@@ -329,6 +345,7 @@ export function calculateDailyPoolDistribution(dayObj) {
     return {
       participantsCount,
       totalPoints,
+      poolPct,
       poolBronze,
       topCount: participantsCount,
       ruleTier: "under11",
@@ -339,8 +356,8 @@ export function calculateDailyPoolDistribution(dayObj) {
   const ruleTier = participantsCount <= 100 ? "top10" : "top10pct";
   const topCount = participantsCount <= 100 ? 10 : Math.ceil(participantsCount / 100) * 10;
 
-  // Non-top players receive 1% of their points from the 4% pool; Top-N share the remaining pool pot
-  // weighted by rank with a guaranteed 1% floor so Top-N >= Rest and sum(all rewards) === poolBronze.
+  // Non-top players receive 1% of their points from the pool; Top-N share the remaining pool pot
+  // (6% for 11-100 players, 11% for >100 players) weighted by rank with a 1% floor so sum === poolBronze.
   const restRewards = list.slice(topCount).map((p) => Math.floor(p.points * 0.01));
   const restSum = restRewards.reduce((s, r) => s + r, 0);
   const topPoolPot = Math.max(0, poolBronze - restSum);
@@ -385,6 +402,7 @@ export function calculateDailyPoolDistribution(dayObj) {
   return {
     participantsCount,
     totalPoints,
+    poolPct,
     poolBronze,
     topCount,
     ruleTier,
@@ -411,8 +429,8 @@ export function settlePastDailyPools(nowMs = Date.now()) {
     const effectiveSettledAt = Number.isFinite(dayEndedAt) ? Math.min(nowMs, dayEndedAt + 1) : nowMs;
     for (const entry of dist.entries) {
       const user = ensureWorkstationUserRecord(entry.uid);
-      const alreadyHasDate = user.dailyHistory.some((h) => h && h.date === dateKey);
-      if (!alreadyHasDate) {
+      const existingRow = user.dailyHistory.find((h) => h && h.date === dateKey);
+      if (!existingRow) {
         const alreadyClaimedTs = user.claimedDailyDates?.[dateKey] || null;
         const noPayout = entry.rewardBronze <= 0;
         user.dailyHistory.unshift({
@@ -437,6 +455,19 @@ export function settlePastDailyPools(nowMs = Date.now()) {
           }
           user.dailyHistory = kept;
         }
+      } else if (
+        !existingRow.claimed &&
+        !user.claimedDailyDates?.[dateKey] &&
+        entry.points >= (existingRow.points || 0) &&
+        entry.rewardBronze > (existingRow.bronzeEarned || 0)
+      ) {
+        existingRow.rank = entry.rank;
+        existingRow.participantsCount = dist.participantsCount;
+        existingRow.points = entry.points;
+        existingRow.bronzeEarned = entry.rewardBronze;
+        existingRow.inTop = entry.inTop;
+        existingRow.tier = dist.ruleTier;
+        existingRow.settledAt = effectiveSettledAt;
       }
       syncUserDailyClaimable(user, nowMs);
     }
@@ -517,6 +548,7 @@ export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source 
   const amt = Math.floor(Number(points) || 0);
   if (!uid || amt <= 0) return null;
 
+  ensureWorkstationUserRecord(String(uid));
   settlePastDailyPools(nowMs);
   const todayUtc = getUtcDateKey(nowMs);
   if (!dbState.dailyPool.days[todayUtc]) {
@@ -594,6 +626,7 @@ export function getDailyPoolView(uid, nowMs = Date.now(), knownClaimedDates = nu
     topCount: dist.topCount,
     ruleTier: dist.ruleTier,
     totalPoints: dist.totalPoints,
+    poolPct: dist.poolPct,
     poolBronze: dist.poolBronze,
     myPoints: myEntry ? myEntry.points : 0,
     myRank: myEntry ? myEntry.rank : null,

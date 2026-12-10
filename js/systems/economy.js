@@ -4,9 +4,8 @@ import { S, inv, storedInv, bal, equippedTool } from "../state.js";
 import { emit } from "../bus.js";
 import { db, ref, get, set, update, increment } from "../firebase.js";
 import { FREE_SEED_STAY_MS } from "../config.js";
-import { CROPS, MIN_SEED_PACK, applyMarketConfig } from "../data/crops.js";
-import { applyAnimalMarketConfig } from "../data/animals.js";
-import { applyBlacksmithConfig } from "../data/tools.js";
+import { CROPS, MIN_SEED_PACK } from "../data/crops.js";
+import { applyServerMarketIfChanged, getLastMarketUpdatedAt } from "../data/marketSync.js";
 import { getBackpackSpec } from "../data/weight.js";
 import { EXCHANGES, curName } from "../data/currencies.js";
 import { RESOURCES } from "../data/resources.js";
@@ -21,11 +20,24 @@ import { requestCaptchaVerification } from "../ui/modals/captchaModal.js";
 let pendingSeedVisit = null;
 let lastFreeSeedStatus = null;
 let listenersBound = false;
-let lastMarketUpdatedAt = 0;
 const localSellCountCache = new Map();
+
+export { applyServerMarketIfChanged };
 
 function sellCountStorageKey(uid) {
   return `kwanza_gm_sells_${String(uid || "guest")}`;
+}
+
+async function getAuthHeaders(includeJson = false) {
+  const headers = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  try {
+    if (S.user && typeof S.user.getIdToken === "function") {
+      const token = await S.user.getIdToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+  } catch (_) {}
+  return headers;
 }
 
 export function getGameMarketSellCount(uid = S.uid) {
@@ -58,28 +70,6 @@ export function setGameMarketSellCount(uid, count) {
 }
 
 export const getFreeSeedStatus = () => lastFreeSeedStatus;
-
-export function applyServerMarketIfChanged(crops, updatedAt = 0, animals = null, blacksmith = null) {
-  const hasCrops = crops && typeof crops === "object";
-  const hasAnimals = animals && typeof animals === "object";
-  const hasBlacksmith = blacksmith && typeof blacksmith === "object";
-  if (!hasCrops && !hasAnimals && !hasBlacksmith) return false;
-  const incomingTs = Number(updatedAt) || 0;
-  if (incomingTs > 0 && lastMarketUpdatedAt > 0 && incomingTs < lastMarketUpdatedAt) {
-    return false;
-  }
-  if (incomingTs > lastMarketUpdatedAt) {
-    lastMarketUpdatedAt = incomingTs;
-  }
-  const cropsChanged = hasCrops ? applyMarketConfig(crops) : false;
-  const animalsChanged = hasAnimals ? applyAnimalMarketConfig(animals) : false;
-  const blacksmithChanged = hasBlacksmith ? applyBlacksmithConfig(blacksmith) : false;
-  if (cropsChanged || animalsChanged || blacksmithChanged) {
-    emit("marketConfig");
-    return true;
-  }
-  return false;
-}
 
 async function readBestRtdbMarketConfig() {
   if (!S.uid) return null;
@@ -143,19 +133,36 @@ export async function syncMarketConfigFromServer() {
     const serverTs = Number(data?.updatedAt) || 0;
 
     const rtdb = await readBestRtdbMarketConfig();
-    if ((rtdb?.crops || rtdb?.animals || rtdb?.blacksmith) && rtdb.updatedAt > serverTs) {
-      applyServerMarketIfChanged(rtdb.crops, rtdb.updatedAt, rtdb.animals, rtdb.blacksmith);
+    const lastTs = getLastMarketUpdatedAt();
+    const serverHasConfig = !!(data?.crops || data?.animals || data?.blacksmith);
+    const rtdbHasConfig = !!(rtdb?.crops || rtdb?.animals || rtdb?.blacksmith);
+    if (
+      rtdbHasConfig &&
+      (rtdb.updatedAt > serverTs || (serverTs === 0 && !lastTs) || !serverHasConfig)
+    ) {
+      applyServerMarketIfChanged(
+        rtdb.crops,
+        rtdb.updatedAt || lastTs || 1,
+        rtdb.animals,
+        rtdb.blacksmith
+      );
       return true;
     }
-    if (data?.crops || data?.animals || data?.blacksmith) {
+    if (serverHasConfig && (serverTs > 0 || !rtdbHasConfig)) {
       applyServerMarketIfChanged(data.crops, serverTs, data.animals, data.blacksmith);
       return true;
     }
     return !!data?.success;
   } catch (_) {
     const rtdb = await readBestRtdbMarketConfig();
+    const lastTs = getLastMarketUpdatedAt();
     if (rtdb?.crops || rtdb?.animals || rtdb?.blacksmith) {
-      applyServerMarketIfChanged(rtdb.crops, rtdb.updatedAt, rtdb.animals, rtdb.blacksmith);
+      applyServerMarketIfChanged(
+        rtdb.crops,
+        rtdb.updatedAt || lastTs || 1,
+        rtdb.animals,
+        rtdb.blacksmith
+      );
       return true;
     }
     return false;
@@ -436,11 +443,12 @@ async function confirmMarketSell(uid, sellTxId) {
     name: S.profile?.username || "Jogador",
     txId: sellTxId
   });
+  const headers = await getAuthHeaders(true);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch("/api/economy/confirm-sell-crops", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: confirmPayload
       });
       if (res.ok) {
@@ -695,15 +703,6 @@ export async function withdrawMarketStorageItem(itemId, qty = 1) {
   playHarvest();
   toast(t("gm.storageWithdrawnToast", { n: take, item: itemName(itemId) }), "good");
   return true;
-}
-
-async function getAuthHeaders(includeJson = true) {
-  const headers = includeJson ? { "Content-Type": "application/json" } : {};
-  try {
-    const token = await S.user?.getIdToken?.();
-    if (token) headers.Authorization = `Bearer ${token}`;
-  } catch (_) {}
-  return headers;
 }
 
 export async function fetchFaucetPayWithdrawState() {

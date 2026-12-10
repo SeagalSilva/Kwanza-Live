@@ -3,6 +3,16 @@
 // polling fallback whenever SSE is buffered by a proxy or temporarily disconnected.
 import { S } from "../state.js";
 import { on, emit } from "../bus.js";
+import { auth } from "../firebase.js";
+
+async function getAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  try {
+    const token = await auth?.currentUser?.getIdToken?.();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch (_) {}
+  return headers;
+}
 
 let eventSource = null;
 let pollTimer = null;
@@ -85,11 +95,8 @@ export function getHostRestaurantSummary(cityId = currentCity()) {
           waiterTool: snap.waiter.waiterTool || null,
           activeOrderId: snap.waiter.activeOrderId || null,
           dir: snap.waiter.dir || "down",
-          moving: Boolean(snap.waiter.moving),
-          vx: Number(snap.waiter.vx) || 0,
-          vy: Number(snap.waiter.vy) || 0,
-          x: snap.waiter.x,
-          y: snap.waiter.y,
+          taskTimer: Number(snap.waiter.taskTimer) || 0,
+          taskDuration: Number(snap.waiter.taskDuration) || 0,
           action: snap.waiter.action || null,
           bubbleKey: snap.waiter.bubbleKey || null,
           bubbleRemainingMs: snap.waiter.bubbleRemainingMs || 0
@@ -160,8 +167,10 @@ export async function fetchRestaurantLiveSnapshot() {
   const cityId = currentCity();
   liveFetchInFlight = (async () => {
     try {
+      const headers = await getAuthHeaders();
       const res = await fetch(`/api/restaurant/live?cityId=${encodeURIComponent(cityId)}&_t=${Date.now()}`, {
-        cache: "no-store"
+        cache: "no-store",
+        headers
       });
       if (!res.ok) return null;
       const data = await res.json().catch(() => null);
@@ -325,19 +334,21 @@ export function stopRestaurantSync() {
   latestHostSummaryAt = 0;
 }
 
-export async function notifyRestaurantSit({ tableId, seatIdx, orderId = null }) {
+export async function notifyRestaurantSit({ tableId, seatIdx, orderId = null, orderToken = null }) {
   if (!S.uid) return { ok: true, localOnly: true };
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/restaurant/sit", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         uid: S.uid,
         name: S.profile?.username || "Jogador",
         cityId: currentCity(),
         tableId,
         seatIdx,
-        orderId
+        orderId,
+        orderToken
       })
     });
     const data = await res.json().catch(() => ({}));
@@ -366,9 +377,10 @@ export async function notifyRestaurantSit({ tableId, seatIdx, orderId = null }) 
 export async function notifyRestaurantStand() {
   if (!S.uid) return { ok: true };
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/restaurant/stand", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         uid: S.uid,
         cityId: currentCity()
@@ -385,10 +397,13 @@ export async function notifyRestaurantStand() {
 export async function notifyRestaurantLeave({ keepalive = false } = {}) {
   if (!S.uid) return { ok: true };
   try {
+    const headers = keepalive
+      ? { "Content-Type": "application/json" }
+      : await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/restaurant/leave", {
       method: "POST",
       keepalive: Boolean(keepalive),
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         uid: S.uid,
         cityId: currentCity()
@@ -405,9 +420,10 @@ export async function notifyRestaurantLeave({ keepalive = false } = {}) {
 export async function notifyAckOrderComplete(orderId) {
   if (!S.uid || !orderId) return { ok: false };
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/restaurant/ack-complete", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         uid: S.uid,
         cityId: currentCity(),

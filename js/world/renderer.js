@@ -25,7 +25,7 @@ import { drawCropVisual } from "./cropVisuals.js";
 import { drawActionEffects, getActivePlayerAction } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { buildWeightedBillboardPlaylist, formatRemainingAdDuration, getActiveBillboardAds, BILLBOARD_AD_ROTATION_SECONDS, getBillboardTheme, getBillboardAdEmoji, getBillboardDesign } from "../data/billboard.js";
-import { itemIcon, itemName } from "../data/items.js";
+import { itemEmoji, itemName } from "../data/items.js";
 import { hash2 } from "../utils.js";
 import { drawTutorialCanvasGuidance } from "../ui/tutorial.js";
 import { hostNow } from "../systems/hostSync.js";
@@ -428,7 +428,7 @@ function drawCentralBillboardOverhead(ctx, sign, time, focused) {
     // Main scrolling bold headline with custom item/theme icon, text and referenced item
     const curSymbolStr = (c) => c === "gold" ? "🥇" : (c === "silver" ? "🥈" : "🥉");
     const refSnippet = activeAd.reference
-      ? ` · 📦 ${itemIcon(activeAd.reference.item)} ${itemName(activeAd.reference.item)} ×${activeAd.reference.qty} (${activeAd.reference.price} ${curSymbolStr(activeAd.reference.currency)})`
+      ? ` · 📦 ${itemEmoji(activeAd.reference.item)} ${itemName(activeAd.reference.item)} ×${activeAd.reference.qty} (${activeAd.reference.price} ${curSymbolStr(activeAd.reference.currency)})`
       : "";
     const msg = `${isPriority ? "🌟 " : ""}${adEmoji} ${activeAd.text}${refSnippet}`;
     ctx.font = `800 12px ${UI_FONT}`;

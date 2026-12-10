@@ -315,10 +315,11 @@ const PART_SVGS = {
 
 // ── Tools (Pickaxes & Axes) ───────────────────────────────────
 const TIER_PALETTE = {
-  wood:    { main: "#b57a44", hi: "#e8be8c", dark: "#4f2c12", handle: "#87542a" },
-  iron:    { main: "#9aa8b5", hi: "#eef5fc", dark: "#2a323b", handle: "#7a4722" },
-  gold:    { main: "#f5c518", hi: "#fff4ad", dark: "#694800", handle: "#7d2b22" },
-  diamond: { main: "#1cd4f2", hi: "#c7fbff", dark: "#074b5e", handle: "#285e4e" }
+  wood:            { main: "#b57a44", hi: "#e8be8c", dark: "#4f2c12", handle: "#87542a" },
+  improvised_iron: { main: "#727e8a", hi: "#b4c0cc", dark: "#222830", handle: "#87542a" },
+  iron:            { main: "#9aa8b5", hi: "#eef5fc", dark: "#2a323b", handle: "#7a4722" },
+  gold:            { main: "#f5c518", hi: "#fff4ad", dark: "#694800", handle: "#7d2b22" },
+  diamond:         { main: "#1cd4f2", hi: "#c7fbff", dark: "#074b5e", handle: "#285e4e" }
 };
 
 export function svgToolIcon(category, tier) {

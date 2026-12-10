@@ -3,6 +3,7 @@ import { dbState, saveDb } from "../db.js";
 
 const TIER_BASE_DURABILITY = {
   wood: 50,
+  improvised_iron: 85,
   iron: 120,
   gold: 180,
   diamond: 300

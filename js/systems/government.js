@@ -153,8 +153,17 @@ function canonicalMapSignature(cityId, activeMap, customLands) {
 async function reconcileGovStateWithRtdb(serverData) {
   if (!S.uid || !serverData || typeof serverData !== "object") return serverData;
   const rtdbSnap = await readBestRtdbGovState();
-  if (rtdbSnap?.marketConfig && typeof rtdbSnap.marketConfig === "object") {
-    applyServerMarketIfChanged(rtdbSnap.marketConfig, rtdbSnap.marketUpdatedAt);
+  if (
+    (rtdbSnap?.marketConfig && typeof rtdbSnap.marketConfig === "object") ||
+    (rtdbSnap?.animalMarketConfig && typeof rtdbSnap.animalMarketConfig === "object") ||
+    (rtdbSnap?.blacksmithConfig && typeof rtdbSnap.blacksmithConfig === "object")
+  ) {
+    applyServerMarketIfChanged(
+      rtdbSnap.marketConfig,
+      rtdbSnap.marketUpdatedAt,
+      rtdbSnap.animalMarketConfig,
+      rtdbSnap.blacksmithConfig
+    );
   }
   const serverMapTs = getEffectiveMapTs(serverData);
   const rtdbMapTs = getEffectiveMapTs(rtdbSnap);

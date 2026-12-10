@@ -9,6 +9,7 @@ import {
   canCraftPart,
   getToolSpec,
   canCraftTool,
+  isBlacksmithBuyableTool,
   makePartVariantId,
   makeToolVariantId,
   resolvePartConsumption
@@ -19,6 +20,7 @@ import {
   computeAssembledToolRarity,
   computeAssembledToolClass
 } from "../data/skills.js";
+import { itemName } from "../data/items.js";
 import { getPlayerSkillSummary, buildSkillXpUpdate } from "./skills.js";
 import { t } from "../i18n.js";
 import { toast } from "../ui/toast.js";
@@ -170,27 +172,62 @@ export async function craftTool(toolId, { minigameScore = 50, chosenVariants = n
   return { ok: false };
 }
 
+async function getAuthHeaders(includeJson = true) {
+  const headers = includeJson ? { "Content-Type": "application/json" } : {};
+  try {
+    const token = await S.user?.getIdToken?.();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch (_) {}
+  return headers;
+}
+
 export async function buyTool(toolId) {
   const spec = getToolSpec(toolId);
   if (!spec || !S.uid) return false;
+  if (!isBlacksmithBuyableTool(spec.baseId)) {
+    toast(t("smith.shopItemUnavailable"), "bad");
+    return false;
+  }
 
   if (bal("bronze") < spec.buyBronze) {
     toast(t("msg.notEnough"), "bad");
     return false;
   }
 
-  const updates = {
-    [savePath(S.uid, "wallet/bronze")]: increment(-spec.buyBronze),
-    [savePath(S.uid, `inv/${spec.baseId}`)]: increment(1)
-  };
+  try {
+    const headers = await getAuthHeaders(true);
+    const res = await fetch("/api/economy/buy-tool", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ uid: S.uid, toolId: spec.baseId })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.allowed) {
+      toast(data.error || t("msg.notEnough"), "bad");
+      return false;
+    }
 
-  const ok = await commit(updates);
-  if (ok) {
+    if (!S.save) S.save = {};
+    if (!S.save.wallet) S.save.wallet = {};
+    if (!S.save.inv) S.save.inv = {};
+    if (Number.isFinite(Number(data.newBronze))) {
+      S.save.wallet.bronze = Number(data.newBronze);
+    } else {
+      S.save.wallet.bronze = Math.max(0, bal("bronze") - spec.buyBronze);
+    }
+    if (Number.isFinite(Number(data.newQty))) {
+      S.save.inv[spec.baseId] = Number(data.newQty);
+    } else {
+      S.save.inv[spec.baseId] = inv(spec.baseId) + 1;
+    }
     emit("save");
     playCoin();
     toast(t("smith.boughtSuccess", { tool: t(spec.i18nKey) }), "good");
+    return true;
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
   }
-  return ok;
 }
 
 const VALID_TOOL_CATEGORIES = new Set(["pickaxe", "axe", "rod", "sword", "armor", "backpack"]);
@@ -265,22 +302,35 @@ export async function fetchToolDurabilityMap() {
 
 export async function repairToolAction(toolId) {
   if (!S.uid || !toolId) return false;
+  if (S.room !== "blacksmith") {
+    toast(t("smith.repairMustVisitBlacksmith"), "bad");
+    return false;
+  }
   try {
+    const headers = await getAuthHeaders(true);
     const res = await fetch("/api/durability/repair", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid: S.uid, toolId })
+      headers,
+      body: JSON.stringify({ uid: S.uid, toolId, location: S.room })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.allowed) {
       toast(data.error || t("msg.notEnough"), "bad");
       return false;
     }
-    toast("Ferramenta reparada com sucesso!", "good");
+    if (!S.save) S.save = {};
+    if (!S.save.wallet) S.save.wallet = {};
+    if (Number.isFinite(Number(data.newBronze))) {
+      S.save.wallet.bronze = Number(data.newBronze);
+    } else if (Number.isFinite(Number(data.wallet?.bronze))) {
+      S.save.wallet.bronze = Number(data.wallet.bronze);
+    }
+    playAnvilForge();
+    toast(t("smith.repairSuccess", { tool: itemName(toolId), cost: data.repairCost ?? 0 }), "good");
     emit("save");
     return true;
   } catch (_) {
-    toast("Erro ao reparar ferramenta.", "bad");
+    toast(t("msg.error"), "bad");
     return false;
   }
 }

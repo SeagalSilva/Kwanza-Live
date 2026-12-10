@@ -47,11 +47,11 @@ export function createWorkstationRouter({
 
     if (auth.idToken) {
       await Promise.all([
-        hydrateUserPoolFromFirebase(uid, auth.idToken),
-        syncAllPlayersPoolFromFirebase(auth.idToken)
+        hydrateUserPoolFromFirebase(uid, auth.idToken, { deferSettle: true }),
+        syncAllPlayersPoolFromFirebase(auth.idToken, { deferSettle: true })
       ]);
     } else {
-      await syncAllPlayersPoolFromFirebase("");
+      await syncAllPlayersPoolFromFirebase("", { deferSettle: true });
     }
 
     const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(uid, name, knownShiftCycles);
@@ -60,8 +60,8 @@ export function createWorkstationRouter({
     const dailyPool = getDailyPoolView(uid, now, knownDailyDates);
 
     if (auth.idToken) {
-      // Persist settled snapshot in background so newly settled offline/boundary rewards and public board stay synced
-      persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
+      // Persist settled snapshot so newly settled offline/boundary rewards and public board stay synced for delayed collection
+      await persistUserPoolToFirebase(uid, auth.idToken).catch(() => {});
     }
 
     res.json({

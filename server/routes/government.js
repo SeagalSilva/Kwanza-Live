@@ -154,9 +154,20 @@ async function maybeHydrateFromRtdb(req) {
   }
 
   const rtdbMarketTs = Number(rtdbGov.marketUpdatedAt) || 0;
-  if (rtdbGov.marketConfig && typeof rtdbGov.marketConfig === "object" && rtdbMarketTs > (Number(dbState.marketUpdatedAt) || 0)) {
-    const { normalizeMarketConfig } = await import("../db.js");
-    dbState.marketConfig = normalizeMarketConfig(rtdbGov.marketConfig);
+  if (
+    (rtdbGov.marketConfig || rtdbGov.animalMarketConfig || rtdbGov.blacksmithConfig) &&
+    rtdbMarketTs > (Number(dbState.marketUpdatedAt) || 0)
+  ) {
+    const { normalizeMarketConfig, normalizeAnimalMarketConfig, normalizeBlacksmithConfig } = await import("../db.js");
+    if (rtdbGov.marketConfig && typeof rtdbGov.marketConfig === "object") {
+      dbState.marketConfig = normalizeMarketConfig(rtdbGov.marketConfig);
+    }
+    if (rtdbGov.animalMarketConfig && typeof rtdbGov.animalMarketConfig === "object") {
+      dbState.animalMarketConfig = normalizeAnimalMarketConfig(rtdbGov.animalMarketConfig);
+    }
+    if (rtdbGov.blacksmithConfig && typeof rtdbGov.blacksmithConfig === "object") {
+      dbState.blacksmithConfig = normalizeBlacksmithConfig(rtdbGov.blacksmithConfig);
+    }
     dbState.marketUpdatedAt = rtdbMarketTs;
     dirty = true;
   }

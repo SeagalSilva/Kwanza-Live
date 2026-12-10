@@ -354,7 +354,7 @@ function summarizeRestaurantKey(rs) {
   if (!rs || typeof rs !== "object") return "none";
   const w = rs.waiter;
   const wKey = w
-    ? `${w.location}:${w.state}:${w.subPhase || ""}:${Math.round((Number(w.x) || 0) * 10)},${Math.round((Number(w.y) || 0) * 10)}:${w.dir || ""}:${w.moving ? 1 : 0}:${w.waiterTray || ""}:${w.waiterTool || ""}:${w.activeOrderId || ""}`
+    ? `${w.location || "restaurant"}:${w.state || "idle"}:${w.subPhase || ""}:${w.waiterTray || ""}:${w.waiterTool || ""}:${w.activeOrderId || ""}:${w.targetTableId || ""}:${w.targetSeatIdx ?? ""}:${w.bubbleKey || ""}:${w.action?.kind || ""}`
     : "nw";
   const sKey = Array.isArray(rs.seats)
     ? rs.seats.map((s) => `${s.tableId}:${s.seatIdx}:${s.occupied ? 1 : 0}:${s.orderFoodEmoji || ""}:${s.plate || ""}:${s.dirty ? 1 : 0}`).join(",")

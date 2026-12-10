@@ -123,9 +123,11 @@ const TOOL_WEIGHTS_KG = {
   tool_rod_iron: 1.5,
   tool_rod_gold: 1.6,
   tool_rod_diamond: 1.2,
+  tool_sword_improvised_iron: 1.8,
   tool_sword_iron: 2.1,
   tool_sword_gold: 2.6,
   tool_sword_diamond: 1.9,
+  tool_armor_improvised_iron: 4.4,
   tool_armor_iron: 5.5,
   tool_armor_diamond: 4.5
 };

@@ -371,6 +371,7 @@ export function enterMarketRoom(me, exitEditFn) {
   me.pending = null;
   playEnterBuilding();
   toast(t("place.bazaar"), "good");
+  checkAndTriggerRoomTutorial("market");
 }
 
 export function exitMarketRoom(me, exitBuilding) {

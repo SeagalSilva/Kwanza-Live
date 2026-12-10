@@ -99,8 +99,31 @@ test("getDailyPoolView returns all participants in both top10 and top10pct tiers
     dbState.workstationUsers = {};
     dbState.dailyPool.days[todayKey] = { settled: false, players: {} };
 
-    // 25 participants -> top10 tier (previously truncated at 15)
-    for (let i = 1; i <= 25; i++) {
+    // 10 participants (< 11) -> under11 tier, 4% accumulated pool
+    for (let i = 1; i <= 10; i++) {
+      const uid = `__test_daily_rank_${i}_${now}`;
+      createdUids.push(uid);
+      recordDailyPoints(uid, `DailyPlayer_${i}`, (300 - i) * 10, now + i, "earned");
+    }
+
+    const view10 = getDailyPoolView(createdUids[9], now + 20);
+    assert.equal(view10.participantsCount, 10);
+    assert.equal(view10.ruleTier, "under11");
+    assert.equal(view10.poolPct, 4);
+    assert.equal(view10.poolBronze, Math.floor(view10.totalPoints * 0.04));
+
+    // 11th participant -> crosses into top10 tier, 6% accumulated pool
+    const uid11 = `__test_daily_rank_11_${now}`;
+    createdUids.push(uid11);
+    recordDailyPoints(uid11, "DailyPlayer_11", (300 - 11) * 10, now + 11, "earned");
+    const view11 = getDailyPoolView(uid11, now + 25);
+    assert.equal(view11.participantsCount, 11);
+    assert.equal(view11.ruleTier, "top10");
+    assert.equal(view11.poolPct, 6);
+    assert.equal(view11.poolBronze, Math.floor(view11.totalPoints * 0.06));
+
+    // 25 participants -> top10 tier, 6% accumulated pool
+    for (let i = 12; i <= 25; i++) {
       const uid = `__test_daily_rank_${i}_${now}`;
       createdUids.push(uid);
       recordDailyPoints(uid, `DailyPlayer_${i}`, (300 - i) * 10, now + i, "earned");
@@ -109,6 +132,8 @@ test("getDailyPoolView returns all participants in both top10 and top10pct tiers
     const view25 = getDailyPoolView(createdUids[24], now + 50);
     assert.equal(view25.participantsCount, 25);
     assert.equal(view25.ruleTier, "top10");
+    assert.equal(view25.poolPct, 6);
+    assert.equal(view25.poolBronze, Math.floor(view25.totalPoints * 0.06));
     assert.equal(view25.topCount, 10);
     assert.equal(view25.leaderboard.length, 25, "All 25 daily participants must appear without truncation");
     assert.equal(view25.myRank, 25);
@@ -116,10 +141,22 @@ test("getDailyPoolView returns all participants in both top10 and top10pct tiers
     assert.equal(view25.leaderboard[9].inTop, true);
     assert.equal(view25.leaderboard[10].inTop, false);
     const sum25 = view25.leaderboard.reduce((s, r) => s + r.estimatedBronze, 0);
-    assert.equal(sum25, view25.poolBronze, "Sum of all 25 daily estimated rewards must match poolBronze");
+    assert.equal(sum25, view25.poolBronze, "Sum of all 25 daily estimated rewards must match 6% poolBronze");
 
-    // Add 80 more participants -> 105 total -> top10pct tier (topCount = 20, previously truncated at 20..50)
-    for (let i = 26; i <= 105; i++) {
+    // 100 participants -> still top10 tier, 6% accumulated pool
+    for (let i = 26; i <= 100; i++) {
+      const uid = `__test_daily_rank_${i}_${now}`;
+      createdUids.push(uid);
+      recordDailyPoints(uid, `DailyPlayer_${i}`, (300 - i) * 10, now + i, "earned");
+    }
+    const view100 = getDailyPoolView(createdUids[99], now + 150);
+    assert.equal(view100.participantsCount, 100);
+    assert.equal(view100.ruleTier, "top10");
+    assert.equal(view100.poolPct, 6);
+    assert.equal(view100.poolBronze, Math.floor(view100.totalPoints * 0.06));
+
+    // Add 5 more participants -> 105 total (> 100) -> top10pct tier, 11% accumulated pool
+    for (let i = 101; i <= 105; i++) {
       const uid = `__test_daily_rank_${i}_${now}`;
       createdUids.push(uid);
       recordDailyPoints(uid, `DailyPlayer_${i}`, (300 - i) * 10, now + i, "earned");
@@ -128,6 +165,8 @@ test("getDailyPoolView returns all participants in both top10 and top10pct tiers
     const view105 = getDailyPoolView(createdUids[104], now + 200);
     assert.equal(view105.participantsCount, 105);
     assert.equal(view105.ruleTier, "top10pct");
+    assert.equal(view105.poolPct, 11);
+    assert.equal(view105.poolBronze, Math.floor(view105.totalPoints * 0.11));
     assert.equal(view105.topCount, 20);
     assert.equal(view105.leaderboard.length, 105, "All 105 daily participants must appear without 50-row cap");
     assert.equal(view105.myRank, 105);
@@ -138,7 +177,7 @@ test("getDailyPoolView returns all participants in both top10 and top10pct tiers
       assert.equal(view105.leaderboard[idx].rank, idx + 1, "Daily ranks must be strictly sequential 1..105");
     }
     const sum105 = view105.leaderboard.reduce((s, r) => s + r.estimatedBronze, 0);
-    assert.equal(sum105, view105.poolBronze, "Sum of all 105 daily estimated rewards must match poolBronze");
+    assert.equal(sum105, view105.poolBronze, "Sum of all 105 daily estimated rewards must match 11% poolBronze");
   } finally {
     dbState.workstationUsers = prevUsers;
     if (prevDay) {

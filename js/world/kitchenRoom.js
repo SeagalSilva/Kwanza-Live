@@ -16,6 +16,7 @@ import { drawGroundDrops } from "./groundDropVisuals.js";
 import { triggerPlayerAction, getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 import { RESTAURANT_KITCHEN_DOOR } from "./restaurantLayout.js";
 import { forceRestaurantSyncNow } from "../systems/restaurantSync.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 export const KITCHEN_W = 18;
 export const KITCHEN_H = 14;
@@ -100,6 +101,7 @@ export function enterKitchenRoom(me, exitEditFn) {
   me.pending = null;
   playEnterBuilding();
   if (typeof document !== "undefined") toast(t("kitchen.welcomeRoom"), "good", 4400);
+  checkAndTriggerRoomTutorial("kitchen");
 }
 
 export function exitKitchenToRestaurant(me) {

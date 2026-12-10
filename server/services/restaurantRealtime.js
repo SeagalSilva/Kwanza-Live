@@ -308,7 +308,7 @@ function startWaiterServingOrder(city, order, nowMs, worldMap) {
   w.outdoorTarget = null;
 
   if (w.location !== "restaurant") {
-    // Walk back indoors along the real-time road path before walking to the table
+    // Walk back indoors cleanly along the road path without trapping seated diners outdoors for long
     const front = getRestaurantBuildingFront(worldMap);
     const backPath = buildWorldPathWaypoints(w.x, w.y, front.x, front.y, "up", worldMap);
     w.subPhase = "returning_inside";
@@ -316,7 +316,7 @@ function startWaiterServingOrder(city, order, nowMs, worldMap) {
       ...backPath,
       { location: "restaurant", x: RESTAURANT_SPAWN.x, y: 14.6 }
     ];
-    w.maxRouteSec = computeRouteBudgetSec(w.x, w.y, backPath, 5.2);
+    w.maxRouteSec = Math.min(18, computeRouteBudgetSec(w.x, w.y, backPath, 6.5));
     setWaiterBubble(w, "rest.waiterOrderBubble", 2400, nowMs);
   } else {
     w.subPhase = "walk";
@@ -496,8 +496,8 @@ function stepCity(city, dt, nowMs) {
       w.moving = false;
       changed = true;
       city.version += 1;
-    } else if (active.servingStartedAt > 0 && nowMs - active.servingStartedAt > 105_000) {
-      // Safety net: force-deliver meal if delivery somehow took > 105s (large custom maps included)
+    } else if (active.servingStartedAt > 0 && nowMs - active.servingStartedAt > 35_000) {
+      // Safety net: force-deliver meal if delivery somehow took > 35s
       if (w.location !== "restaurant") {
         w.location = "restaurant";
         w.x = RESTAURANT_SPAWN.x;
@@ -573,7 +573,12 @@ function stepCity(city, dt, nowMs) {
       return true;
     }
     if (w.subPhase === "returning_inside") {
-      if (followWaypoints(w, dt, 5.2)) {
+      w.routeElapsedSec = (w.routeElapsedSec || 0) + dt;
+      if ((w.routeElapsedSec || 0) > (w.maxRouteSec || 18) || followWaypoints(w, dt, 6.5)) {
+        w.location = "restaurant";
+        w.x = RESTAURANT_SPAWN.x;
+        w.y = 14.6;
+        w.waypoints = [];
         w.subPhase = "walk";
       }
       return true;
@@ -1187,6 +1192,7 @@ export function sitPlayerAtSeat({
   tableId,
   seatIdx,
   orderId = null,
+  orderFallback = null,
   nowMs = Date.now()
 }) {
   const city = advanceRestaurantCity(cityId, nowMs);
@@ -1222,6 +1228,29 @@ export function sitPlayerAtSeat({
   let order = orderId ? city.orders[String(orderId)] : null;
   if (!order || order.uid !== cleanUid) {
     order = active;
+  }
+  // If worker missed the in-memory paid order (e.g., multi-instance / restart), restore from signed orderFallback
+  if ((!order || order.uid !== cleanUid) && orderId && orderFallback && orderFallback.uid === cleanUid && orderFallback.orderId === String(orderId)) {
+    order = {
+      id: String(orderId),
+      uid: cleanUid,
+      playerName: String(playerName || orderFallback.playerName || "Jogador").slice(0, 32),
+      foodId: String(orderFallback.foodId || "bread"),
+      foodEmoji: String(orderFallback.foodEmoji || "🍲"),
+      foodName: String(orderFallback.foodName || "Comida").slice(0, 48),
+      energyGain: Math.max(1, Number(orderFallback.energyGain) || 25),
+      stage: "choose_seat",
+      tableId: null,
+      seatIdx: null,
+      createdAt: Number(orderFallback.createdAt) || nowMs,
+      seatedAt: 0,
+      kitchenRemaining: ORDER_PREP_SECONDS,
+      eatTimer: 0,
+      eatDuration: EAT_DURATION_SECONDS,
+      completedAt: 0,
+      rewardAcked: false
+    };
+    city.orders[order.id] = order;
   }
   if (orderId && (!order || order.stage === "cancelled" || order.stage === "completed")) {
     return {
@@ -1372,7 +1401,10 @@ export function ackCompletedOrder({ cityId, uid, orderId, nowMs = Date.now() }) 
   const city = advanceRestaurantCity(cityId, nowMs);
   const cleanUid = String(uid || "");
   const order = city.orders[String(orderId || "")];
-  if (!order || order.uid !== cleanUid) {
+  if (!order) {
+    return { ok: true, alreadyAcked: true, energyGain: 0 };
+  }
+  if (order.uid !== cleanUid) {
     return { ok: false, status: 404, error: "Pedido não encontrado" };
   }
   order.rewardAcked = true;

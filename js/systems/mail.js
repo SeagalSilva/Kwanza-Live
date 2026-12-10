@@ -268,6 +268,8 @@ export async function sendGiftMail(recipientQuery, bronzeAmount, message) {
         }), "bad", 4500);
       } else if (data.errorCode === "RECIPIENT_NOT_FOUND") {
         toast(t("mail.giftRecipientNotFound", { name: cleanRecipient }), "bad", 4500);
+      } else if (data.errorCode === "SELF_GIFT") {
+        toast(t("mail.giftSelfError"), "bad", 4500);
       } else {
         toast(data.error || t("mail.giftError"), "bad");
       }
@@ -287,19 +289,25 @@ export async function sendGiftMail(recipientQuery, bronzeAmount, message) {
   }
 }
 
-export async function markMailRead(mailId) {
-  if (!S.uid || !mailId) return;
+export async function markMailRead(mailId, { emitEvent = true } = {}) {
+  if (!S.uid || !mailId) return false;
   const m = mailState.mails.find((x) => x.id === mailId);
   if (m && !m.read) {
     m.read = true;
     mailState.unreadCount = mailState.mails.filter((x) => !x.read || (x.reward && !x.claimed)).length;
-    fetch("/api/mail/mark-read", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid: S.uid, mailId })
-    }).catch(() => {});
-    emit("mail", mailState);
+    getAuthHeaders(true)
+      .then((headers) =>
+        fetch("/api/mail/mark-read", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ uid: S.uid, mailId })
+        })
+      )
+      .catch(() => {});
+    if (emitEvent) emit("mail", mailState);
+    return true;
   }
+  return false;
 }
 
 export function startMailSync() {

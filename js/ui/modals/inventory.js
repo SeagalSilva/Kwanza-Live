@@ -20,9 +20,10 @@ import {
   getEncumbranceState
 } from "../../data/weight.js";
 import { CHAR_DIRS, drawCharacter } from "../../world/character.js";
-import { equipTool, unequipTool, fetchToolDurabilityMap, repairToolAction } from "../../systems/blacksmith.js";
+import { equipTool, unequipTool, fetchToolDurabilityMap } from "../../systems/blacksmith.js";
 import { getPlayerSkillSummary } from "../../systems/skills.js";
 import { dropItemToGround } from "../../systems/groundDrops.js";
+import { toast } from "../toast.js";
 import { openModal } from "../modal.js";
 
 const EQUIP_SLOTS = [
@@ -285,7 +286,7 @@ export function openInventory() {
               </div>
               <div class="inv-card-actions">
                 <div class="inv-gear-btns">
-                  <button class="btn small alt" data-repair="${esc(itemId)}" type="button" title="${esc(t("inv.repairTitle"))}">🛠️</button>
+                  <button class="btn small alt" data-repair-hint="${esc(itemId)}" type="button" title="${esc(t("smith.repairVisitHint"))}">🛠️</button>
                   ${isEq
                     ? `<button class="btn small gold" data-uneq="${esc(spec.category)}" type="button">★ ${esc(t("inv.equipped"))}</button>`
                     : `<button class="btn small" data-eq="${esc(itemId)}" type="button">${esc(t("inv.equip"))}</button>`}
@@ -504,16 +505,9 @@ export function openInventory() {
         const b = e.target.closest("[data-sel]");
         if (b) { selectSeed(b.dataset.sel); return; }
 
-        const repair = e.target.closest("[data-repair]");
-        if (repair && !repair.disabled) {
-          repair.disabled = true;
-          try {
-            const ok = await repairToolAction(repair.dataset.repair);
-            if (ok) cachedDurabilityMap = null;
-          } finally {
-            if (repair.isConnected) repair.disabled = false;
-          }
-          api.repaint();
+        const repairHint = e.target.closest("[data-repair-hint]");
+        if (repairHint) {
+          toast(t("smith.repairMustVisitBlacksmith"), "info", 4200);
           return;
         }
 

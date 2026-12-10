@@ -12,11 +12,18 @@ import {
   ROD_IDS,
   SWORD_IDS,
   ARMOR_IDS,
+  BLACKSMITH_SHOP_TOOL_IDS,
+  isBlacksmithBuyableTool,
+  calcToolRepairCost,
   getToolSpec,
   getBestOwnedTool,
   getEffectiveActionStats,
   canCraftTool
 } from "../js/data/tools.js";
+import express from "express";
+import { createEconomyRouter } from "../server/routes/economy.js";
+import { createDurabilityRouter } from "../server/routes/durabilityRoutes.js";
+import { dbState } from "../server/db.js";
 import { parseItem, itemIcon, itemEmoji, ALL_ITEM_IDS, seedId, cropItemId } from "../js/data/items.js";
 import { RESOURCES, RESOURCE_IDS } from "../js/data/resources.js";
 import { CROP_IDS } from "../js/data/crops.js";
@@ -65,9 +72,11 @@ test("tool catalog defines pickaxes, axes, fishing rods, swords, and armors asse
   assert.equal(PICKAXE_IDS.length, 4);
   assert.equal(AXE_IDS.length, 4);
   assert.equal(ROD_IDS.length, 4);
-  assert.equal(SWORD_IDS.length, 3);
-  assert.equal(ARMOR_IDS.length, 2);
-  assert.equal(TOOL_IDS.length, 17);
+  assert.equal(SWORD_IDS.length, 4);
+  assert.equal(ARMOR_IDS.length, 3);
+  assert.equal(TOOL_IDS.length, 19);
+  assert.equal(TOOLS.tool_sword_improvised_iron.buyBronze, 200);
+  assert.equal(TOOLS.tool_armor_improvised_iron.buyBronze, 500);
 
   for (const id of TOOL_IDS) {
     const spec = TOOLS[id];
@@ -113,10 +122,11 @@ test("getToolSpec, getPartSpec, getBestOwnedTool, getEffectiveActionStats, and c
   assert.equal(diamondStats.energyCost, 1);
   assert.equal(diamondStats.lootBonusPct, 80);
 
-  // Two-step assembly check using forged parts (+50% crafting quantities)
-  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 2 }, 20), false);
-  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 3 }, 5), false);
-  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 3 }, 10), true);
+  // Two-step assembly check: Picareta de Madeira requires Ponta Afiada de Cobre + Cabos de Madeira
+  assert.equal(canCraftTool("tool_pickaxe_wood", { part_wood_handle: 3 }, 20), false);
+  assert.equal(canCraftTool("tool_pickaxe_wood", { part_copper_head: 1, part_wood_handle: 1 }, 20), false);
+  assert.equal(canCraftTool("tool_pickaxe_wood", { part_copper_head: 1, part_wood_handle: 2 }, 5), false);
+  assert.equal(canCraftTool("tool_pickaxe_wood", { part_copper_head: 1, part_wood_handle: 2 }, 10), true);
   assert.equal(canCraftTool("tool_axe_iron", { part_iron_ingot: 2, part_hardwood_handle: 1 }, 20), false);
   assert.equal(canCraftTool("tool_axe_iron", { part_iron_ingot: 3, part_hardwood_handle: 2 }, 20), true);
 });
@@ -199,4 +209,155 @@ test("Blacksmith building is present in default world layout and server city map
 
   const city = createDefaultCityMap();
   assert.deepEqual(city.buildings.blacksmith, { x: 2, y: 12 });
+});
+
+async function startTestRouter(router, mountPath) {
+  const app = express();
+  app.use(express.json());
+  app.use(mountPath, router);
+  const srv = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  return {
+    url: `http://127.0.0.1:${srv.address().port}${mountPath}`,
+    close: () => new Promise((r) => srv.close(r))
+  };
+}
+
+test("Blacksmith shop restricts direct purchases to 5 allowed items and calculates rarity/class repair costs", () => {
+  assert.deepEqual(BLACKSMITH_SHOP_TOOL_IDS, [
+    "tool_pickaxe_wood",
+    "tool_axe_wood",
+    "tool_rod_wood",
+    "tool_sword_improvised_iron",
+    "tool_armor_improvised_iron"
+  ]);
+  for (const id of BLACKSMITH_SHOP_TOOL_IDS) {
+    assert.equal(isBlacksmithBuyableTool(id), true, `${id} must be buyable`);
+  }
+  for (const blocked of ["tool_pickaxe_iron", "tool_axe_gold", "tool_rod_diamond", "tool_sword_iron", "tool_armor_iron"]) {
+    assert.equal(isBlacksmithBuyableTool(blocked), false, `${blocked} must NOT be buyable`);
+  }
+
+  const adminBsCfg = {
+    tools: {
+      tool_sword_improvised_iron: { repairFeeBronze: 100 }
+    }
+  };
+  const commonC = calcToolRepairCost("tool_sword_improvised_iron", adminBsCfg);
+  assert.equal(commonC.baseFee, 100);
+  assert.equal(commonC.totalPct, 0);
+  assert.equal(commonC.cost, 100);
+
+  const rareA = calcToolRepairCost("tool_sword_improvised_iron--rare--A", adminBsCfg);
+  assert.equal(rareA.rarityPct, 12);
+  assert.equal(rareA.classPct, 10);
+  assert.equal(rareA.totalPct, 22);
+  assert.equal(rareA.cost, 122);
+
+  const legendarySS = calcToolRepairCost("tool_sword_improvised_iron--legendary--SS", adminBsCfg);
+  assert.equal(legendarySS.rarityPct, 30);
+  assert.equal(legendarySS.classPct, 25);
+  assert.equal(legendarySS.totalPct, 55);
+  assert.equal(legendarySS.cost, 155);
+});
+
+test("Blacksmith server endpoints enforce 5-item shop allowlist, Admin prices, and Blacksmith-only repair", async () => {
+  const uid = `u_smith_test_${Date.now()}`;
+  const prevBs = dbState.blacksmithConfig;
+  const prevTs = dbState.marketUpdatedAt;
+  const prevUser = dbState.users?.[uid];
+
+  dbState.blacksmithConfig = {
+    parts: {},
+    tools: {
+      tool_sword_improvised_iron: { buyBronze: 245, craftFeeBronze: 15, repairFeeBronze: 50 },
+      tool_armor_improvised_iron: { buyBronze: 520, craftFeeBronze: 20, repairFeeBronze: 80 }
+    }
+  };
+  dbState.marketUpdatedAt = Date.now();
+  let bronze = 1000;
+  const invMap = {};
+
+  const economySrv = await startTestRouter(
+    createEconomyRouter({
+      resolveAuth: async (_req, raw) => ({ verified: true, uid: String(raw), idToken: "tok_test" }),
+      adjustCurrency: async (_u, _tok, cur, delta) => {
+        if (cur !== "bronze") return { ok: false, errorCode: "BAD_CURRENCY" };
+        if (bronze + delta < 0) return { ok: false, errorCode: "INSUFFICIENT_FUNDS", current: bronze };
+        bronze += delta;
+        return { ok: true, current: bronze };
+      },
+      adjustInventory: async (_u, _tok, itemId, delta) => {
+        invMap[itemId] = (invMap[itemId] || 0) + delta;
+        return { ok: true, current: invMap[itemId] };
+      }
+    }),
+    "/api/economy"
+  );
+
+  const durabilitySrv = await startTestRouter(
+    createDurabilityRouter({
+      resolveAuth: async (_req, raw) => ({ verified: true, uid: String(raw), idToken: "tok_test" }),
+      adjustCurrency: async (_u, _tok, cur, delta) => {
+        if (cur !== "bronze") return { ok: false, errorCode: "BAD_CURRENCY" };
+        if (bronze + delta < 0) return { ok: false, errorCode: "INSUFFICIENT_FUNDS", current: bronze };
+        bronze += delta;
+        return { ok: true, current: bronze };
+      },
+      hydrateBlacksmith: async () => dbState.blacksmithConfig
+    }),
+    "/api/durability"
+  );
+
+  try {
+    // 1. Non-buyable tool rejected
+    const badBuy = await fetch(`${economySrv.url}/buy-tool`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, toolId: "tool_pickaxe_iron" })
+    });
+    assert.equal(badBuy.status, 400);
+    assert.equal((await badBuy.json()).errorCode, "TOOL_NOT_BUYABLE");
+
+    // 2. Allowed tool bought at Admin price (245 bronze)
+    const okBuy = await fetch(`${economySrv.url}/buy-tool`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, toolId: "tool_sword_improvised_iron" })
+    });
+    assert.equal(okBuy.status, 200);
+    const okBuyJson = await okBuy.json();
+    assert.equal(okBuyJson.priceBronze, 245);
+    assert.equal(okBuyJson.newBronze, 755);
+    assert.equal(invMap.tool_sword_improvised_iron, 1);
+
+    // 3. Repair outside Blacksmith blocked with 403 BLACKSMITH_ONLY
+    const outRepair = await fetch(`${durabilitySrv.url}/repair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, toolId: "tool_sword_improvised_iron--rare--A", location: "world" })
+    });
+    assert.equal(outRepair.status, 403);
+    assert.equal((await outRepair.json()).errorCode, "BLACKSMITH_ONLY");
+    assert.equal(bronze, 755);
+
+    // 4. Repair inside Blacksmith charges Admin fee (50) + Rare (+12%) + Class A (+10%) = 61 bronze
+    const inRepair = await fetch(`${durabilitySrv.url}/repair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, toolId: "tool_sword_improvised_iron--rare--A", location: "blacksmith" })
+    });
+    assert.equal(inRepair.status, 200);
+    const inRepairJson = await inRepair.json();
+    assert.equal(inRepairJson.repairCost, 61);
+    assert.equal(inRepairJson.newBronze, 694);
+  } finally {
+    await economySrv.close();
+    await durabilitySrv.close();
+    dbState.blacksmithConfig = prevBs;
+    dbState.marketUpdatedAt = prevTs;
+    if (prevUser === undefined && dbState.users) delete dbState.users[uid];
+    else if (dbState.users) dbState.users[uid] = prevUser;
+  }
 });

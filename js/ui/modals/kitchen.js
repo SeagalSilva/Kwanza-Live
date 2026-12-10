@@ -12,6 +12,7 @@ import {
   listOwnedPreparedDishes
 } from "../../data/dishes.js";
 import { itemIcon, itemName } from "../../data/items.js";
+import { auth, increment } from "../../firebase.js";
 import { commit, savePath } from "../../systems/db.js";
 import { playHarvest, playEnterBuilding } from "../../systems/audio.js";
 import { requestCaptchaVerification } from "./captchaModal.js";
@@ -19,11 +20,21 @@ import { spawnKitchenCookFx } from "../../world/kitchenRoom.js";
 import { toast } from "../toast.js";
 import { openModal, closeModal } from "../modal.js";
 
+async function getAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  try {
+    const token = await auth?.currentUser?.getIdToken?.();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch (_) {}
+  return headers;
+}
+
 export function openKitchenModal({ initialTab = "cook", me = null } = {}) {
   let activeTab = initialTab === "supply" ? "supply" : "cook";
   let cookingState = null; // { dishId, qty, startedAt, durationMs }
   let cookTimerId = null;
   let qtyByDish = {};
+  let supplyBusy = false;
 
   const stopCookTimer = () => {
     if (cookTimerId) {
@@ -35,7 +46,7 @@ export function openKitchenModal({ initialTab = "cook", me = null } = {}) {
   openModal({
     title: () => `👨‍🍳 ${t("kitchen.modalTitle")}`,
     events: ["save", "lang"],
-    shouldRepaint: (evt) => evt === "lang" || (!cookingState && evt === "save"),
+    shouldRepaint: (evt) => evt === "lang" || (!cookingState && !supplyBusy && activeTab !== "supply" && evt === "save"),
     onClose: () => {
       stopCookTimer();
     },
@@ -252,13 +263,14 @@ export function openKitchenModal({ initialTab = "cook", me = null } = {}) {
 
             const patch = {};
             for (const ing of DISHES[finished.dishId].ingredients) {
-              const nextVal = Math.max(0, inv(ing.itemId) - ing.qty * finished.qty);
+              const need = ing.qty * finished.qty;
+              const nextVal = Math.max(0, inv(ing.itemId) - need);
               S.save.inv[ing.itemId] = nextVal;
-              patch[savePath(S.uid, `inv/${ing.itemId}`)] = nextVal;
+              patch[savePath(S.uid, `inv/${ing.itemId}`)] = increment(-need);
             }
             const nextDishQty = inv(finished.dishId) + finished.qty;
             S.save.inv[finished.dishId] = nextDishQty;
-            patch[savePath(S.uid, `inv/${finished.dishId}`)] = nextDishQty;
+            patch[savePath(S.uid, `inv/${finished.dishId}`)] = increment(finished.qty);
 
             await commit(patch).catch(() => {});
             playHarvest();
@@ -282,6 +294,7 @@ export function openKitchenModal({ initialTab = "cook", me = null } = {}) {
       const supplySubmit = body.querySelector("#kitchen-supply-submit");
       if (supplySubmit) {
         supplySubmit.onclick = async () => {
+          if (supplyBusy) return;
           if (!S.uid) {
             toast(t("rest.signInSupply"), "bad");
             return;
@@ -304,20 +317,23 @@ export function openKitchenModal({ initialTab = "cook", me = null } = {}) {
             return;
           }
 
-          const captchaToken = await requestCaptchaVerification({
-            title: t("place.restaurant"),
-            confirmQuestion: t("captcha.restSupplyQuestion", {
-              qty,
-              item: itemName(dishId),
-              price
-            })
-          });
-          if (!captchaToken) return;
-
+          supplyBusy = true;
+          supplySubmit.disabled = true;
           try {
+            const captchaToken = await requestCaptchaVerification({
+              title: t("place.restaurant"),
+              confirmQuestion: t("captcha.restSupplyQuestion", {
+                qty,
+                item: itemName(dishId),
+                price
+              })
+            });
+            if (!captchaToken) return;
+
+            const headers = await getAuthHeaders({ "Content-Type": "application/json" });
             const res = await fetch("/api/restaurant/deposit", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers,
               body: JSON.stringify({
                 uid: S.uid,
                 name: S.profile?.username || "Jogador",
@@ -329,9 +345,10 @@ export function openKitchenModal({ initialTab = "cook", me = null } = {}) {
             });
             const data = await res.json();
             if (data && data.success) {
-              const nextInv = Math.max(0, currentOwned - qty);
-              S.save.inv[dishId] = nextInv;
-              await commit({ [savePath(S.uid, `inv/${dishId}`)]: nextInv });
+              const ok = await commit({ [savePath(S.uid, `inv/${dishId}`)]: increment(-qty) });
+              if (ok && S.save?.inv) {
+                S.save.inv[dishId] = Math.max(0, inv(dishId) - qty);
+              }
               toast(t("rest.supplySuccess", { qty, name: itemName(dishId) }), "good");
               api.repaint();
             } else {
@@ -339,6 +356,9 @@ export function openKitchenModal({ initialTab = "cook", me = null } = {}) {
             }
           } catch (_) {
             toast(t("rest.connError"), "bad");
+          } finally {
+            supplyBusy = false;
+            supplySubmit.disabled = false;
           }
         };
       }
