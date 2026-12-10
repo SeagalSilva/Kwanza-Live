@@ -167,6 +167,12 @@ async function hydrateMailboxFromRtdb(uid, idToken, lang = "pt") {
         if (mergeMailLists(uid, boxNode.customMails, lang)) {
           dirty = true;
         }
+        const remoteIds = new Set(boxNode.customMails.map((x) => x?.id).filter(Boolean));
+        if (ensureUserMailbox(uid, lang).some((m) => m?.id && !remoteIds.has(m.id))) {
+          dirty = true;
+        }
+      } else if (ensureUserMailbox(uid, lang).length > 0) {
+        dirty = true;
       }
     }
 
@@ -193,15 +199,24 @@ async function hydrateMailboxFromRtdb(uid, idToken, lang = "pt") {
           if (!verifyLedgerSignature(senderUid, envelope)) continue;
           const bronze = Math.floor(Number(gp.bronze) || 0);
           if (bronze < 1) continue;
+          const isRestSale = gp.mailType === "restaurant_sale";
+          const senderName = String(gp.senderName || senderUid).slice(0, 32);
           box.unshift({
             id: giftId,
-            type: "gift",
+            type: isRestSale ? "restaurant_sale" : "gift",
             fromUid: senderUid,
-            sender: String(gp.senderName || senderUid).slice(0, 32),
-            senderIcon: "🎁",
-            subject: `🎁 Presente de ${String(gp.senderName || senderUid).slice(0, 32)}`,
+            sender: senderName,
+            senderIcon: gp.senderIcon ? String(gp.senderIcon).slice(0, 8) : (isRestSale ? "🍽️" : "🎁"),
+            subject: gp.subject
+              ? String(gp.subject).slice(0, 120)
+              : `🎁 Presente de ${senderName}`,
             body: gp.message ? String(gp.message).slice(0, 300) : "Recebeste um presente especial!",
             reward: { bronze },
+            ...(isRestSale ? {
+              grossPrice: Math.max(bronze, Math.floor(Number(gp.grossPrice) || bronze)),
+              kitchenFee: Math.max(0, Math.floor(Number(gp.kitchenFee) || 0)),
+              netEarnings: bronze
+            } : {}),
             claimed: false,
             read: false,
             createdAt: Number(gp.createdAt) || now

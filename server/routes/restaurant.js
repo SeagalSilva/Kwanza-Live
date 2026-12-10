@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { verifyAdsLabToken } from "./captcha.js";
-import { getDishSpec, isPreparedDish } from "../../js/data/dishes.js";
+import { getDishSpec, isPreparedDish, calcRestaurantSalePayout } from "../../js/data/dishes.js";
+import ptStrings from "../../js/data/i18n/pt.js";
 import {
   resolveOptionalFirebaseUid,
   rtdbRequest,
@@ -41,25 +42,35 @@ function buildSignedEnvelope(uid, payloadObj) {
   return { payload: payloadObj, ...signed };
 }
 
-function enqueueRestaurantSaleMail(sellerUid, { buyerUid, buyerName, foodId, listingId, sellerEarnings, nowMs }) {
+function enqueueRestaurantSaleMail(sellerUid, { buyerUid, buyerName, foodId, listingId, grossPrice, kitchenFee, sellerEarnings, nowMs }) {
   if (!sellerUid || !sellerEarnings || sellerEarnings <= 0) return null;
   if (!dbState.userMail || typeof dbState.userMail !== "object") dbState.userMail = {};
   if (!Array.isArray(dbState.userMail[sellerUid])) dbState.userMail[sellerUid] = [];
   const saleGiftId = `rest_sale_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
   const dish = getDishSpec(foodId);
-  const dishLabel = dish ? `${dish.emoji || "🍽️"} ${foodId}` : foodId;
+  const localizedDishName = (dish?.i18nKey && ptStrings[dish.i18nKey]) || foodId;
+  const dishLabel = dish ? `${dish.emoji || "🍽️"} ${localizedDishName}` : localizedDishName;
   const senderLabel = String(buyerName || buyerUid || "Cliente").slice(0, 32);
+  const resolvedGross = Math.max(sellerEarnings, Math.floor(Number(grossPrice) || sellerEarnings));
+  const resolvedFee = Math.max(0, Math.floor(Number(kitchenFee) || 0));
+  const subject = `🍽️ Venda no Restaurante · +${sellerEarnings} 🥉`;
+  const body = resolvedFee > 0
+    ? `${senderLabel} comprou 1× ${dishLabel} por ${resolvedGross} 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -${resolvedFee} 🥉. Recebeste +${sellerEarnings} Moedas de Bronze nos Correios!`
+    : `${senderLabel} comprou 1× ${dishLabel} por ${resolvedGross} 🥉 no Restaurante! (+${sellerEarnings} Moedas de Bronze)`;
 
   if (!dbState.userMail[sellerUid].some((m) => m && m.id === saleGiftId)) {
     dbState.userMail[sellerUid].unshift({
       id: saleGiftId,
-      type: "gift",
+      type: "restaurant_sale",
       fromUid: String(buyerUid || ""),
       sender: senderLabel,
       senderIcon: "🍽️",
-      subject: `🍽️ Venda no Restaurante · +${sellerEarnings} 🥉`,
-      body: `${senderLabel} comprou 1× ${dishLabel} do teu abastecimento no Restaurante! (+${sellerEarnings} Moedas de Bronze)`,
+      subject,
+      body,
       reward: { bronze: sellerEarnings },
+      grossPrice: resolvedGross,
+      kitchenFee: resolvedFee,
+      netEarnings: sellerEarnings,
       claimed: false,
       read: false,
       listingId: listingId || null,
@@ -70,12 +81,18 @@ function enqueueRestaurantSaleMail(sellerUid, { buyerUid, buyerName, foodId, lis
     }
   }
   return {
+    uid: String(buyerUid || ""),
     giftId: saleGiftId,
     toUid: String(sellerUid),
     fromUid: String(buyerUid || ""),
     senderName: senderLabel,
+    mailType: "restaurant_sale",
+    senderIcon: "🍽️",
+    subject,
+    grossPrice: resolvedGross,
+    kitchenFee: resolvedFee,
     bronze: sellerEarnings,
-    message: `${senderLabel} comprou ${dishLabel} no Restaurante.`,
+    message: body,
     createdAt: nowMs,
     updatedAt: nowMs,
     cycleId: 0
@@ -300,24 +317,23 @@ export function createRestaurantRouter({
     dbState.restaurant.playerStock[foodId].push(listing);
     saveDb();
 
-    if (auth?.ok && auth.idToken) {
-      const env = buildSignedEnvelope(String(uid), {
-        id: listingId,
-        uid: String(uid),
-        sellerUid: String(uid),
-        sellerName: listing.sellerName,
-        foodId,
-        foodEmoji: listing.foodEmoji,
-        energyGain: listing.energyGain,
-        initialQty: qtyNum,
-        qty: qtyNum,
-        price: listing.price,
-        createdAt: nowMs,
-        updatedAt: nowMs,
-        cycleId: 0
-      });
-      await rtdbRequest("PUT", `world/players/${encodeURIComponent(String(uid))}/restaurantStock/${encodeURIComponent(listingId)}`, auth.idToken, env).catch(() => null);
-    }
+    const tokenToUse = auth?.idToken || process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_DATABASE_SECRET || "";
+    const env = buildSignedEnvelope(String(uid), {
+      id: listingId,
+      uid: String(uid),
+      sellerUid: String(uid),
+      sellerName: listing.sellerName,
+      foodId,
+      foodEmoji: listing.foodEmoji,
+      energyGain: listing.energyGain,
+      initialQty: qtyNum,
+      qty: qtyNum,
+      price: listing.price,
+      createdAt: nowMs,
+      updatedAt: nowMs,
+      cycleId: 0
+    });
+    await rtdbRequest("PUT", `world/players/${encodeURIComponent(String(uid))}/restaurantStock/${encodeURIComponent(listingId)}`, tokenToUse, env).catch(() => null);
 
     res.json({ success: true, listingId, playerStock: dbState.restaurant.playerStock });
   });
@@ -406,7 +422,8 @@ export function createRestaurantRouter({
         return res.status(404).json({ success: false, error: "Este prato já esgotou!" });
       }
       listing.qty -= 1;
-      const totalCost = listing.price;
+      const { grossPrice, kitchenFee, sellerEarnings } = calcRestaurantSalePayout(listing.price);
+      const totalCost = grossPrice;
       const sellerUid = listing.sellerUid;
       const dish = getDishSpec(foodId);
       const energyGain = Number(listing.energyGain) || Number(dish?.energyGain) || 35;
@@ -416,40 +433,46 @@ export function createRestaurantRouter({
 
       if (listing.qty <= 0) {
         listArr.splice(idx, 1);
+        if (listArr.length === 0) {
+          delete dbState.restaurant.playerStock[foodId];
+        }
       }
 
       let saleGiftPayload = null;
-      if (sellerUid && sellerUid !== cleanUid && totalCost > 0) {
+      if (sellerUid && sellerUid !== cleanUid && sellerEarnings > 0) {
         saleGiftPayload = enqueueRestaurantSaleMail(sellerUid, {
           buyerUid: cleanUid,
           buyerName: name || "Cliente",
           foodId,
           listingId,
-          sellerEarnings: totalCost,
+          grossPrice,
+          kitchenFee,
+          sellerEarnings,
           nowMs
         });
       }
       saveDb();
 
-      if (auth?.ok && auth.idToken) {
-        const purchaseEnv = buildSignedEnvelope(cleanUid, {
-          purchaseId,
-          listingId,
-          foodId,
-          qty: 1,
-          uid: cleanUid,
-          buyerUid: cleanUid,
-          sellerUid: sellerUid || "",
-          price: totalCost,
-          createdAt: nowMs,
-          updatedAt: nowMs,
-          cycleId: 0
-        });
-        await rtdbRequest("PUT", `world/players/${encodeURIComponent(cleanUid)}/restaurantPurchases/${encodeURIComponent(purchaseId)}`, auth.idToken, purchaseEnv).catch(() => null);
-        if (saleGiftPayload) {
-          const giftEnv = buildSignedEnvelope(cleanUid, saleGiftPayload);
-          await rtdbRequest("PUT", `world/players/${encodeURIComponent(cleanUid)}/sentGifts/${encodeURIComponent(saleGiftPayload.giftId)}`, auth.idToken, giftEnv).catch(() => null);
-        }
+      const tokenToUse = auth?.idToken || process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_DATABASE_SECRET || "";
+      const purchaseEnv = buildSignedEnvelope(cleanUid, {
+        purchaseId,
+        listingId,
+        foodId,
+        qty: 1,
+        uid: cleanUid,
+        buyerUid: cleanUid,
+        sellerUid: sellerUid || "",
+        price: totalCost,
+        kitchenFee,
+        sellerEarnings,
+        createdAt: nowMs,
+        updatedAt: nowMs,
+        cycleId: 0
+      });
+      await rtdbRequest("PUT", `world/players/${encodeURIComponent(cleanUid)}/restaurantPurchases/${encodeURIComponent(purchaseId)}`, tokenToUse, purchaseEnv).catch(() => null);
+      if (saleGiftPayload) {
+        const giftEnv = buildSignedEnvelope(cleanUid, saleGiftPayload);
+        await rtdbRequest("PUT", `world/players/${encodeURIComponent(cleanUid)}/sentGifts/${encodeURIComponent(saleGiftPayload.giftId)}`, tokenToUse, giftEnv).catch(() => null);
       }
 
       const reg = registerPaidOrder({
@@ -482,8 +505,10 @@ export function createRestaurantRouter({
         success: true,
         energyGain,
         cost: totalCost,
+        grossPrice,
+        kitchenFee,
         sellerUid,
-        sellerEarnings: totalCost,
+        sellerEarnings,
         order: reg.order || null,
         orderToken,
         snapshot: reg.snapshot || null

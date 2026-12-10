@@ -69,6 +69,8 @@ const {
   isPlayerSitting,
   clearPlayerSeatState
 } = await import("../js/world/restaurantRoom.js");
+const { calcKitchenFee, calcRestaurantSalePayout } = await import("../js/data/dishes.js");
+const { createMailRouter } = await import("../server/routes/mail.js");
 
 function resetDiningTestState(me) {
   for (const tbl of RESTAURANT_TABLES) {
@@ -911,7 +913,9 @@ test("Kitchen door transitions, dish cooking math, and prepared-dish-only /depos
     assert.equal(buyDish.success, true);
     assert.equal(buyDish.energyGain, DISHES.dish_fish_caldeirada.energyGain);
     assert.equal(buyDish.sellerUid, "chef_1");
-    assert.equal(buyDish.sellerEarnings, 48);
+    assert.equal(buyDish.grossPrice, 48);
+    assert.equal(buyDish.kitchenFee, 1);
+    assert.equal(buyDish.sellerEarnings, 47);
   } finally {
     await new Promise((r) => server.close(r));
     dbState.restaurant = savedRestaurantBackup;
@@ -1533,6 +1537,9 @@ test("Restaurant deposit + buy delivers seller bronze mail, returns signed order
     assert.equal(buyRes.status, 200);
     assert.equal(buyJson.success, true);
     assert.equal(buyJson.cost, 45);
+    assert.equal(buyJson.grossPrice, 45);
+    assert.equal(buyJson.kitchenFee, 1);
+    assert.equal(buyJson.sellerEarnings, 44);
     assert.ok(buyJson.order?.id, "Buy must create active order");
     assert.ok(buyJson.orderToken?.payload && buyJson.orderToken?.sig, "Buy must return signed orderToken");
 
@@ -1541,7 +1548,10 @@ test("Restaurant deposit + buy delivers seller bronze mail, returns signed order
 
     const sellerMail = dbState.userMail.chef_seller_1 || [];
     assert.equal(sellerMail.length, 1, "Seller must receive restaurant sale payment mail");
-    assert.equal(sellerMail[0].reward.bronze, 45);
+    assert.equal(sellerMail[0].type, "restaurant_sale");
+    assert.equal(sellerMail[0].reward.bronze, 44);
+    assert.equal(sellerMail[0].kitchenFee, 1);
+    assert.equal(sellerMail[0].grossPrice, 45);
     assert.equal(sellerMail[0].claimed, false);
 
     // 3. Simulate Cloud Run worker memory reset before player sits -> /sit recovers seamlessly via signed orderToken
@@ -1571,4 +1581,204 @@ test("Restaurant deposit + buy delivers seller bronze mail, returns signed order
     __resetRestaurantRealtimeForTests();
   }
 });
+
+test("Restaurant 1% kitchen usage fee deducts accurately and delivers claimable net payout to seller Mail inbox", async () => {
+  assert.equal(calcKitchenFee(1), 0);
+  assert.equal(calcKitchenFee(22), 1);
+  assert.equal(calcKitchenFee(100), 1);
+  assert.equal(calcKitchenFee(250), 2);
+  assert.equal(calcKitchenFee(1000), 10);
+  assert.deepEqual(calcRestaurantSalePayout(500), {
+    grossPrice: 500,
+    kitchenFee: 5,
+    sellerEarnings: 495
+  });
+
+  const expressMod = await import("express");
+  const { dbState } = await import("../server/db.js");
+  const { createRestaurantRouter } = await import("../server/routes/restaurant.js");
+  const { __resetRestaurantRealtimeForTests } = await import("../server/services/restaurantRealtime.js");
+
+  const savedRestBackup = JSON.parse(JSON.stringify(dbState.restaurant || {}));
+  const savedMailBackup = JSON.parse(JSON.stringify(dbState.userMail || {}));
+  dbState.restaurant = { playerBreadClaims: {}, playerStock: {}, appliedPurchases: {} };
+  dbState.userMail = {};
+  __resetRestaurantRealtimeForTests();
+
+  const app = expressMod.default();
+  app.use(expressMod.default.json());
+  app.use("/api/restaurant", createRestaurantRouter({
+    verifyCaptcha: async () => ({ valid: true }),
+    resolveAuth: async (_req, rawUid) => ({ ok: false, verified: false, uid: rawUid, idToken: "" })
+  }));
+  app.use("/api/mail", createMailRouter({
+    verifyCaptcha: async () => ({ valid: true })
+  }));
+
+  const server = app.listen(0);
+  try {
+    const port = server.address().port;
+    const restBase = `http://127.0.0.1:${port}/api/restaurant`;
+    const mailBase = `http://127.0.0.1:${port}/api/mail`;
+
+    const depRes = await fetch(`${restBase}/deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "seller_kitchen_1",
+        name: "ChefMaria",
+        foodId: "dish_royal_feast",
+        qty: 1,
+        price: 250,
+        captchaToken: "ok"
+      })
+    }).then((r) => r.json());
+    assert.equal(depRes.success, true);
+
+    const buyRes = await fetch(`${restBase}/buy`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "buyer_kitchen_2",
+        name: "Joao",
+        cityId: "kwanza_central",
+        type: "player_food",
+        listingId: depRes.listingId,
+        foodId: "dish_royal_feast",
+        captchaToken: "ok"
+      })
+    }).then((r) => r.json());
+
+    assert.equal(buyRes.success, true);
+    assert.equal(buyRes.cost, 250);
+    assert.equal(buyRes.grossPrice, 250);
+    assert.equal(buyRes.kitchenFee, 2);
+    assert.equal(buyRes.sellerEarnings, 248);
+
+    const inboxRes = await fetch(`${mailBase}/inbox/seller_kitchen_1`).then((r) => r.json());
+    const saleLetter = (inboxRes.mails || []).find((m) => m.type === "restaurant_sale");
+    assert.ok(saleLetter, "Expected restaurant_sale letter in seller Mail inbox");
+    assert.equal(saleLetter.reward.bronze, 248);
+    assert.equal(saleLetter.grossPrice, 250);
+    assert.equal(saleLetter.kitchenFee, 2);
+    assert.match(saleLetter.body, /1%.*-2/);
+
+    const claimRes = await fetch(`${mailBase}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: "seller_kitchen_1", mailId: saleLetter.id })
+    }).then((r) => r.json());
+    assert.equal(claimRes.success, true);
+    assert.equal(claimRes.claimedBronze, 248);
+  } finally {
+    server.close();
+    dbState.restaurant = savedRestBackup;
+    dbState.userMail = savedMailBackup;
+    __resetRestaurantRealtimeForTests();
+  }
+});
+
+test("Depositing 3 units of a dish and eating them 1 by 1 decrements quantity correctly without disappearing", async () => {
+  const expressMod = await import("express");
+  const { dbState } = await import("../server/db.js");
+  const { createRestaurantRouter } = await import("../server/routes/restaurant.js");
+  const { __resetRestaurantRealtimeForTests } = await import("../server/services/restaurantRealtime.js");
+
+  const savedRestBackup = JSON.parse(JSON.stringify(dbState.restaurant || {}));
+  dbState.restaurant = { playerBreadClaims: {}, playerStock: {}, appliedPurchases: {} };
+  __resetRestaurantRealtimeForTests();
+
+  const app = expressMod.default();
+  app.use(expressMod.default.json());
+  app.use("/api/restaurant", createRestaurantRouter({
+    verifyCaptcha: async () => ({ valid: true }),
+    resolveAuth: async (_req, rawUid) => ({ ok: false, verified: false, uid: rawUid, idToken: "" })
+  }));
+
+  const server = app.listen(0);
+  try {
+    const port = server.address().port;
+    const restBase = `http://127.0.0.1:${port}/api/restaurant`;
+
+    // Deposit 3 units
+    const depRes = await fetch(`${restBase}/deposit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "chef_qty_3",
+        name: "Chef",
+        foodId: "dish_fish_caldeirada",
+        qty: 3,
+        price: 30,
+        captchaToken: "ok"
+      })
+    }).then((r) => r.json());
+
+    assert.equal(depRes.success, true);
+    const listingId = depRes.listingId;
+    assert.equal(depRes.playerStock.dish_fish_caldeirada[0].qty, 3);
+
+    // Eat unit 1
+    const buy1 = await fetch(`${restBase}/buy`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "diner_1",
+        name: "Diner1",
+        cityId: "kwanza_central",
+        type: "player_food",
+        listingId,
+        foodId: "dish_fish_caldeirada",
+        captchaToken: "ok"
+      })
+    }).then((r) => r.json());
+    assert.equal(buy1.success, true);
+
+    const state1 = await fetch(`${restBase}/state/diner_1`).then((r) => r.json());
+    assert.equal(state1.playerStock.dish_fish_caldeirada[0].qty, 2, "Remaining stock must be 2 after eating 1");
+
+    // Eat unit 2
+    const buy2 = await fetch(`${restBase}/buy`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "diner_2",
+        name: "Diner2",
+        cityId: "kwanza_central",
+        type: "player_food",
+        listingId,
+        foodId: "dish_fish_caldeirada",
+        captchaToken: "ok"
+      })
+    }).then((r) => r.json());
+    assert.equal(buy2.success, true);
+
+    const state2 = await fetch(`${restBase}/state/diner_2`).then((r) => r.json());
+    assert.equal(state2.playerStock.dish_fish_caldeirada[0].qty, 1, "Remaining stock must be 1 after eating 2");
+
+    // Eat unit 3 (last one)
+    const buy3 = await fetch(`${restBase}/buy`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: "diner_3",
+        name: "Diner3",
+        cityId: "kwanza_central",
+        type: "player_food",
+        listingId,
+        foodId: "dish_fish_caldeirada",
+        captchaToken: "ok"
+      })
+    }).then((r) => r.json());
+    assert.equal(buy3.success, true);
+
+    const state3 = await fetch(`${restBase}/state/diner_3`).then((r) => r.json());
+    assert.equal(Boolean(state3.playerStock.dish_fish_caldeirada), false, "Stock listing must be removed when qty reaches 0");
+  } finally {
+    server.close();
+    dbState.restaurant = savedRestBackup;
+    __resetRestaurantRealtimeForTests();
+  }
+});
+
 

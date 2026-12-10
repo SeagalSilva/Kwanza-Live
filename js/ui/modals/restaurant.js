@@ -13,7 +13,7 @@ import { requestCaptchaVerification } from "./captchaModal.js";
 import { auth, increment } from "../../firebase.js";
 import { commit, savePath } from "../../systems/db.js";
 import { CROPS } from "../../data/crops.js";
-import { DISHES, isPreparedDish, listOwnedPreparedDishes } from "../../data/dishes.js";
+import { DISHES, isPreparedDish, listOwnedPreparedDishes, calcRestaurantSalePayout } from "../../data/dishes.js";
 import { cropItemId, itemName, itemIcon, itemEmoji } from "../../data/items.js";
 import { startRestaurantDiningOrder } from "../../world/restaurantRoom.js";
 
@@ -276,6 +276,11 @@ export function openRestaurantModal() {
               </div>
             </div>
 
+            ${(() => {
+              const p = calcRestaurantSalePayout(supplyDraft.price);
+              return `<div id="supply-fee-preview" style="font-size: 11.5px; color: #ffe599; background: rgba(245,197,24,0.08); border: 1px solid rgba(245,197,24,0.25); border-radius: 8px; padding: 6px 10px;">${esc(t("rest.kitchenFeePreview", { fee: fmtNum(p.kitchenFee), net: fmtNum(p.sellerEarnings) }))}</div>`;
+            })()}
+
             <button id="submit-supply-btn" class="btn gold big" type="button" style="margin-top: 6px;" ${actionBusy ? "disabled" : ""}>
               ${esc(t("rest.supplySubmitBtn"))}
             </button>
@@ -472,6 +477,15 @@ export function openRestaurantModal() {
       const dishSelect = body.querySelector("#supply-dish-select");
       const supplyQtyInput = body.querySelector("#supply-qty-input");
       const supplyPriceInput = body.querySelector("#supply-price-input");
+      const feePreviewEl = body.querySelector("#supply-fee-preview");
+      const updateFeePreview = (unitPrice) => {
+        if (!feePreviewEl) return;
+        const p = calcRestaurantSalePayout(unitPrice);
+        feePreviewEl.textContent = t("rest.kitchenFeePreview", {
+          fee: fmtNum(p.kitchenFee),
+          net: fmtNum(p.sellerEarnings)
+        });
+      };
       if (dishSelect && supplyPriceInput) {
         dishSelect.onchange = () => {
           supplyDraft.dishId = dishSelect.value;
@@ -480,6 +494,7 @@ export function openRestaurantModal() {
           if (p > 0) {
             supplyPriceInput.value = String(p);
             supplyDraft.price = p;
+            updateFeePreview(p);
           }
         };
       }
@@ -492,7 +507,10 @@ export function openRestaurantModal() {
       if (supplyPriceInput) {
         supplyPriceInput.oninput = () => {
           const val = Math.floor(Number(supplyPriceInput.value));
-          if (Number.isFinite(val) && val > 0) supplyDraft.price = val;
+          if (Number.isFinite(val) && val > 0) {
+            supplyDraft.price = val;
+            updateFeePreview(val);
+          }
         };
       }
 

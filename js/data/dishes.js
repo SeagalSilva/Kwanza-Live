@@ -164,3 +164,18 @@ export function listOwnedPreparedDishes(invMap = {}) {
   }
   return out;
 }
+
+export const KITCHEN_FEE_RATE = 0.01;
+
+export function calcKitchenFee(grossPrice) {
+  const p = Math.max(0, Math.floor(Number(grossPrice) || 0));
+  if (p < 2) return 0;
+  return Math.min(p - 1, Math.max(1, Math.floor(p * KITCHEN_FEE_RATE)));
+}
+
+export function calcRestaurantSalePayout(grossPrice) {
+  const gross = Math.max(0, Math.floor(Number(grossPrice) || 0));
+  const kitchenFee = calcKitchenFee(gross);
+  const sellerEarnings = Math.max(0, gross - kitchenFee);
+  return { grossPrice: gross, kitchenFee, sellerEarnings };
+}

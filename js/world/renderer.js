@@ -70,8 +70,149 @@ function pill(ctx, text, x, y, { bg = "rgba(10,18,14,.72)", fg = "#fff", size = 
   ctx.fillText(text, x, y + 0.5);
 }
 
-export function drawSpeechBubble(ctx, text, cx, bottomY, alpha = 1) {
+// Speech bubbles: collected during frame render and projected onto #speech-bubble-layer
+// above all buildings, labels, and HUD panels; falls back to 2D canvas drawing on non-world
+// canvases (e.g., login showcase) or headless test environments.
+let uiBubbleQueue = null;
+const uiBubblePool = [];
+
+export function clearUiSpeechBubbles() {
+  uiBubbleQueue = null;
+  if (typeof document === "undefined") return;
+  const layer = document.getElementById("speech-bubble-layer");
+  if (!layer) return;
+  for (const node of uiBubblePool) {
+    node.hidden = true;
+  }
+}
+
+function getSpeechBubbleLayer(ctx) {
+  if (typeof document === "undefined") return null;
+  if (ctx?.canvas && ctx.canvas.id && ctx.canvas.id !== "world") return null;
+  const screen = document.body?.dataset?.screen;
+  if (screen && screen !== "game") return null;
+  return document.getElementById("speech-bubble-layer");
+}
+
+function flushUiSpeechBubbles(ctx) {
+  if (!uiBubbleQueue) return;
+  const layer = getSpeechBubbleLayer(ctx);
+  if (!layer) {
+    clearUiSpeechBubbles();
+    return;
+  }
+
+  const winW = typeof window !== "undefined" ? (window.innerWidth || view.cw || 800) : 800;
+  const winH = typeof window !== "undefined" ? (window.innerHeight || view.ch || 600) : 600;
+  const rect = ctx?.canvas?.getBoundingClientRect
+    ? ctx.canvas.getBoundingClientRect()
+    : { left: 0, top: 0, width: winW, height: winH };
+
+  let activeCount = 0;
+  for (const b of uiBubbleQueue) {
+    if (!b || !b.text || b.alpha <= 0) continue;
+    const rawX = rect.left + b.x;
+    const rawY = rect.top + b.y;
+    if (rawX < -120 || rawX > winW + 120 || rawY < -80 || rawY > winH + 140) continue;
+
+    let el = uiBubblePool[activeCount];
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "ui-speech-bubble";
+      const textSpan = document.createElement("span");
+      textSpan.className = "ui-speech-bubble-text";
+      const tail = document.createElement("span");
+      tail.className = "ui-speech-bubble-tail";
+      el.append(textSpan, tail);
+      el._textEl = textSpan;
+      layer.appendChild(el);
+      uiBubblePool.push(el);
+    }
+
+    const kindCls = b.kind === "me"
+      ? " ui-speech-bubble--me"
+      : (b.kind === "player" ? " ui-speech-bubble--player" : "");
+    const nextClass = `ui-speech-bubble${kindCls}`;
+    if (el.className !== nextClass) el.className = nextClass;
+    if (el._lastText !== b.text) {
+      el._textEl.textContent = b.text;
+      el._lastText = b.text;
+    }
+
+    const padX = Math.min(92, Math.max(48, winW * 0.22));
+    const clampedX = Math.max(padX, Math.min(winW - padX, rawX));
+    const clampedY = Math.max(54, Math.min(winH - 18, rawY));
+    const tailShift = Math.max(-68, Math.min(68, rawX - clampedX));
+
+    el.style.left = `${clampedX.toFixed(1)}px`;
+    el.style.top = `${clampedY.toFixed(1)}px`;
+    el.style.opacity = String(b.alpha.toFixed(3));
+    el.style.setProperty("--tail-shift", `${tailShift.toFixed(1)}px`);
+    el.hidden = false;
+    activeCount++;
+  }
+
+  for (let i = activeCount; i < uiBubblePool.length; i++) {
+    uiBubblePool[i].hidden = true;
+  }
+  uiBubbleQueue = null;
+}
+
+export function drawAllPlayerChatBubbles(ctx, g, nowTime = Date.now()) {
+  if (!S.chat?.bubbles || !g?.me) return;
+  const curRoom = S.room || "world";
+  const myCity = S.currentCity || "kwanza_central";
+  const s = (view.dpr || 1) * (view.zoom || 1);
+
+  ctx.save();
+  if (typeof ctx.setTransform === "function" && s > 0) {
+    ctx.setTransform(s, 0, 0, s, -view.camX * s, -view.camY * s);
+  }
+
+  for (const o of g.others || []) {
+    if ((o.p.room || "world") !== curRoom || (o.p.city || "kwanza_central") !== myCity) continue;
+    const b = S.chat.bubbles.get(o.id);
+    if (b && b.expiresAt > nowTime) {
+      const remaining = b.expiresAt - nowTime;
+      const alpha = remaining < 1000 ? remaining / 1000 : 1;
+      drawSpeechBubble(ctx, b.text, o.p.dx * TILE, o.p.dy * TILE - 65, alpha, {
+        kind: "player",
+        speaker: o.p.name
+      });
+    }
+  }
+
+  const myBubble = S.chat.bubbles.get(S.uid) || S.chat.bubbles.get("me");
+  if (myBubble && myBubble.expiresAt > nowTime) {
+    const remaining = myBubble.expiresAt - nowTime;
+    const alpha = remaining < 1000 ? remaining / 1000 : 1;
+    drawSpeechBubble(ctx, myBubble.text, g.me.x * TILE, g.me.y * TILE - 52, alpha, {
+      kind: "me"
+    });
+  }
+
+  ctx.restore();
+}
+
+export function drawSpeechBubble(ctx, text, cx, bottomY, alpha = 1, opts = null) {
   if (!text || alpha <= 0) return;
+
+  if (uiBubbleQueue !== null) {
+    const m = typeof ctx?.getTransform === "function" ? ctx.getTransform() : null;
+    const dpr = view.dpr || 1;
+    const cssX = m ? (m.a * cx + m.c * bottomY + m.e) / dpr : cx;
+    const cssY = m ? (m.b * cx + m.d * bottomY + m.f) / dpr : bottomY;
+    uiBubbleQueue.push({
+      text: String(text),
+      x: cssX,
+      y: cssY,
+      alpha: Math.max(0, Math.min(1, alpha)),
+      kind: opts?.kind || "npc",
+      speaker: opts?.speaker || ""
+    });
+    return;
+  }
+
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   ctx.font = `600 11px ${UI_FONT}`;
@@ -557,60 +698,31 @@ function drawDungeonExitArch(ctx, de, time, focused) {
 /**
  * g = { me, others: [{p, id}], focus, time }
  */
+const ROOM_RENDERERS = {
+  casino: (ctx, g, opts) => renderCasinoRoom(ctx, view, g, opts),
+  mines: (ctx, g, opts) => renderMinesRoom(ctx, view, g, opts),
+  dungeon: (ctx, g, opts) => renderDungeonRoom(ctx, view, g, opts),
+  workstation: (ctx, g, opts) => renderWorkstationRoom(ctx, view, g, opts),
+  forest: (ctx, g, opts) => renderForestRoom(ctx, view, g, opts),
+  blacksmith: (ctx, g, opts) => renderBlacksmithRoom(ctx, view, g, opts),
+  marketRoom: (ctx, g, opts) => renderMarketRoom(ctx, view, g, opts),
+  gameMarket: (ctx, g, opts) => renderGameMarketRoom(ctx, view, g, opts),
+  postOffice: (ctx, g, opts) => renderPostOfficeRoom(ctx, view, g, opts),
+  restaurant: (ctx, g, opts) => renderRestaurantRoom(ctx, view, g, opts),
+  kitchen: (ctx, g, opts) => renderKitchenRoom(ctx, view, g, opts)
+};
+
 export function render(ctx, g) {
-  if (S.room === "casino") {
-    renderCasinoRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
+  const bubbleLayer = getSpeechBubbleLayer(ctx);
+  uiBubbleQueue = bubbleLayer ? [] : null;
+  if (!bubbleLayer) clearUiSpeechBubbles();
+
+  const roomFn = ROOM_RENDERERS[S.room];
+  if (roomFn) {
+    roomFn(ctx, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
+    drawAllPlayerChatBubbles(ctx, g, Date.now());
     drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "mines") {
-    renderMinesRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "dungeon") {
-    renderDungeonRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "workstation") {
-    renderWorkstationRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "forest") {
-    renderForestRoom(ctx, view, g, { sanitizeLook, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "blacksmith") {
-    renderBlacksmithRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "marketRoom") {
-    renderMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "gameMarket") {
-    renderGameMarketRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "postOffice") {
-    renderPostOfficeRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "restaurant") {
-    renderRestaurantRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
-    return;
-  }
-  if (S.room === "kitchen") {
-    renderKitchenRoom(ctx, view, g, { sanitizeLook, drawSpeechBubble, myLook: sanitizeLook(S.profile?.look) });
-    drawTutorialCanvasGuidance(ctx, g, view);
+    flushUiSpeechBubbles(ctx);
     return;
   }
 
@@ -798,26 +910,14 @@ export function render(ctx, g) {
       bg: "#f5c518", fg: "#1b1500", size: 12, border: "#1b1500"
     });
   }
-  for (const o of g.others) pill(ctx, o.p.name || "?", o.p.dx * TILE, o.p.dy * TILE - 54, { size: 10 });
-
-  // ── speech bubbles (above name tag) ──
-  const nowTime = Date.now();
-  if (S.chat?.bubbles) {
-    for (const o of g.others) {
-      const b = S.chat.bubbles.get(o.id);
-      if (b && b.expiresAt > nowTime) {
-        const remaining = b.expiresAt - nowTime;
-        const alpha = remaining < 1000 ? remaining / 1000 : 1;
-        drawSpeechBubble(ctx, b.text, o.p.dx * TILE, o.p.dy * TILE - 65, alpha);
-      }
-    }
-    const myBubble = S.chat.bubbles.get(S.uid);
-    if (myBubble && myBubble.expiresAt > nowTime) {
-      const remaining = myBubble.expiresAt - nowTime;
-      const alpha = remaining < 1000 ? remaining / 1000 : 1;
-      drawSpeechBubble(ctx, myBubble.text, g.me.x * TILE, g.me.y * TILE - 48, alpha);
-    }
+  const curCity = S.currentCity || "kwanza_central";
+  for (const o of g.others) {
+    if ((o.p.room || "world") !== "world" || (o.p.city || "kwanza_central") !== curCity) continue;
+    pill(ctx, o.p.name || "?", o.p.dx * TILE, o.p.dy * TILE - 54, { size: 10 });
   }
 
+  // ── speech bubbles (above all world entities & HUD via UI overlay) ──
+  drawAllPlayerChatBubbles(ctx, g, Date.now());
   drawTutorialCanvasGuidance(ctx, g, view);
+  flushUiSpeechBubbles(ctx);
 }

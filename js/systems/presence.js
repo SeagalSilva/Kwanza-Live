@@ -2,7 +2,7 @@
 import { db, ref, update, onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, serverTimestamp } from "../firebase.js";
 import { S, now, getLocalEquippedGear } from "../state.js";
 import { sanitizeLook } from "../data/character.js";
-import { registerSpeechBubble } from "./chat.js";
+import { receivePresenceChat, clearSeenPresenceChat } from "./chat.js";
 import { mergeRemotePlayerLandOps } from "./lands.js";
 import { mergeBillboardAds } from "./market.js";
 import { registerLocalActionHook, ACTION_DURATIONS } from "../world/actionFx.js";
@@ -311,13 +311,14 @@ export function startPresence(me) {
     }
 
     if (v.chat && v.chat.text) {
-      registerSpeechBubble(s.key, v.chat.text, v.chat.at || Date.now());
+      receivePresenceChat(s.key, cleanV.name || v.chat.name, v.chat);
     }
   };
   const players = ref(db, "world/players");
   offs.push(onChildAdded(players, upsert), onChildChanged(players, upsert));
   offs.push(onChildRemoved(players, (s) => {
     delete S.players[s.key];
+    clearSeenPresenceChat(s.key);
     reconcileHostElection();
   }));
 }
@@ -371,5 +372,6 @@ export function stopPresence() {
   myRef = null;
   lastSent = { x: 0, y: 0, d: "", room: "", city: "", t: 0, actSeq: 0, eqKey: "" };
   lastSentRestKey = "";
+  clearSeenPresenceChat();
   S.players = {};
 }

@@ -592,21 +592,6 @@ export function renderCasinoRoom(ctx, view, g, drawOtherHelpers) {
 
   for (const o of g.others) pill(ctx, o.p.name || "?", o.p.dx * TILE, o.p.dy * TILE - 54, { size: 10 });
 
-  if (S.chat?.bubbles) {
-    for (const o of g.others) {
-      const b = S.chat.bubbles.get(o.id);
-      if (b && b.expiresAt > nowTime) {
-        const rem = b.expiresAt - nowTime;
-        drawSpeechBubble(ctx, b.text, o.p.dx * TILE, o.p.dy * TILE - 65, rem < 1000 ? rem / 1000 : 1);
-      }
-    }
-    const myB = S.chat.bubbles.get(S.uid);
-    if (myB && myB.expiresAt > nowTime) {
-      const rem = myB.expiresAt - nowTime;
-      drawSpeechBubble(ctx, myB.text, g.me.x * TILE, g.me.y * TILE - 48, rem < 1000 ? rem / 1000 : 1);
-    }
-  }
-
   pill(ctx, `🚪 ${t("cas.exitRoom")}`, CASINO_EXIT.x * TILE, (CASINO_EXIT.y - 0.2) * TILE, {
     size: 11, bg: "#b81d3a", border: "#f5c518"
   });

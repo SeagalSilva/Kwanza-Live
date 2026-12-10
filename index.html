@@ -453,12 +453,37 @@
       <div class="hotbar" id="hotbar"></div>
 
       <div id="chat-widget" class="chat-widget">
+        <div id="chat-mini-bar" class="chat-mini-bar">
+          <button type="button" id="chat-mini-open" class="chat-mini-btn" data-i18n-title="hud.chat">
+            <span>💬</span>
+            <span data-i18n="chat.miniOpen"></span>
+          </button>
+          <button type="button" id="chat-mini-history" class="chat-mini-btn" data-i18n-title="chat.historyTitle">
+            <span>📜</span>
+            <span id="chat-mini-history-lbl">0</span>
+          </button>
+        </div>
+        <div class="chat-head" id="chat-head">
+          <div class="chat-head-title">
+            <span>💬</span>
+            <span data-i18n="hud.chat"></span>
+            <span id="chat-ttl-tag" class="chat-ttl-tag" data-i18n="chat.tempBadge"></span>
+          </div>
+          <div class="chat-head-actions">
+            <button type="button" id="chat-history-btn" class="chat-head-btn" data-i18n-title="chat.historyTitle">
+              <span>📜</span>
+              <span id="chat-history-count">0</span>
+            </button>
+            <button type="button" id="chat-close-btn" class="chat-head-btn" aria-label="Close">✕</button>
+          </div>
+        </div>
+        <div id="chat-history-notice" class="chat-history-notice" hidden data-i18n="chat.historyNotice"></div>
         <div id="chat-messages" class="chat-messages"></div>
         <div id="chat-presets" class="chat-presets" hidden>
-          <button type="button" class="chat-preset-btn" data-preset="👋 Olá a todos!">👋 Olá</button>
-          <button type="button" class="chat-preset-btn" data-preset="🌾 Vamos farmar juntos?">🌾 Farm</button>
-          <button type="button" class="chat-preset-btn" data-preset="⚔️ Quem vai à Dungeon?">⚔️ Dungeon</button>
-          <button type="button" class="chat-preset-btn" data-preset="🏪 Itens novos no Bazar!">🏪 Bazar</button>
+          <button type="button" class="chat-preset-btn" data-preset-key="chat.presetHello" data-preset="👋 Olá a todos!" data-i18n="chat.presetHelloLabel">👋 Olá</button>
+          <button type="button" class="chat-preset-btn" data-preset-key="chat.presetFarm" data-preset="🌾 Vamos farmar juntos?" data-i18n="chat.presetFarmLabel">🌾 Farm</button>
+          <button type="button" class="chat-preset-btn" data-preset-key="chat.presetDungeon" data-preset="⚔️ Quem vai à Dungeon?" data-i18n="chat.presetDungeonLabel">⚔️ Dungeon</button>
+          <button type="button" class="chat-preset-btn" data-preset-key="chat.presetBazaar" data-preset="🏪 Itens novos no Bazar!" data-i18n="chat.presetBazaarLabel">🏪 Bazar</button>
         </div>
         <form id="chat-form" class="chat-form">
           <input id="chat-input" type="text" maxlength="120" data-i18n-ph="chat.placeholder" placeholder="Say something..." autocomplete="off" />
@@ -471,6 +496,7 @@
     </div>
   </div>
 
+  <div id="speech-bubble-layer" class="speech-bubble-layer" aria-hidden="true"></div>
   <div id="modal-root"></div>
   <div id="coin-fx-layer" class="coin-fx-layer" aria-hidden="true"></div>
   <div id="toast-root" aria-live="polite"></div>

@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import express from "express";
 import {
   ACTION_DURATIONS,
   triggerPlayerAction,
@@ -14,6 +17,15 @@ import {
   getEffectCount
 } from "../js/world/actionFx.js";
 import { drawCharacter } from "../js/world/character.js";
+import {
+  CHAT_TTL_MS,
+  SPEECH_BUBBLE_MS,
+  normalizeChatText,
+  purgeExpiredChatEntries,
+  reconcileIncomingChatMessages
+} from "../js/data/chatUtils.js";
+import { dbState } from "../server/db.js";
+import { createChatRouter, purgeOldChat } from "../server/routes/chat.js";
 
 function createMockCtx() {
   const calls = [];
@@ -313,4 +325,142 @@ test("drawCharacter renders sitting, eating animation, and waiter trays/tools cl
     assert.ok(wCtx.calls.includes("fill"));
   }
 });
+
+test("temporary session chat history ignores pre-join messages and expires after 5 minutes", () => {
+  const joinedServerMs = 1_700_000_000_000;
+  const nowMs = joinedServerMs + 1000;
+
+  assert.equal(CHAT_TTL_MS, 5 * 60 * 1000);
+  assert.equal(normalizeChatText("  Olá\n\tmundo   \r\n "), "Olá mundo");
+
+  const rec = reconcileIncomingChatMessages(
+    [],
+    [
+      { id: 1, uid: "u_old", name: "Old", text: "Antes de entrar", time: joinedServerMs - 10_000, expiresAt: joinedServerMs + CHAT_TTL_MS - 10_000 },
+      { id: 2, uid: "u_new", name: "Nova", text: "Depois de entrar", time: joinedServerMs + 500, expiresAt: joinedServerMs + 500 + CHAT_TTL_MS }
+    ],
+    {
+      sessionJoinedServerMs: joinedServerMs,
+      nowMs,
+      serverOffsetMs: 0,
+      ttlMs: CHAT_TTL_MS
+    }
+  );
+  assert.equal(rec.messages.length, 1);
+  assert.equal(rec.messages[0].text, "Depois de entrar");
+  assert.equal(rec.added.length, 1);
+
+  const bubbles = new Map([
+    ["u_active", { text: "Oi", at: nowMs, expiresAt: nowMs + SPEECH_BUBBLE_MS }],
+    ["u_expired", { text: "Tchau", at: nowMs - 7000, expiresAt: nowMs - 1000 }]
+  ]);
+
+  const midPurge = purgeExpiredChatEntries(rec.messages, bubbles, nowMs + CHAT_TTL_MS - 2000);
+  assert.equal(midPurge.messages.length, 1);
+  assert.equal(midPurge.removedMessages, 0);
+  assert.equal(bubbles.has("u_active"), false);
+  assert.equal(bubbles.has("u_expired"), false);
+
+  const latePurge = purgeExpiredChatEntries(midPurge.messages, bubbles, nowMs + CHAT_TTL_MS + 100);
+  assert.equal(latePurge.messages.length, 0);
+  assert.equal(latePurge.removedMessages, 1);
+});
+
+test("chat router handles join handshake, sinceId pagination without dropping same-ms messages, clientMsgId dedup, and TTL purge", async () => {
+  const prevMsgs = dbState.chatMessages;
+  const prevNextId = dbState.nextMsgId;
+  dbState.chatMessages = [
+    {
+      id: 1,
+      uid: "old_player",
+      name: "Old",
+      text: "Mensagem antiga antes do login",
+      time: Date.now() - 30_000,
+      expiresAt: Date.now() + CHAT_TTL_MS - 30_000
+    }
+  ];
+  dbState.nextMsgId = 2;
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api/chat", createChatRouter({ resolveAuth: async (_req, rawUid) => ({ verified: true, uid: rawUid }) }));
+
+  const server = app.listen(0);
+  try {
+    const port = server.address().port;
+    const base = `http://127.0.0.1:${port}/api/chat`;
+
+    // 1. Join handshake hides historical messages before player entered
+    const joinRes = await fetch(`${base}/messages?join=1`).then((r) => r.json());
+    assert.equal(joinRes.messages.length, 0);
+    assert.equal(joinRes.latestId, 1);
+    assert.equal(joinRes.ttlMs, CHAT_TTL_MS);
+
+    // 2. Send two messages + verify clientMsgId dedup
+    const sendA = await fetch(`${base}/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: "u1", name: "Ana", text: "Primeira", clientMsgId: "cm_1" })
+    }).then((r) => r.json());
+    const sendADup = await fetch(`${base}/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: "u1", name: "Ana", text: "Primeira", clientMsgId: "cm_1" })
+    }).then((r) => r.json());
+    const sendB = await fetch(`${base}/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: "u2", name: "Beto", text: "Segunda", clientMsgId: "cm_2" })
+    }).then((r) => r.json());
+
+    assert.equal(sendA.message.id, sendADup.message.id);
+    assert.equal(sendB.message.id, sendA.message.id + 1);
+
+    // 3. Poll using sinceId from join returns both new messages, omitting pre-join message
+    const poll = await fetch(`${base}/messages?sinceId=${joinRes.latestId}`).then((r) => r.json());
+    assert.equal(poll.messages.length, 2);
+    assert.deepEqual(poll.messages.map((m) => m.text), ["Primeira", "Segunda"]);
+
+    // 4. Purge past 5 minutes forgets & deletes expired messages
+    const futureRemoved = purgeOldChat(Date.now() + CHAT_TTL_MS + 1000);
+    assert.equal(futureRemoved, 3);
+    assert.equal(dbState.chatMessages.length, 0);
+  } finally {
+    server.close();
+    dbState.chatMessages = prevMsgs;
+    dbState.nextMsgId = prevNextId;
+  }
+});
+
+test("speech bubbles render on UI overlay layer above all world/room elements across Town and all 11 interior rooms", () => {
+  const html = fs.readFileSync(path.resolve("index.html"), "utf8");
+  const hudCss = fs.readFileSync(path.resolve("css/hud.css"), "utf8");
+  const rendererSrc = fs.readFileSync(path.resolve("js/world/renderer.js"), "utf8");
+  const casinoSrc = fs.readFileSync(path.resolve("js/world/casinoRoom.js"), "utf8");
+
+  assert.match(html, /id="speech-bubble-layer"/);
+  assert.match(html, /id="chat-history-btn"/);
+  assert.match(html, /id="chat-history-notice"/);
+  assert.match(hudCss, /\.speech-bubble-layer[\s\S]*pointer-events:\s*none[\s\S]*z-index:\s*90/);
+
+  // Every room in ROOM_RENDERERS goes through drawAllPlayerChatBubbles + flushUiSpeechBubbles
+  for (const roomKey of [
+    "casino",
+    "mines",
+    "dungeon",
+    "workstation",
+    "forest",
+    "blacksmith",
+    "marketRoom",
+    "gameMarket",
+    "postOffice",
+    "restaurant",
+    "kitchen"
+  ]) {
+    assert.ok(rendererSrc.includes(`${roomKey}:`), `expected ${roomKey} in ROOM_RENDERERS`);
+  }
+  assert.match(rendererSrc, /roomFn[\s\S]*drawAllPlayerChatBubbles[\s\S]*flushUiSpeechBubbles/);
+  assert.doesNotMatch(casinoSrc, /S\.chat\?\.bubbles/, "casinoRoom must rely on shared UI overlay bubble rendering");
+});
+
 

@@ -2,7 +2,7 @@
 import { S } from "./state.js";
 import { on } from "./bus.js";
 import { $ } from "./utils.js";
-import { resize, render, screenToWorld } from "./world/renderer.js";
+import { resize, render, screenToWorld, clearUiSpeechBubbles } from "./world/renderer.js";
 import { me, resetMe, updateMe } from "./world/player.js";
 import { input, initInput, setInputActive } from "./world/input.js";
 import { computeFocus, focusLabel, perform, handleTap, tickPending, handleLeaveDungeon, tickWorldPassages } from "./world/interactions.js";
@@ -82,6 +82,7 @@ export function startGame() {
 export function stopGame() {
   running = false;
   cancelAnimationFrame(raf);
+  clearUiSpeechBubbles();
   setInputActive(false);
   exitMapEditMode();
   stopCasinoSync();

@@ -90,4 +90,8 @@ export function resetState() {
   S._tutorialActive = false;
   S._currentFocus = null;
   S.host = null;
+  if (S.chat) {
+    S.chat.messages = [];
+    if (S.chat.bubbles instanceof Map) S.chat.bubbles.clear();
+  }
 }
