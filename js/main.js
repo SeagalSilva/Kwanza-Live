@@ -147,7 +147,7 @@ async function enterGame() {
   try {
     hasSave = await Promise.race([
       startSync(S.uid),
-      new Promise((resolve) => setTimeout(() => resolve(false), 3000))
+      new Promise((resolve) => setTimeout(() => resolve(false), 8000))
     ]);
   } catch (e) {
     console.warn("[main] startSync timeout:", e);
@@ -218,13 +218,26 @@ watchAuth(async (user) => {
   showScreen("loading");
   try {
     let profile = null;
-    try {
-      profile = await Promise.race([
-        loadProfile(user.uid),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("profile timeout")), 3500))
-      ]);
-    } catch (e) {
-      console.warn("[main] loadProfile timeout or error:", e);
+    let attempts = 0;
+    while (!profile && attempts < 3) {
+      attempts++;
+      try {
+        profile = await Promise.race([
+          loadProfile(user.uid),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("profile timeout")), 6000))
+        ]);
+      } catch (e) {
+        console.warn(`[main] loadProfile attempt ${attempts} timeout or error:`, e);
+      }
+      if (!profile && attempts < 3) {
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+
+    if (!profile) {
+      try {
+        profile = await loadProfile(user.uid);
+      } catch (_) {}
     }
 
     if (!profile) {

@@ -34,4 +34,9 @@ export async function createProfile(uid, { username, look }) {
   return { username, look };
 }
 
-export const ensureSave = (uid) => set(ref(db, `users/${uid}/save`), defaultSave());
+export async function ensureSave(uid) {
+  const snap = await get(ref(db, `users/${uid}/save`));
+  if (!snap.exists()) {
+    await set(ref(db, `users/${uid}/save`), defaultSave());
+  }
+}
