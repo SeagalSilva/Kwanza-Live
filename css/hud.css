@@ -740,7 +740,7 @@ body.is-touch .chat-widget:not(.active):not(.history-open) .chat-messages {
   top: calc(12px + var(--safe-t));
   left: 50%;
   transform: translate(-50%, -14px) scale(0.95);
-  z-index: 65;
+  z-index: 100000;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -829,7 +829,7 @@ body.is-touch .chat-widget:not(.active):not(.history-open) .chat-messages {
   top: calc(12px + var(--safe-t));
   left: 50%;
   transform: translate(-50%, -28px) scale(0.84);
-  z-index: 64;
+  z-index: 100000;
   max-width: min(360px, calc(100vw - 120px));
   background: linear-gradient(180deg, #3c2614 0%, #27180c 100%);
   border: 2px solid var(--gold);

@@ -145,6 +145,9 @@ export function openKitchenModal({ initialTab = "cook", me = null } = {}) {
             <p style="font-size:12px; color:var(--mut); margin:0; line-height:1.45;">
               ${esc(t("rest.supplyDesc"))}
             </p>
+            <div style="background:rgba(245,197,24,0.1); border:1px solid rgba(245,197,24,0.3); border-radius:8px; padding:8px 10px; font-size:11.5px; color:#ffd84d;">
+              📬 <strong>Correio Central:</strong> Os ganhos das vendas dos pratos no restaurante são enviados automaticamente para o seu <strong>Correio (Post Office)</strong> para levantamento!
+            </div>
         `;
 
         if (ownedDishes.length === 0) {

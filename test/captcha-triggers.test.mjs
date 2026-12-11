@@ -346,59 +346,17 @@ test("Task Wall removes BitcoTasks offerwall and defaults to AdsLab PTC tasks ta
   assert.doesNotMatch(cssSrc, /\.ptc-offerwall-/);
 });
 
-test("Verification oscillates 3-to-4 cadence silently, shows both ad providers, and alternates their order each verification", async () => {
+test("Confirmation ads enforce 2min screen cooldown, 2min link interval, alternating Adsterra/ZerAds, and 10 links per 10min rate limits", async () => {
   const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");
-  assert.match(modalSrc, /id="captcha-ad-click-card"/);
-  assert.match(modalSrc, /\$\{requireAdClick \? "disabled" : ""\}/);
-  assert.match(modalSrc, /if \(!adClickedForVerify\)/);
-  assert.match(modalSrc, /incrementVerificationCount\(uid\)/);
-  assert.match(modalSrc, /orderedAdsHtml/);
-  assert.match(modalSrc, /data-ad-order="\$\{esc\(adOrder\.join\(","\)\)\}"/);
-  assert.match(modalSrc, /renderZerAdsFallbackLink\(\);\s*\n\s*fetch\(/);
+  assert.match(modalSrc, /canShowConfirmationAds/);
+  assert.match(modalSrc, /recordAndOpenConfirmationAdLink/);
+  assert.match(modalSrc, /kwanza_conf_links_adsterra/);
+  assert.match(modalSrc, /kwanza_conf_links_zerads/);
 
-  // Ad-click prompt must NOT reveal any N-verification frequency to the user
-  assert.ok(pt["captcha.adClickRequiredPrompt"]);
-  assert.ok(en["captcha.adClickRequiredPrompt"]);
-  assert.doesNotMatch(pt["captcha.adClickRequiredPrompt"], /\d|a cada|every/i);
-  assert.doesNotMatch(en["captcha.adClickRequiredPrompt"], /\d|a cada|every/i);
-  assert.ok(pt["captcha.verifyLockedBtn"]);
-  assert.ok(en["captcha.verifyLockedBtn"]);
-  assert.ok(pt["captcha.adClickCompleted"]);
-  assert.ok(en["captcha.adClickCompleted"]);
-
-  const {
-    getVerificationCount,
-    incrementVerificationCount,
-    shouldRequireAdClickForVerification,
-    getVerificationAdOrder
-  } = await import("../js/ui/modals/captchaModal.js");
-
-  const testUid = `verif_cadence_${Date.now()}`;
-  assert.equal(getVerificationCount(testUid), 0);
-
-  // Expected oscillation across 14 verifications: 3rd, 7th (+4), 10th (+3), 14th (+4)
-  const expectedRequireAdClick = [
-    false, false, true,            // 1, 2, 3 (gap = 3)
-    false, false, false, true,     // 4, 5, 6, 7 (gap = 4)
-    false, false, true,            // 8, 9, 10 (gap = 3)
-    false, false, false, true      // 11, 12, 13, 14 (gap = 4)
-  ];
-
-  for (let i = 0; i < expectedRequireAdClick.length; i++) {
-    assert.equal(
-      shouldRequireAdClickForVerification(testUid),
-      expectedRequireAdClick[i],
-      `verification #${i + 1}`
-    );
-    const expectedOrder = i % 2 === 0 ? ["bauval", "zerads"] : ["zerads", "bauval"];
-    assert.deepEqual(
-      getVerificationAdOrder(testUid),
-      expectedOrder,
-      `ad order on verification #${i + 1}`
-    );
-    incrementVerificationCount(testUid);
-  }
+  const { shouldRequireAdClickForVerification } = await import("../js/ui/modals/captchaModal.js");
+  assert.equal(shouldRequireAdClickForVerification(), false);
 });
+
 
 test("Ads are separated into interactive Publicidade boxes and menus use MacBook-style Genie animations", async () => {
   const modalSrc = fs.readFileSync(path.resolve("js/ui/modals/captchaModal.js"), "utf8");

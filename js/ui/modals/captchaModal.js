@@ -180,10 +180,7 @@ export function incrementVerificationCount(uid = S.uid) {
 }
 
 export function shouldRequireAdClickForVerification(uid = S.uid) {
-  const completed = getVerificationCount(uid);
-  const verifNumber = completed + 1;
-  const stepInCycle = ((verifNumber - 1) % 7) + 1;
-  return stepInCycle === 3 || stepInCycle === 7;
+  return false;
 }
 
 export function getVerificationAdOrder(uid = S.uid) {
@@ -191,12 +188,93 @@ export function getVerificationAdOrder(uid = S.uid) {
   return completed % 2 === 0 ? ["bauval", "zerads"] : ["zerads", "bauval"];
 }
 
+function canShowConfirmationAds() {
+  try {
+    const lastShown = Number(localStorage.getItem("kwanza_last_conf_ad_shown_at") || 0);
+    return Date.now() - lastShown >= 2 * 60 * 1000;
+  } catch (_) {
+    return true;
+  }
+}
+
+function markConfirmationAdsShown() {
+  try {
+    localStorage.setItem("kwanza_last_conf_ad_shown_at", String(Date.now()));
+  } catch (_) {}
+}
+
+function canOpenConfirmationLink() {
+  try {
+    const lastOpened = Number(localStorage.getItem("kwanza_last_conf_link_opened_at") || 0);
+    return Date.now() - lastOpened >= 2 * 60 * 1000;
+  } catch (_) {
+    return true;
+  }
+}
+
+function recordAndOpenConfirmationAdLink() {
+  if (!canOpenConfirmationLink()) return false;
+  
+  const now = Date.now();
+  const tenMinsAgo = now - 10 * 60 * 1000;
+
+  let alt = 0;
+  try {
+    alt = Number(localStorage.getItem("kwanza_conf_ad_alt") || 0) % 2;
+  } catch (_) {}
+
+  const getProviderHistory = (key) => {
+    try {
+      const arr = JSON.parse(localStorage.getItem(key) || "[]");
+      return Array.isArray(arr) ? arr.map(Number).filter(ts => ts > tenMinsAgo) : [];
+    } catch (_) {
+      return [];
+    }
+  };
+
+  const setProviderHistory = (key, history) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(history));
+    } catch (_) {}
+  };
+
+  const adsterraHistory = getProviderHistory("kwanza_conf_links_adsterra");
+  const zeradsHistory = getProviderHistory("kwanza_conf_links_zerads");
+
+  let chosenProvider = alt === 0 ? "adsterra" : "zerads";
+  if (chosenProvider === "adsterra" && adsterraHistory.length >= 10) {
+    if (zeradsHistory.length < 10) chosenProvider = "zerads";
+    else return false;
+  } else if (chosenProvider === "zerads" && zeradsHistory.length >= 10) {
+    if (adsterraHistory.length < 10) chosenProvider = "adsterra";
+    else return false;
+  }
+
+  const url = chosenProvider === "adsterra" 
+    ? (VERIFICATION_LINKS[0] || "https://asiafilm.org/4/e05a39d8360ea9cb129d5b8799df08c9")
+    : (ZERADS_POP_URL || "https://zerads.com/ad/pop.php?ref=12580");
+
+  const opened = openExternalVerificationTab(url);
+  if (opened) {
+    try {
+      localStorage.setItem("kwanza_last_conf_link_opened_at", String(now));
+      localStorage.setItem("kwanza_conf_ad_alt", String((alt + 1) % 2));
+      if (chosenProvider === "adsterra") {
+        adsterraHistory.push(now);
+        setProviderHistory("kwanza_conf_links_adsterra", adsterraHistory);
+      } else {
+        zeradsHistory.push(now);
+        setProviderHistory("kwanza_conf_links_zerads", zeradsHistory);
+      }
+    } catch (_) {}
+  }
+  return opened;
+}
+
 /**
  * Prompts the player to explicitly confirm the action (plus optional risk notice),
  * shows both confirmation banners (Bauval 320x50 & ZerAds 468x60) in alternating order,
- * informs them that clicking verify opens external ad screens they can close, and
- * oscillates between every 3 and 4 verifications requiring an ad click first to
- * activate the Verify button.
+ * informs them that clicking verify opens external ad screens they can close.
  *
  * @param {object} [options]
  * @param {string} [options.title]
@@ -222,10 +300,16 @@ export function requestCaptchaVerification(options = {}) {
     const uid = normalizeVerifUid(S.uid);
     const subId = `user_${uid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const suppressAdsForTutorial = Boolean(S._tutorialActive);
-    const requireAdClick = suppressAdsForTutorial ? false : shouldRequireAdClickForVerification(uid);
+    const showAdsForConf = suppressAdsForTutorial ? false : canShowConfirmationAds();
+    if (showAdsForConf) {
+      markConfirmationAdsShown();
+    }
+    const suppressAds = suppressAdsForTutorial || !showAdsForConf;
+    const requireAdClick = false;
     const adOrder = getVerificationAdOrder(uid);
 
     let initError = "";
+
     const initPromise = fetch("/api/captcha/init", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -243,7 +327,7 @@ export function requestCaptchaVerification(options = {}) {
         return null;
       });
 
-    const zerAdsPopSession = suppressAdsForTutorial ? null : createZerAdsConfirmationPopSession();
+    const zerAdsPopSession = suppressAds ? null : createZerAdsConfirmationPopSession();
 
     setExternalOverlayOpen(true);
 
@@ -376,7 +460,7 @@ export function requestCaptchaVerification(options = {}) {
             <div id="captcha-confirm-hint" style="display: none; font-size: 11.5px; color: #ffd84d; font-weight: 700;"></div>
           </div>
 
-          ${suppressAdsForTutorial ? "" : `
+          ${suppressAds ? "" : `
           <div id="captcha-links-notice" style="
             flex-shrink: 0;
             background: rgba(26, 46, 34, 0.65);
@@ -400,8 +484,8 @@ export function requestCaptchaVerification(options = {}) {
             <button id="captcha-cancel-btn" class="btn alt" type="button" style="flex: 1; padding: 10px;">
               ${esc(t("captcha.cancelBtn"))}
             </button>
-            <button id="captcha-confirm-btn" class="btn gold" type="button" style="flex: 1.3; padding: 10px;" ${requireAdClick ? "disabled" : ""}>
-              ${esc(requireAdClick ? t("captcha.verifyLockedBtn") : confirmBtnLabel)}
+            <button id="captcha-confirm-btn" class="btn gold" type="button" style="flex: 1.3; padding: 10px;" ${!suppressAds ? "disabled" : ""}>
+              ${esc(!suppressAds ? "Aguarde (15s)..." : confirmBtnLabel)}
             </button>
           </div>
         </div>
@@ -426,6 +510,35 @@ export function requestCaptchaVerification(options = {}) {
 
     let closed = false;
     let verifying = false;
+    let waitSecondsLeft = suppressAds ? 0 : 15;
+    let waitTimer = null;
+    if (waitSecondsLeft > 0) {
+      waitTimer = setInterval(() => {
+        if (closed) {
+          clearInterval(waitTimer);
+          return;
+        }
+        waitSecondsLeft--;
+        if (waitSecondsLeft > 0) {
+          if (confirmBtn) {
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = `Aguarde (${waitSecondsLeft}s)...`;
+          }
+          if (badge) {
+            badge.textContent = `Aguarde ${waitSecondsLeft}s`;
+          }
+        } else {
+          clearInterval(waitTimer);
+          if (confirmBtn && !verifying) {
+            confirmBtn.disabled = !isConfirmed();
+            confirmBtn.textContent = confirmBtnLabel;
+          }
+          if (badge) {
+            badge.textContent = t("captcha.badgeWaiting");
+          }
+        }
+      }, 1000);
+    }
     let adClickedForVerify = !requireAdClick;
     let adClickReported = false;
     let suppressBlurAdClick = false;
@@ -562,7 +675,7 @@ export function requestCaptchaVerification(options = {}) {
       fitZerAdsSlot();
     };
 
-    if (!suppressAdsForTutorial) {
+    if (!suppressAds) {
       // Show clickable ZerAds slot immediately while live ad creative loads
       renderZerAdsFallbackLink();
 
@@ -691,6 +804,10 @@ export function requestCaptchaVerification(options = {}) {
     const cleanup = (result) => {
       if (closed) return;
       closed = true;
+      if (waitTimer) {
+        clearInterval(waitTimer);
+        waitTimer = null;
+      }
       if (blurCheckTimer) {
         clearTimeout(blurCheckTimer);
         blurCheckTimer = null;
@@ -711,8 +828,8 @@ export function requestCaptchaVerification(options = {}) {
     const handleVerifyClick = async () => {
       if (closed || verifying) return false;
 
-      if (!adClickedForVerify) {
-        toast(t("captcha.mustClickAdToast"), "bad");
+      if (waitSecondsLeft > 0) {
+        toast(`Aguarde ${waitSecondsLeft}s para poder confirmar.`, "bad");
         return false;
       }
 
@@ -722,14 +839,14 @@ export function requestCaptchaVerification(options = {}) {
         return false;
       }
 
-      // Open ZerAds confirmation pop + verification link inside the user click gesture (suppressed during tutorial)
+      // Open confirmation ad links respecting 2-min interval and alternating Adsterra / ZerAds
       suppressBlurAdClick = true;
       try {
-        if (!suppressAdsForTutorial && zerAdsPopSession) {
-          zerAdsPopSession.triggerOnConfirm();
-          for (const linkUrl of VERIFICATION_LINKS) {
-            openExternalVerificationTab(linkUrl);
+        if (!suppressAds) {
+          if (zerAdsPopSession) {
+            zerAdsPopSession.triggerOnConfirm();
           }
+          recordAndOpenConfirmationAdLink();
         }
       } finally {
         setTimeout(() => {
@@ -787,8 +904,8 @@ export function requestCaptchaVerification(options = {}) {
       } finally {
         verifying = false;
         if (!closed && confirmBtn) {
-          confirmBtn.disabled = !adClickedForVerify;
-          confirmBtn.textContent = adClickedForVerify ? confirmBtnLabel : t("captcha.verifyLockedBtn");
+          confirmBtn.disabled = waitSecondsLeft > 0 || !isConfirmed();
+          confirmBtn.textContent = waitSecondsLeft > 0 ? `Aguarde (${waitSecondsLeft}s)...` : confirmBtnLabel;
         }
       }
     };
@@ -804,6 +921,9 @@ export function requestCaptchaVerification(options = {}) {
         } else if (confirmCard) {
           confirmCard.style.borderColor = "rgba(245, 197, 24, 0.42)";
           confirmCard.style.background = "rgba(245, 197, 24, 0.08)";
+        }
+        if (confirmBtn && !verifying && waitSecondsLeft <= 0) {
+          confirmBtn.disabled = !confirmCheckbox.checked;
         }
       };
     }

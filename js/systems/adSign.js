@@ -374,6 +374,10 @@ export function showAdCountdownAndTrigger(label = null, options = {}) {
     timerEl.classList.add("visible");
     timerEl.setAttribute("aria-hidden", "false");
   }
+  const timerCloseBtn = typeof document !== "undefined" ? document.getElementById("game-ad-timer-close") : null;
+  if (timerCloseBtn) {
+    timerCloseBtn.style.display = "none";
+  }
 
   const tickMs = Math.min(100, totalMs);
   signCountdownTimer = setInterval(() => {
