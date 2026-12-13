@@ -12,11 +12,24 @@ import {
   spawnClearFx,
   spawnMineHitFx,
   spawnTreeChopFx,
+  spawnPlayerAttackFx,
+  spawnPuzzleNodeFx,
+  spawnPuzzleResetFx,
+  spawnPuzzleSolvedFx,
+  spawnDungeonSpringFx,
+  spawnDungeonChestFx,
+  spawnDungeonPortalFx,
   drawActionEffects,
   clearActionEffects,
   getEffectCount
 } from "../js/world/actionFx.js";
 import { drawCharacter } from "../js/world/character.js";
+import {
+  drawDungeonPuzzleConduits,
+  drawDungeonPuzzleSwitch,
+  drawDungeonEnemy
+} from "../js/world/dungeonSprites.js";
+import { playMonsterSound, playPuzzleNode } from "../js/systems/audio.js";
 import {
   CHAT_TTL_MS,
   SPEECH_BUBBLE_MS,
@@ -57,7 +70,10 @@ function createMockCtx() {
     fill: () => calls.push("fill"),
     stroke: () => calls.push("stroke"),
     fillText: () => calls.push("fillText"),
-    strokeText: () => calls.push("strokeText")
+    strokeText: () => calls.push("strokeText"),
+    setLineDash: () => {},
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ addColorStop: () => {} })
   };
 }
 
@@ -462,5 +478,90 @@ test("speech bubbles render on UI overlay layer above all world/room elements ac
   assert.match(rendererSrc, /roomFn[\s\S]*drawAllPlayerChatBubbles[\s\S]*flushUiSpeechBubbles/);
   assert.doesNotMatch(casinoSrc, /S\.chat\?\.bubbles/, "casinoRoom must rely on shared UI overlay bubble rendering");
 });
+
+test("dungeon attack styles, puzzle/spring/chest/portal FX, prominent rune switches, new monster sprites, and audio render cleanly", () => {
+  clearActionEffects("dungeon");
+  const t0 = 90_000;
+
+  for (const style of ["slash", "cleave", "thrust", "spin"]) {
+    spawnPlayerAttackFx({ room: "dungeon", fromX: 5, fromY: 6, targetX: 6.2, targetY: 5.5, style, hasSword: true, isCrit: style === "spin", nowMs: t0 });
+  }
+  for (const style of ["jab", "uppercut", "smash"]) {
+    spawnPlayerAttackFx({ room: "dungeon", fromX: 5, fromY: 6, targetX: 6.2, targetY: 5.5, style, hasSword: false, isCrit: style === "smash", nowMs: t0 });
+  }
+  spawnPuzzleNodeFx({ room: "dungeon", x: 4, y: 9, mode: "toggle", active: true, linkedTargets: [{ x: 10, y: 8 }, { x: 10, y: 4 }], nowMs: t0 });
+  spawnPuzzleResetFx({ room: "dungeon", nodes: [{ x: 5, y: 11 }, { x: 19, y: 11 }], nowMs: t0 });
+  spawnPuzzleSolvedFx({ room: "dungeon", gates: [{ x: 10, y: 4 }, { x: 11, y: 4 }], nowMs: t0 });
+  spawnDungeonSpringFx({ room: "dungeon", x: 3.5, y: 7.2, healed: 45, nowMs: t0 });
+  spawnDungeonChestFx({ room: "dungeon", x: 14, y: 2.6, nowMs: t0 });
+  spawnDungeonPortalFx({ room: "dungeon", x: 11, y: 2, nowMs: t0 });
+
+  assert.ok(getEffectCount("dungeon") > 30);
+  const dCtx = createMockCtx();
+  drawActionEffects(dCtx, "dungeon", t0 + 140);
+  assert.ok(dCtx.calls.includes("arc"));
+  assert.ok(dCtx.calls.includes("fillRect"));
+  assert.ok(dCtx.calls.includes("stroke"));
+
+  // Character attack styles
+  const look = { skin: 1, hairColor: 2, hairStyle: 3, shirt: 4 };
+  for (const style of ["slash", "cleave", "thrust", "spin"]) {
+    const ctx = createMockCtx();
+    drawCharacter(ctx, 160, 160, look, {
+      dir: "down-right",
+      action: { kind: "attack", t: 0.44, toolId: "tool_sword_diamond", attackStyle: style },
+      equipped: { sword: "tool_sword_diamond" },
+      holdTool: "sword"
+    });
+    assert.ok(ctx.calls.includes("rotate"));
+  }
+  for (const style of ["jab", "uppercut", "smash"]) {
+    const ctx = createMockCtx();
+    drawCharacter(ctx, 160, 160, look, {
+      dir: "right",
+      action: { kind: "attack", t: 0.44, toolId: null, attackStyle: style },
+      equipped: {}
+    });
+    assert.ok(ctx.calls.includes("arc"));
+  }
+
+  // Prominent puzzle conduits & switches
+  const pCtx = createMockCtx();
+  const samplePuzzle = {
+    mode: "cycle",
+    cycleIcons: ["🔥", "💎", "🌿"],
+    solved: false,
+    nodes: [
+      { id: "n1", x: 5, y: 8, order: 1, state: 0, targetState: 1, active: false },
+      { id: "n2", x: 11, y: 8, order: 2, state: 2, targetState: 2, active: true }
+    ],
+    gates: [{ x: 10, y: 4 }]
+  };
+  drawDungeonPuzzleConduits(pCtx, samplePuzzle, 1.5, 32);
+  for (const n of samplePuzzle.nodes) {
+    drawDungeonPuzzleSwitch(pCtx, (n.x + 0.5) * 32, (n.y + 0.5) * 32, n, 1.5, 32, samplePuzzle.mode, samplePuzzle);
+  }
+  assert.ok(pCtx.calls.includes("ellipse"));
+  assert.ok(pCtx.calls.includes("fillText"));
+
+  // New monster sprites render cleanly
+  for (const kind of ["quartz_slime", "shadow_bat", "crystal_spider", "quartz_golem", "crystal_dragon", "magma_slime", "ember_imp", "ash_hound", "obsidian_knight", "obsidian_overlord"]) {
+    const mCtx = createMockCtx();
+    drawDungeonEnemy(mCtx, { kind, hp: 50, maxHp: 50, isBoss: kind.includes("dragon") || kind.includes("overlord") }, 120, 120, 1.2, { facing: 1 });
+    assert.ok(mCtx.calls.includes("fill"), `expected fills for enemy ${kind}`);
+  }
+
+  // Sound helpers work safely in Node (no window)
+  assert.doesNotThrow(() => {
+    playMonsterSound("crystal_dragon", "aggro");
+    playMonsterSound("magma_slime", "windup");
+    playMonsterSound("obsidian_knight", "attack");
+    playMonsterSound("shadow_bat", "defeat");
+    playPuzzleNode("cycle", true, false, false, 1);
+    playPuzzleNode("sequence", false, false, true);
+    playPuzzleNode("toggle", true, true, false);
+  });
+});
+
 
 

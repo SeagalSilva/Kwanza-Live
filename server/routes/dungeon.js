@@ -61,19 +61,14 @@ function getOrCreateUser(uid, name = "Jogador") {
     dbState.dungeonUsers = {};
   }
   const key = String(uid);
+  const unlockedIds = DUNGEON_PHASES.filter((p) => p.unlockedByDefault && !p.comingSoon).map((p) => p.id);
   if (!dbState.dungeonUsers[key]) {
     dbState.dungeonUsers[key] = {
       uid: key,
       name: String(name || "Jogador"),
-      highestFloorByPhase: {
-        forest_entrance: 1
-      },
-      clearsByPhase: {
-        forest_entrance: 0
-      },
-      completedFloorsByPhase: {
-        forest_entrance: []
-      },
+      highestFloorByPhase: {},
+      clearsByPhase: {},
+      completedFloorsByPhase: {},
       totalKills: 0,
       totalChests: 0,
       totalDeaths: 0,
@@ -83,19 +78,18 @@ function getOrCreateUser(uid, name = "Jogador") {
   }
   const u = dbState.dungeonUsers[key];
   if (!u.highestFloorByPhase || typeof u.highestFloorByPhase !== "object") {
-    u.highestFloorByPhase = { forest_entrance: 1 };
-  }
-  if (!u.highestFloorByPhase.forest_entrance) {
-    u.highestFloorByPhase.forest_entrance = 1;
+    u.highestFloorByPhase = {};
   }
   if (!u.clearsByPhase || typeof u.clearsByPhase !== "object") {
-    u.clearsByPhase = { forest_entrance: 0 };
+    u.clearsByPhase = {};
   }
   if (!u.completedFloorsByPhase || typeof u.completedFloorsByPhase !== "object") {
-    u.completedFloorsByPhase = { forest_entrance: [] };
+    u.completedFloorsByPhase = {};
   }
-  if (!Array.isArray(u.completedFloorsByPhase.forest_entrance)) {
-    u.completedFloorsByPhase.forest_entrance = [];
+  for (const pid of unlockedIds) {
+    if (!u.highestFloorByPhase[pid]) u.highestFloorByPhase[pid] = 1;
+    if (typeof u.clearsByPhase[pid] !== "number") u.clearsByPhase[pid] = 0;
+    if (!Array.isArray(u.completedFloorsByPhase[pid])) u.completedFloorsByPhase[pid] = [];
   }
   if (name && typeof name === "string" && name.trim()) {
     u.name = name.trim();
@@ -505,7 +499,7 @@ router.post("/attack", (req, res) => {
     enemyKilled = true;
     user.totalKills = (user.totalKills || 0) + 1;
     recordMissionProgress(uid, "dungeon_kills", 1, now);
-    drop = rollEnemyDrop(run.floor, enemy);
+    drop = rollEnemyDrop(run.floor, enemy, run.phaseNumber || 1);
     addLootToBag(run.bag, drop);
 
     const cookExtra = Math.round(gear.cookingHealBonus * 0.2);
@@ -696,14 +690,17 @@ router.post("/puzzle", (req, res) => {
 
   let sequenceReset = false;
   let solvedNow = false;
+  let activated = false;
+  let toggledIds = [node.id];
 
   if (puzzle.mode === "sequence") {
     const expectedOrder = (Number(puzzle.stepOrder) || 0) + 1;
     if (node.active) {
-      return res.json({ ok: true, solvedNow: false, sequenceReset: false, activeRun: user.activeRun });
+      return res.json({ ok: true, activated: false, mode: "sequence", nodeId: node.id, solvedNow: false, sequenceReset: false, activeRun: user.activeRun });
     }
     if (Number(node.order) === expectedOrder) {
       node.active = true;
+      activated = true;
       puzzle.stepOrder = expectedOrder;
       if (expectedOrder >= puzzle.nodes.length) {
         puzzle.solved = true;
@@ -716,9 +713,38 @@ router.post("/puzzle", (req, res) => {
       puzzle.stepOrder = 0;
       for (const n of puzzle.nodes) n.active = false;
     }
+  } else if (puzzle.mode === "toggle") {
+    const toToggle = Array.isArray(node.toggles) && node.toggles.length > 0 ? node.toggles : [node.id];
+    toggledIds = [];
+    for (const targetId of toToggle) {
+      const targetNode = puzzle.nodes.find((n) => n.id === targetId);
+      if (targetNode) {
+        targetNode.active = !targetNode.active;
+        toggledIds.push(targetNode.id);
+      }
+    }
+    activated = true;
+    if (puzzle.nodes.every((n) => n.active)) {
+      puzzle.solved = true;
+      run.puzzleSolved = true;
+      for (const g of puzzle.gates || []) g.open = true;
+      solvedNow = true;
+    }
+  } else if (puzzle.mode === "cycle") {
+    const cycleCount = Math.max(2, Number(puzzle.cycleCount) || 3);
+    node.state = ((Number(node.state) || 0) + 1) % cycleCount;
+    node.active = Number(node.state) === Number(node.targetState);
+    activated = true;
+    if (puzzle.nodes.every((n) => Number(n.state) === Number(n.targetState))) {
+      puzzle.solved = true;
+      run.puzzleSolved = true;
+      for (const g of puzzle.gates || []) g.open = true;
+      solvedNow = true;
+    }
   } else {
     // "all" pressure plates mode
     node.active = true;
+    activated = true;
     if (puzzle.nodes.every((n) => n.active)) {
       puzzle.solved = true;
       run.puzzleSolved = true;
@@ -737,6 +763,10 @@ router.post("/puzzle", (req, res) => {
 
   res.json({
     ok: true,
+    activated,
+    mode: puzzle.mode || "all",
+    nodeId: node.id,
+    toggledIds,
     solvedNow,
     sequenceReset,
     activeRun: user.activeRun
@@ -763,7 +793,7 @@ router.post("/open-chest", (req, res) => {
   }
   if (!run.bag) run.bag = createEmptyBag();
 
-  const loot = rollChestLoot(run.floor);
+  const loot = rollChestLoot(run.floor, run.phaseNumber || 1);
   run.chest.opened = true;
   run.chest.loot = loot;
   addLootToBag(run.bag, loot);

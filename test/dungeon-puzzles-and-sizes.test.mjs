@@ -270,6 +270,59 @@ test("Server /api/dungeon/puzzle enforces 'all' plates (F6) and ordered 'sequenc
 
     // Mission progress for dungeon_puzzles recorded (2 puzzles solved: F6 + F9)
     assert.equal(dbState.missionsUsers?.[uid]?.stats?.dungeon_puzzles, 2);
+
+    // Phase 2 & Phase 3 unlocked and have 10 unique walkable floors each
+    for (const phaseId of ["crystal_caverns", "ember_ruins"]) {
+      const floors = getAllFloorTemplates(phaseId);
+      assert.equal(floors.length, 10, `${phaseId} should have 10 floors`);
+      for (const mazeFloor of [3, 7]) {
+        const mRun = buildFloorRunState(phaseId, mazeFloor);
+        assert.equal(hasWalkablePath(mRun.layout, mRun.layout.anchors.spawn, mRun.layout.anchors.portal), true, `${phaseId} F${mazeFloor} portal path`);
+        assert.equal(hasWalkablePath(mRun.layout, mRun.layout.anchors.spawn, mRun.chest), true, `${phaseId} F${mazeFloor} chest path`);
+      }
+      for (const puzFloor of [4, 6, 9]) {
+        const pRun = buildFloorRunState(phaseId, puzFloor);
+        if (pRun.puzzle) {
+          assert.equal(hasWalkablePath(pRun.layout, pRun.layout.anchors.spawn, pRun.layout.anchors.portal, pRun.puzzle.gates), false, `${phaseId} F${puzFloor} gate blocks before solved`);
+          assert.equal(hasWalkablePath(pRun.layout, pRun.layout.anchors.spawn, pRun.layout.anchors.portal, []), true, `${phaseId} F${puzFloor} gate opens after solved`);
+        }
+      }
+    }
+
+    // Test Phase 2 F4 'toggle' puzzle (c1=false, c2=true, c3=false; c1->c1,c2 | c3->c2,c3)
+    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("crystal_caverns", 4);
+    for (const e of dbState.dungeonUsers[uid].activeRun.enemies) e.hp = 0;
+    dbState.dungeonUsers[uid].activeRun.cleared = true;
+    await fetch(`${base}/puzzle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, nodeId: "c1" })
+    });
+    res = await fetch(`${base}/puzzle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, nodeId: "c3" })
+    });
+    data = await res.json();
+    assert.equal(data.solvedNow, true);
+    assert.equal(data.activeRun.puzzle.solved, true);
+    assert.ok(data.activeRun.puzzle.gates.every((g) => g.open === true));
+
+    // Test Phase 3 F6 'cycle' puzzle (el_1: 0->1, el_2: 2->0, el_3: 1->2)
+    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("ember_ruins", 6);
+    for (const e of dbState.dungeonUsers[uid].activeRun.enemies) e.hp = 0;
+    dbState.dungeonUsers[uid].activeRun.cleared = true;
+    for (const nid of ["el_1", "el_2", "el_3"]) {
+      res = await fetch(`${base}/puzzle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uid, nodeId: nid })
+      });
+      data = await res.json();
+    }
+    assert.equal(data.solvedNow, true);
+    assert.equal(data.activeRun.puzzle.solved, true);
+    assert.ok(data.activeRun.puzzle.gates.every((g) => g.open === true));
   } finally {
     delete dbState.dungeonUsers?.[uid];
     delete dbState.missionsUsers?.[uid];

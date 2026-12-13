@@ -172,10 +172,39 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
       bodyTilt = faceDirSign * r * 0.1;
     }
   } else if (actKind === "attack") {
+    const style = action?.attackStyle || "slash";
     const lunge = Math.sin(actT * Math.PI);
-    leanX = faceDirSign * lunge * 4.5;
-    bodyTilt = faceDirSign * lunge * 0.25;
-    actionBob = -lunge * 1.5;
+    if (style === "thrust") {
+      const dart = actT < 0.25 ? -(actT / 0.25) * 1.8 : Math.sin(((actT - 0.25) / 0.75) * Math.PI) * 7.2;
+      leanX = faceDirSign * dart;
+      bodyTilt = faceDirSign * (dart > 0 ? 0.3 : -0.1);
+      actionBob = -Math.max(0, dart) * 0.25;
+    } else if (style === "spin") {
+      leanX = Math.cos(actT * Math.PI * 2) * 2.4;
+      bodyTilt = Math.sin(actT * Math.PI * 2) * 0.22;
+      actionBob = -lunge * 2.6;
+    } else if (style === "cleave" || style === "smash") {
+      if (actT < 0.32) {
+        const w = actT / 0.32;
+        actionBob = w * 2.4;
+        leanX = -faceDirSign * w * 2.2;
+        bodyTilt = -faceDirSign * w * 0.16;
+      } else {
+        const s = Math.sin(((actT - 0.32) / 0.68) * Math.PI);
+        actionBob = -s * 2.8;
+        leanX = faceDirSign * s * 5.2;
+        bodyTilt = faceDirSign * s * 0.28;
+      }
+    } else if (style === "uppercut") {
+      const rise = Math.sin(actT * Math.PI);
+      leanX = faceDirSign * rise * 3.8;
+      bodyTilt = -faceDirSign * rise * 0.16;
+      actionBob = rise * 3.8;
+    } else {
+      leanX = faceDirSign * lunge * 4.5;
+      bodyTilt = faceDirSign * lunge * 0.25;
+      actionBob = -lunge * 1.5;
+    }
   } else if (actKind === "exhausted") {
     const droop = Math.sin(actT * Math.PI * 0.5);
     actionBob = droop * 4.2;
@@ -564,52 +593,145 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
       armRaiseY = 1.3 * (1 - easeOut) - 0.4 * easeOut;
     }
   } else if (actKind === "attack") {
+    const atkStyle = action?.attackStyle || (heldCategory === "sword" ? "slash" : "jab");
     if (heldCategory === "sword") {
-      if (actT < 0.22) {
-        const u = actT / 0.22;
-        const ease = 1 - (1 - u) * (1 - u);
-        frontArmRot = -sgn * (0.38 + ease * 1.12);
-        toolAngle = -sgn * (0.55 + ease * 1.15);
-        backArmRot = sgn * ease * 0.4;
-        armRaiseY = -ease * 2.2;
-      } else if (actT < 0.62) {
-        const u = (actT - 0.22) / 0.40;
-        const slash = 1 - Math.pow(1 - u, 3);
-        frontArmRot = sgn * (-1.5 + slash * 2.65);
-        toolAngle = sgn * (-1.7 + slash * 3.05 + diagPitch);
-        backArmRot = -sgn * Math.sin(u * Math.PI) * 0.65;
-        armRaiseY = -2.2 + slash * 2.8;
+      if (atkStyle === "cleave") {
+        twoHandedGrip = true;
+        if (actT < 0.30) {
+          const u = actT / 0.30;
+          const coil = 1 - (1 - u) * (1 - u);
+          frontArmRot = -sgn * (0.45 + coil * 1.75);
+          toolAngle = -sgn * (0.55 + coil * 1.85);
+          armRaiseY = -coil * 4.6;
+        } else if (actT < 0.62) {
+          const u = (actT - 0.30) / 0.32;
+          const slam = u * u * (3 - 2 * u);
+          frontArmRot = sgn * (-2.2 + slam * 3.5);
+          toolAngle = sgn * (-2.4 + slam * 3.95 + diagPitch);
+          armRaiseY = -4.6 + slam * 6.2;
+        } else {
+          const r = (actT - 0.62) / 0.38;
+          const easeOut = r * (2 - r);
+          frontArmRot = sgn * (1.3 * (1 - easeOut) - 0.25 * easeOut);
+          toolAngle = sgn * ((1.55 + diagPitch) * (1 - easeOut) + 0.5 * easeOut);
+          armRaiseY = 1.6 * (1 - easeOut);
+        }
+      } else if (atkStyle === "thrust") {
+        if (actT < 0.22) {
+          const u = actT / 0.22;
+          frontArmRot = -sgn * u * 0.65;
+          toolAngle = sgn * (Math.PI * 0.42);
+          backArmRot = sgn * u * 0.45;
+          armRaiseY = 0.6;
+        } else if (actT < 0.64) {
+          const u = (actT - 0.22) / 0.42;
+          const jab = Math.sin(u * Math.PI);
+          frontArmRot = sgn * (0.75 + jab * 0.55);
+          toolAngle = sgn * (Math.PI * 0.48 + diagPitch * 0.5);
+          backArmRot = -sgn * jab * 0.65;
+          armRaiseY = -0.8 * jab;
+        } else {
+          const r = (actT - 0.64) / 0.36;
+          frontArmRot = sgn * 0.75 * (1 - r);
+          toolAngle = sgn * (Math.PI * 0.48 * (1 - r));
+          backArmRot = 0;
+          armRaiseY = 0;
+        }
+      } else if (atkStyle === "spin") {
+        const spin = actT * Math.PI * 2 * sgn;
+        frontArmRot = Math.sin(spin) * 1.45;
+        backArmRot = -Math.sin(spin) * 1.1;
+        toolAngle = spin + sgn * 0.85;
+        armRaiseY = -Math.sin(actT * Math.PI) * 1.8;
       } else {
-        const r = (actT - 0.62) / 0.38;
-        const easeOut = r * (2 - r);
-        frontArmRot = sgn * (1.15 * (1 - easeOut) - 0.32 * easeOut);
-        toolAngle = sgn * ((1.35 + diagPitch) * (1 - easeOut) + 0.48 * easeOut);
-        backArmRot = -sgn * 0.2 * (1 - easeOut);
-        armRaiseY = 0.6 * (1 - easeOut) - 0.5 * easeOut;
+        if (actT < 0.22) {
+          const u = actT / 0.22;
+          const ease = 1 - (1 - u) * (1 - u);
+          frontArmRot = -sgn * (0.38 + ease * 1.12);
+          toolAngle = -sgn * (0.55 + ease * 1.15);
+          backArmRot = sgn * ease * 0.4;
+          armRaiseY = -ease * 2.2;
+        } else if (actT < 0.62) {
+          const u = (actT - 0.22) / 0.40;
+          const slash = 1 - Math.pow(1 - u, 3);
+          frontArmRot = sgn * (-1.5 + slash * 2.65);
+          toolAngle = sgn * (-1.7 + slash * 3.05 + diagPitch);
+          backArmRot = -sgn * Math.sin(u * Math.PI) * 0.65;
+          armRaiseY = -2.2 + slash * 2.8;
+        } else {
+          const r = (actT - 0.62) / 0.38;
+          const easeOut = r * (2 - r);
+          frontArmRot = sgn * (1.15 * (1 - easeOut) - 0.32 * easeOut);
+          toolAngle = sgn * ((1.35 + diagPitch) * (1 - easeOut) + 0.48 * easeOut);
+          backArmRot = -sgn * 0.2 * (1 - easeOut);
+          armRaiseY = 0.6 * (1 - easeOut) - 0.5 * easeOut;
+        }
       }
     } else {
-      // Unarmed punch & brawl combo
-      if (actT < 0.22) {
-        const u = actT / 0.22;
-        const ease = 1 - (1 - u) * (1 - u);
-        frontArmRot = sgn * (0.35 + ease * 0.65);
-        toolAngle = sgn * (0.2 + ease * 0.4);
-        backArmRot = -sgn * (0.25 + ease * 0.45);
-        armRaiseY = -ease * 1.5;
-      } else if (actT < 0.62) {
-        const u = (actT - 0.22) / 0.40;
-        const snap = 1 - Math.pow(1 - u, 3);
-        frontArmRot = -sgn * (0.85 + snap * 1.45);
-        toolAngle = -sgn * (0.6 + snap * 0.9);
-        backArmRot = -sgn * 0.6 + Math.sin(u * Math.PI) * 0.25;
-        armRaiseY = -1.5 - snap * 2.5;
+      // Unarmed punch & brawl combo (jab / uppercut / smash)
+      if (atkStyle === "uppercut") {
+        if (actT < 0.24) {
+          const u = actT / 0.24;
+          frontArmRot = sgn * (0.5 + u * 0.55);
+          toolAngle = sgn * 0.35;
+          backArmRot = -sgn * 0.35;
+          armRaiseY = u * 2.4;
+        } else if (actT < 0.66) {
+          const u = (actT - 0.24) / 0.42;
+          const arc = 1 - Math.pow(1 - u, 3);
+          frontArmRot = sgn * (1.05 - arc * 3.1);
+          toolAngle = -sgn * arc * 1.3;
+          backArmRot = sgn * 0.45;
+          armRaiseY = 2.4 - arc * 6.8;
+        } else {
+          const r = (actT - 0.66) / 0.34;
+          frontArmRot = -sgn * 2.05 * (1 - r);
+          toolAngle = -sgn * 1.3 * (1 - r);
+          armRaiseY = -4.4 * (1 - r);
+        }
+      } else if (atkStyle === "smash") {
+        if (actT < 0.32) {
+          const u = actT / 0.32;
+          frontArmRot = -sgn * (0.4 + u * 1.6);
+          backArmRot = sgn * (0.3 + u * 1.5);
+          toolAngle = -sgn * u * 1.2;
+          armRaiseY = -u * 4.5;
+        } else if (actT < 0.64) {
+          const u = (actT - 0.32) / 0.32;
+          const slam = u * u * (3 - 2 * u);
+          frontArmRot = sgn * (-2.0 + slam * 3.1);
+          backArmRot = -sgn * (-1.8 + slam * 2.8);
+          toolAngle = sgn * slam * 0.9;
+          armRaiseY = -4.5 + slam * 6.5;
+        } else {
+          const r = (actT - 0.64) / 0.36;
+          frontArmRot = sgn * 1.1 * (1 - r);
+          backArmRot = -sgn * 1.0 * (1 - r);
+          armRaiseY = 2.0 * (1 - r);
+        }
       } else {
-        const r = (actT - 0.62) / 0.38;
-        const easeOut = r * (2 - r);
-        frontArmRot = -sgn * (2.3 * (1 - easeOut) - 0.3 * easeOut);
-        toolAngle = -sgn * (1.5 * (1 - easeOut) - 0.2 * easeOut);
-        backArmRot = -sgn * (0.35 * (1 - easeOut) - 0.1 * easeOut);
-        armRaiseY = -4.0 * (1 - easeOut);
+        if (actT < 0.22) {
+          const u = actT / 0.22;
+          const ease = 1 - (1 - u) * (1 - u);
+          frontArmRot = sgn * (0.35 + ease * 0.65);
+          toolAngle = sgn * (0.2 + ease * 0.4);
+          backArmRot = -sgn * (0.25 + ease * 0.45);
+          armRaiseY = -ease * 1.5;
+        } else if (actT < 0.62) {
+          const u = (actT - 0.22) / 0.40;
+          const snap = 1 - Math.pow(1 - u, 3);
+          frontArmRot = -sgn * (0.85 + snap * 1.45);
+          toolAngle = -sgn * (0.6 + snap * 0.9);
+          backArmRot = -sgn * 0.6 + Math.sin(u * Math.PI) * 0.25;
+          armRaiseY = -1.5 - snap * 2.5;
+        } else {
+          const r = (actT - 0.62) / 0.38;
+          const easeOut = r * (2 - r);
+          frontArmRot = -sgn * (2.3 * (1 - easeOut) - 0.3 * easeOut);
+          toolAngle = -sgn * (1.5 * (1 - easeOut) - 0.2 * easeOut);
+          backArmRot = -sgn * (0.35 * (1 - easeOut) - 0.1 * easeOut);
+          armRaiseY = -4.0 * (1 - easeOut);
+        }
       }
     }
   } else if (actKind === "fish") {
@@ -1322,21 +1444,41 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     const bladeHi = activeItemSpec?.bladeHi || "#ffffff";
 
     if (actKind === "attack" && actT >= 0.20 && actT <= 0.68) {
+      const atkStyle = action?.attackStyle || "slash";
       const slashAlpha = Math.sin(((actT - 0.20) / 0.48) * Math.PI);
       ctx.save();
       ctx.globalAlpha = slashAlpha * 0.84;
       ctx.strokeStyle = bladeHi;
-      ctx.lineWidth = 2.9;
+      ctx.lineWidth = atkStyle === "cleave" ? 3.8 : 2.9;
       ctx.beginPath();
-      if (isLeft) ctx.arc(frontHand.x, frontHand.y, 20.5, Math.PI * 0.72, Math.PI * 1.48);
-      else ctx.arc(frontHand.x, frontHand.y, 20.5, -Math.PI * 0.48, Math.PI * 0.28);
+      if (atkStyle === "spin") {
+        ctx.arc(0, -10, 23.5, 0, Math.PI * 1.85);
+      } else if (atkStyle === "thrust") {
+        ctx.arc(frontHand.x + 8 * dirSign, frontHand.y, 14, -Math.PI * 0.35, Math.PI * 0.35);
+      } else if (atkStyle === "cleave") {
+        if (isLeft) ctx.arc(frontHand.x, frontHand.y - 4, 24, Math.PI * 0.55, Math.PI * 1.65);
+        else ctx.arc(frontHand.x, frontHand.y - 4, 24, -Math.PI * 0.65, Math.PI * 0.45);
+      } else if (isLeft) {
+        ctx.arc(frontHand.x, frontHand.y, 20.5, Math.PI * 0.72, Math.PI * 1.48);
+      } else {
+        ctx.arc(frontHand.x, frontHand.y, 20.5, -Math.PI * 0.48, Math.PI * 0.28);
+      }
       ctx.stroke();
+
       ctx.globalAlpha = slashAlpha * 0.5;
       ctx.strokeStyle = bladeCol;
       ctx.lineWidth = 4.6;
       ctx.beginPath();
-      if (isLeft) ctx.arc(frontHand.x, frontHand.y, 17.5, Math.PI * 0.78, Math.PI * 1.42);
-      else ctx.arc(frontHand.x, frontHand.y, 17.5, -Math.PI * 0.42, Math.PI * 0.22);
+      if (atkStyle === "spin") {
+        ctx.arc(0, -10, 19.5, 0.3, Math.PI * 1.75);
+      } else if (atkStyle === "thrust") {
+        ctx.moveTo(frontHand.x, frontHand.y);
+        ctx.lineTo(frontHand.x + 24 * dirSign, frontHand.y - 2);
+      } else if (isLeft) {
+        ctx.arc(frontHand.x, frontHand.y, 17.5, Math.PI * 0.78, Math.PI * 1.42);
+      } else {
+        ctx.arc(frontHand.x, frontHand.y, 17.5, -Math.PI * 0.42, Math.PI * 0.22);
+      }
       ctx.stroke();
       ctx.restore();
     }
@@ -1371,23 +1513,32 @@ export function drawCharacter(ctx, x, y, look = {}, opts = {}) {
     ctx.restore();
   } else if (actKind === "attack" && heldCategory === "unarmed") {
     if (actT >= 0.18 && actT <= 0.68) {
+      const atkStyle = action?.attackStyle || "jab";
       const punchAlpha = Math.sin(((actT - 0.18) / 0.50) * Math.PI);
       ctx.save();
       ctx.globalAlpha = punchAlpha * 0.9;
-      ctx.strokeStyle = "#ffe599";
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = atkStyle === "smash" ? "#fca5a5" : "#ffe599";
+      ctx.lineWidth = atkStyle === "smash" ? 3.2 : 2.4;
       ctx.beginPath();
-      const punchReach = 8 * dirSign;
-      ctx.arc(frontHand.x + punchReach, frontHand.y, 8.5 + (1 - punchAlpha) * 4.5, 0, Math.PI * 2);
+      const punchReach = atkStyle === "uppercut" ? 6 * dirSign : 8 * dirSign;
+      const punchY = atkStyle === "uppercut" ? frontHand.y - 7 : atkStyle === "smash" ? frontHand.y + 4 : frontHand.y;
+      ctx.arc(frontHand.x + punchReach, punchY, (atkStyle === "smash" ? 12 : 8.5) + (1 - punchAlpha) * 4.5, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(frontHand.x - 3 * dirSign, frontHand.y - 4);
-      ctx.lineTo(frontHand.x + 13 * dirSign, frontHand.y - 2);
-      ctx.moveTo(frontHand.x - 3 * dirSign, frontHand.y + 4);
-      ctx.lineTo(frontHand.x + 13 * dirSign, frontHand.y + 2);
+      if (atkStyle === "uppercut") {
+        ctx.moveTo(frontHand.x, frontHand.y + 6);
+        ctx.lineTo(frontHand.x + 6 * dirSign, frontHand.y - 12);
+        ctx.moveTo(frontHand.x + 4 * dirSign, frontHand.y + 4);
+        ctx.lineTo(frontHand.x + 10 * dirSign, frontHand.y - 10);
+      } else {
+        ctx.moveTo(frontHand.x - 3 * dirSign, frontHand.y - 4);
+        ctx.lineTo(frontHand.x + 13 * dirSign, frontHand.y - 2);
+        ctx.moveTo(frontHand.x - 3 * dirSign, frontHand.y + 4);
+        ctx.lineTo(frontHand.x + 13 * dirSign, frontHand.y + 2);
+      }
       ctx.stroke();
       ctx.restore();
     }

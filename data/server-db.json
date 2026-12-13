@@ -6638,6 +6638,142 @@
       "claimedDailyDates": {},
       "dailyHistory": [],
       "firstDepositedAt": 0
+    },
+    "u_gm_cap_1797166248625": {
+      "cycleId": 998425,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Farmer"
+    },
+    "u_ws_cap_1797166248973": {
+      "cycleId": 998425,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {
+        "cc48e483-d17a-4158-8d86-3cc0dd605184": {
+          "amount": 50,
+          "cycleId": 998425,
+          "createdAt": 1797166248992
+        }
+      },
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Worker"
+    },
+    "u_mail_pool_cap_1797166249024": {
+      "cycleId": 998425,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "test_dun_1797166251211": {
+      "cycleId": 998425,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "u_gm_cap_1797166278638": {
+      "cycleId": 998425,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Farmer"
+    },
+    "u_ws_cap_1797166278958": {
+      "cycleId": 998425,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {
+        "5841cbff-1870-4c89-9722-8e70b33a663c": {
+          "amount": 50,
+          "cycleId": 998425,
+          "createdAt": 1797166278974
+        }
+      },
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": [],
+      "name": "Worker"
+    },
+    "u_mail_pool_cap_1797166279002": {
+      "cycleId": 998425,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
+    },
+    "test_dun_1797166281060": {
+      "cycleId": 998425,
+      "depositedPP": 0,
+      "readyToClaimBronze": 0,
+      "history": [],
+      "claimedShiftCycles": {},
+      "pendingTx": {},
+      "pendingClaim": null,
+      "pendingShiftClaims": {},
+      "dailyReadyToClaimBronze": 0,
+      "pendingDailyClaim": null,
+      "pendingDailyClaims": {},
+      "claimedDailyDates": {},
+      "dailyHistory": []
     }
   },
   "govState": {
@@ -7095,7 +7231,7 @@
       }
     }
   },
-  "marketUpdatedAt": 1797165125332,
+  "marketUpdatedAt": 1797166293345,
   "dailyPool": {
     "days": {
       "2026-11-22": {
@@ -8654,6 +8790,42 @@
             "depositedPoints": 2537,
             "firstEarnedAt": 1797163819790,
             "updatedAt": 1797165036380
+          },
+          "u_gm_cap_1797166248625": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1797166248737,
+            "updatedAt": 1797166248869
+          },
+          "test_dun_1797166251211": {
+            "name": "Jogador",
+            "points": 26,
+            "earnedPoints": 26,
+            "unspentEarnedPoints": 26,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1797166251370,
+            "updatedAt": 1797166251370
+          },
+          "u_gm_cap_1797166278638": {
+            "name": "Farmer",
+            "points": 62,
+            "earnedPoints": 62,
+            "unspentEarnedPoints": 62,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1797166278741,
+            "updatedAt": 1797166278859
+          },
+          "test_dun_1797166281060": {
+            "name": "Jogador",
+            "points": 29,
+            "earnedPoints": 29,
+            "unspentEarnedPoints": 29,
+            "depositedPoints": 0,
+            "firstEarnedAt": 1797166281204,
+            "updatedAt": 1797166281204
           }
         }
       }
@@ -8781,9 +8953,9 @@
           "x": 10,
           "y": 2,
           "cycle": 0,
-          "respawnAt": 1797163833162,
+          "respawnAt": 1797166404672,
           "spawnedAt": 0,
-          "updatedAt": 1797163713594
+          "updatedAt": 1797166285116
         },
         "rock_2": {
           "id": "rock_2",
@@ -9312,7 +9484,7 @@
           "cycle": 0,
           "respawnAt": 0,
           "spawnedAt": 0,
-          "updatedAt": 1797163713150
+          "updatedAt": 1797166284661
         },
         "tree_2": {
           "id": "tree_2",
@@ -9766,6 +9938,36 @@
     ],
     "u_dest": [
       {
+        "id": "gift_1797166278168_4u0k",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1797166278168
+      },
+      {
+        "id": "gift_1797166248120_7mmj",
+        "type": "gift",
+        "fromUid": "u_sender",
+        "sender": "Remetente",
+        "senderIcon": "🎁",
+        "subject": "🎁 Presente de Remetente",
+        "body": "Boa colheita!",
+        "reward": {
+          "bronze": 50
+        },
+        "claimed": false,
+        "read": false,
+        "createdAt": 1797166248120
+      },
+      {
         "id": "gift_1797163706675_vy4a",
         "type": "gift",
         "fromUid": "u_sender",
@@ -9903,6 +10105,44 @@
       }
     ],
     "chef_1": [
+      {
+        "id": "rest_sale_1765000000000_1qxew",
+        "type": "restaurant_sale",
+        "fromUid": "diner_1",
+        "sender": "Diner",
+        "senderIcon": "🍽️",
+        "subject": "🍽️ Venda no Restaurante · +47 🥉",
+        "body": "Diner comprou 1× 🥘 Caldeirada de Salmão por 48 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -1 🥉. Recebeste +47 Moedas de Bronze nos Correios!",
+        "reward": {
+          "bronze": 47
+        },
+        "grossPrice": 48,
+        "kitchenFee": 1,
+        "netEarnings": 47,
+        "claimed": false,
+        "read": false,
+        "listingId": "listing_1765000000000_7k6f",
+        "createdAt": 1765000000000
+      },
+      {
+        "id": "rest_sale_1765000000000_sinhd",
+        "type": "restaurant_sale",
+        "fromUid": "diner_1",
+        "sender": "Diner",
+        "senderIcon": "🍽️",
+        "subject": "🍽️ Venda no Restaurante · +47 🥉",
+        "body": "Diner comprou 1× 🥘 Caldeirada de Salmão por 48 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -1 🥉. Recebeste +47 Moedas de Bronze nos Correios!",
+        "reward": {
+          "bronze": 47
+        },
+        "grossPrice": 48,
+        "kitchenFee": 1,
+        "netEarnings": 47,
+        "claimed": false,
+        "read": false,
+        "listingId": "listing_1765000000000_caeo",
+        "createdAt": 1765000000000
+      },
       {
         "id": "rest_sale_1765000000000_96fj9",
         "type": "restaurant_sale",
@@ -10095,6 +10335,120 @@
       }
     ],
     "chef_qty_3": [
+      {
+        "id": "rest_sale_1797166290429_70ihw",
+        "type": "restaurant_sale",
+        "fromUid": "diner_3",
+        "sender": "Diner3",
+        "senderIcon": "🍽️",
+        "subject": "🍽️ Venda no Restaurante · +29 🥉",
+        "body": "Diner3 comprou 1× 🥘 Caldeirada de Salmão por 30 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -1 🥉. Recebeste +29 Moedas de Bronze nos Correios!",
+        "reward": {
+          "bronze": 29
+        },
+        "grossPrice": 30,
+        "kitchenFee": 1,
+        "netEarnings": 29,
+        "claimed": false,
+        "read": false,
+        "listingId": "listing_1797166290333_pl4h",
+        "createdAt": 1797166290429
+      },
+      {
+        "id": "rest_sale_1797166290394_luzn7",
+        "type": "restaurant_sale",
+        "fromUid": "diner_2",
+        "sender": "Diner2",
+        "senderIcon": "🍽️",
+        "subject": "🍽️ Venda no Restaurante · +29 🥉",
+        "body": "Diner2 comprou 1× 🥘 Caldeirada de Salmão por 30 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -1 🥉. Recebeste +29 Moedas de Bronze nos Correios!",
+        "reward": {
+          "bronze": 29
+        },
+        "grossPrice": 30,
+        "kitchenFee": 1,
+        "netEarnings": 29,
+        "claimed": false,
+        "read": false,
+        "listingId": "listing_1797166290333_pl4h",
+        "createdAt": 1797166290394
+      },
+      {
+        "id": "rest_sale_1797166290357_et2q8",
+        "type": "restaurant_sale",
+        "fromUid": "diner_1",
+        "sender": "Diner1",
+        "senderIcon": "🍽️",
+        "subject": "🍽️ Venda no Restaurante · +29 🥉",
+        "body": "Diner1 comprou 1× 🥘 Caldeirada de Salmão por 30 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -1 🥉. Recebeste +29 Moedas de Bronze nos Correios!",
+        "reward": {
+          "bronze": 29
+        },
+        "grossPrice": 30,
+        "kitchenFee": 1,
+        "netEarnings": 29,
+        "claimed": false,
+        "read": false,
+        "listingId": "listing_1797166290333_pl4h",
+        "createdAt": 1797166290357
+      },
+      {
+        "id": "rest_sale_1797166260713_1dye5",
+        "type": "restaurant_sale",
+        "fromUid": "diner_3",
+        "sender": "Diner3",
+        "senderIcon": "🍽️",
+        "subject": "🍽️ Venda no Restaurante · +29 🥉",
+        "body": "Diner3 comprou 1× 🥘 Caldeirada de Salmão por 30 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -1 🥉. Recebeste +29 Moedas de Bronze nos Correios!",
+        "reward": {
+          "bronze": 29
+        },
+        "grossPrice": 30,
+        "kitchenFee": 1,
+        "netEarnings": 29,
+        "claimed": false,
+        "read": false,
+        "listingId": "listing_1797166260631_osmx",
+        "createdAt": 1797166260713
+      },
+      {
+        "id": "rest_sale_1797166260681_kxh8o",
+        "type": "restaurant_sale",
+        "fromUid": "diner_2",
+        "sender": "Diner2",
+        "senderIcon": "🍽️",
+        "subject": "🍽️ Venda no Restaurante · +29 🥉",
+        "body": "Diner2 comprou 1× 🥘 Caldeirada de Salmão por 30 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -1 🥉. Recebeste +29 Moedas de Bronze nos Correios!",
+        "reward": {
+          "bronze": 29
+        },
+        "grossPrice": 30,
+        "kitchenFee": 1,
+        "netEarnings": 29,
+        "claimed": false,
+        "read": false,
+        "listingId": "listing_1797166260631_osmx",
+        "createdAt": 1797166260681
+      },
+      {
+        "id": "rest_sale_1797166260650_2g6am",
+        "type": "restaurant_sale",
+        "fromUid": "diner_1",
+        "sender": "Diner1",
+        "senderIcon": "🍽️",
+        "subject": "🍽️ Venda no Restaurante · +29 🥉",
+        "body": "Diner1 comprou 1× 🥘 Caldeirada de Salmão por 30 🥉 no Restaurante. Desconto de 1% da taxa da cozinha: -1 🥉. Recebeste +29 Moedas de Bronze nos Correios!",
+        "reward": {
+          "bronze": 29
+        },
+        "grossPrice": 30,
+        "kitchenFee": 1,
+        "netEarnings": 29,
+        "claimed": false,
+        "read": false,
+        "listingId": "listing_1797166260631_osmx",
+        "createdAt": 1797166260650
+      },
       {
         "id": "rest_sale_1797163718196_rbqdp",
         "type": "restaurant_sale",
@@ -10783,6 +11137,40 @@
         "read": true,
         "createdAt": 1797163707585,
         "claimedAt": 1797163707591
+      }
+    ],
+    "u_mail_pool_cap_1797166249024": [
+      {
+        "id": "welcome_u_mail_pool_cap_1797166249024",
+        "type": "system",
+        "sender": "Correios Centrais",
+        "senderIcon": "📮",
+        "subject": "Bem-vindo ao Correio de Kwanza!",
+        "body": "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
+        "reward": {
+          "bronze": 5
+        },
+        "claimed": true,
+        "read": true,
+        "createdAt": 1797166249030,
+        "claimedAt": 1797166249035
+      }
+    ],
+    "u_mail_pool_cap_1797166279002": [
+      {
+        "id": "welcome_u_mail_pool_cap_1797166279002",
+        "type": "system",
+        "sender": "Correios Centrais",
+        "senderIcon": "📮",
+        "subject": "Bem-vindo ao Correio de Kwanza!",
+        "body": "Aqui recebes a tua correspondência oficial, avisos importantes e todas as recompensas acumuladas de turnos no Posto de Trabalho (30 min) ou participações na Pool Diária. Os prémios ficam guardados aqui com segurança por até 7 dias!",
+        "reward": {
+          "bronze": 5
+        },
+        "claimed": true,
+        "read": true,
+        "createdAt": 1797166279008,
+        "claimedAt": 1797166279012
       }
     ]
   },
@@ -11865,6 +12253,74 @@
       "totalDeaths": 0,
       "activeRun": null,
       "updatedAt": 1797163709767
+    },
+    "test_dun_1797166251211": {
+      "uid": "test_dun_1797166251211",
+      "name": "Jogador",
+      "highestFloorByPhase": {
+        "forest_entrance": 10,
+        "crystal_caverns": 1,
+        "ember_ruins": 1
+      },
+      "clearsByPhase": {
+        "forest_entrance": 1,
+        "crystal_caverns": 0,
+        "ember_ruins": 0
+      },
+      "completedFloorsByPhase": {
+        "forest_entrance": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "crystal_caverns": [],
+        "ember_ruins": []
+      },
+      "totalKills": 2,
+      "totalChests": 0,
+      "totalDeaths": 0,
+      "activeRun": null,
+      "updatedAt": 1797166251404
+    },
+    "test_dun_1797166281060": {
+      "uid": "test_dun_1797166281060",
+      "name": "Jogador",
+      "highestFloorByPhase": {
+        "forest_entrance": 10,
+        "crystal_caverns": 1,
+        "ember_ruins": 1
+      },
+      "clearsByPhase": {
+        "forest_entrance": 1,
+        "crystal_caverns": 0,
+        "ember_ruins": 0
+      },
+      "completedFloorsByPhase": {
+        "forest_entrance": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "crystal_caverns": [],
+        "ember_ruins": []
+      },
+      "totalKills": 2,
+      "totalChests": 0,
+      "totalDeaths": 0,
+      "activeRun": null,
+      "updatedAt": 1797166281250
     }
   },
   "dungeonDrops": [],
@@ -12199,14 +12655,12 @@
     "playerBreadClaims": {},
     "playerStock": {},
     "appliedPurchases": {
-      "rp_1797163718133_xm6rk": 1797163718133,
-      "rp_1797163718164_8xsyn": 1797163718164,
-      "rp_1797163718196_8rcn0": 1797163718196
+      "rp_1797166290357_ywo5w": 1797166290357,
+      "rp_1797166290394_r9vp3": 1797166290394,
+      "rp_1797166290429_bwcmj": 1797166290429
     }
   },
   "usedCaptchaTokens": {
-    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796559185410_knr11": 1796559196746,
-    "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796559287030_q95j0": 1796559288917,
     "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796563066925_hi94u": 1796563068152,
     "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796569229741_qi2ne": 1796569231984,
     "user_CNp6ZR4tjnaoTz8lSr93YQ89Jsj1_1796569285427_tdex6": 1796569286853,
@@ -12551,6 +13005,36 @@
       },
       "dailyClaimedIds": {},
       "updatedAt": 1797163709673
+    },
+    "test_dun_1797166251211": {
+      "uid": "test_dun_1797166251211",
+      "stats": {
+        "dungeon_kills": 2,
+        "dungeon_floors": 1
+      },
+      "claimedIds": {},
+      "dailyDate": "2026-12-13",
+      "dailyStats": {
+        "dungeon_kills": 2,
+        "dungeon_floors": 1
+      },
+      "dailyClaimedIds": {},
+      "updatedAt": 1797166251307
+    },
+    "test_dun_1797166281060": {
+      "uid": "test_dun_1797166281060",
+      "stats": {
+        "dungeon_kills": 2,
+        "dungeon_floors": 1
+      },
+      "claimedIds": {},
+      "dailyDate": "2026-12-13",
+      "dailyStats": {
+        "dungeon_kills": 2,
+        "dungeon_floors": 1
+      },
+      "dailyClaimedIds": {},
+      "updatedAt": 1797166281148
     }
   },
   "referrals": {
@@ -12578,7 +13062,7 @@
     }
   },
   "users": {
-    "u_smith_test_1797165125332": {
+    "u_smith_test_1797166293345": {
       "inventory": {},
       "wallet": {
         "bronze": 694,

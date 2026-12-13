@@ -84,6 +84,8 @@ export function triggerPlayerAction(actor, kind, opts = {}, nowMs = Date.now()) 
     tier: opts.tier || null,
     toolId: opts.toolId || null,
     emoji: opts.emoji || null,
+    attackStyle: opts.attackStyle || null,
+    isCrit: !!opts.isCrit,
     seq: seqCounter
   };
   actor.action = action;
@@ -93,7 +95,7 @@ export function triggerPlayerAction(actor, kind, opts = {}, nowMs = Date.now()) 
   return action;
 }
 
-/** Resolve active normalized action state `{ kind, t, dir, tx, ty, toolId, emoji }` or null if finished. */
+/** Resolve active normalized action state `{ kind, t, dir, tx, ty, toolId, emoji, attackStyle, isCrit }` or null if finished. */
 export function getActivePlayerAction(actor, nowMs = Date.now()) {
   if (!actor) return null;
   const raw = actor.action;
@@ -110,7 +112,9 @@ export function getActivePlayerAction(actor, nowMs = Date.now()) {
         cropId: raw.cropId || null,
         tier: raw.tier || null,
         toolId: raw.toolId || null,
-        emoji: raw.emoji || null
+        emoji: raw.emoji || null,
+        attackStyle: raw.attackStyle || null,
+        isCrit: !!raw.isCrit
       };
     }
     actor.action = null;
@@ -131,7 +135,9 @@ export function getActivePlayerAction(actor, nowMs = Date.now()) {
         cropId: null,
         tier: null,
         toolId: remote.tool || null,
-        emoji: remote.emote || null
+        emoji: remote.emote || null,
+        attackStyle: remote.style || null,
+        isCrit: !!remote.crit
       };
     }
   }
@@ -639,6 +645,430 @@ export function spawnFishFx({
   }
 }
 
+/** Spawn varied melee slash, thrust, spin, or unarmed impact effects in Dungeon. */
+export function spawnPlayerAttackFx({
+  room = "dungeon",
+  fromX,
+  fromY,
+  targetX,
+  targetY,
+  style = "slash",
+  hasSword = true,
+  isCrit = false,
+  nowMs = Date.now()
+} = {}) {
+  const px = (Number(fromX) || 0) * TILE;
+  const py = ((Number(fromY) || 0) - 0.35) * TILE;
+  const tx = (Number(targetX) || Number(fromX) || 0) * TILE;
+  const ty = ((Number(targetY) || Number(fromY) || 0) - 0.25) * TILE;
+  const angle = Math.atan2(ty - py, tx - px);
+  const primary = isCrit ? "#fde047" : (hasSword ? "#e0f2fe" : "#fed7aa");
+  const secondary = isCrit ? "#f59e0b" : (hasSword ? "#38bdf8" : "#fb923c");
+
+  if (style === "thrust") {
+    pushEffect(room, {
+      kind: "thrustBeam",
+      startedAt: nowMs + 40,
+      durationMs: 260,
+      x: px,
+      y: py,
+      angle,
+      length: isCrit ? 44 : 36,
+      color: primary,
+      glowColor: secondary
+    });
+  } else if (style === "spin") {
+    pushEffect(room, {
+      kind: "slashArc",
+      startedAt: nowMs + 45,
+      durationMs: 320,
+      x: px,
+      y: py + 4,
+      angle,
+      radius: 28,
+      span: Math.PI * 1.85,
+      color: primary,
+      glowColor: secondary,
+      lineWidth: 4.5
+    });
+    pushEffect(room, {
+      kind: "ring",
+      startedAt: nowMs + 50,
+      durationMs: 360,
+      x: px,
+      y: py + 10,
+      rx0: 10,
+      ry0: 5,
+      rx1: 34,
+      ry1: 18,
+      color: secondary,
+      lineWidth: 2.2
+    });
+  } else if (style === "cleave" || style === "smash") {
+    pushEffect(room, {
+      kind: "slashArc",
+      startedAt: nowMs + 55,
+      durationMs: 290,
+      x: (px + tx) * 0.5,
+      y: (py + ty) * 0.5,
+      angle,
+      radius: style === "cleave" ? 26 : 19,
+      span: Math.PI * 1.15,
+      color: primary,
+      glowColor: secondary,
+      lineWidth: 5
+    });
+    pushEffect(room, {
+      kind: "ring",
+      startedAt: nowMs + 90,
+      durationMs: 380,
+      x: tx,
+      y: ty + 8,
+      rx0: 5,
+      ry0: 3,
+      rx1: isCrit ? 28 : 22,
+      ry1: isCrit ? 14 : 11,
+      color: secondary,
+      lineWidth: 2.6
+    });
+  } else {
+    // "slash", "jab", "uppercut"
+    pushEffect(room, {
+      kind: "slashArc",
+      startedAt: nowMs + 40,
+      durationMs: 250,
+      x: px + Math.cos(angle) * 8,
+      y: py + Math.sin(angle) * 6,
+      angle: style === "uppercut" ? -Math.PI * 0.5 : angle,
+      radius: hasSword ? 22 : 15,
+      span: style === "uppercut" ? Math.PI * 0.95 : Math.PI * 0.85,
+      color: primary,
+      glowColor: secondary,
+      lineWidth: hasSword ? 3.8 : 3.0
+    });
+  }
+
+  pushEffect(room, {
+    kind: "impactFlash",
+    startedAt: nowMs + 75,
+    durationMs: isCrit ? 290 : 210,
+    x: tx,
+    y: ty,
+    radius: isCrit ? 18 : 11,
+    color: primary
+  });
+
+  const sparks = isCrit ? 10 : 6;
+  for (let i = 0; i < sparks; i++) {
+    const a = angle + ((i / sparks) - 0.5) * Math.PI * 1.4;
+    const spd = 22 + (i % 3) * 10;
+    pushEffect(room, {
+      kind: "shard",
+      startedAt: nowMs + 75,
+      durationMs: 360 + (i % 3) * 50,
+      x: tx,
+      y: ty,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd * 0.5 - 16,
+      gravity: 90,
+      size: isCrit ? 2.9 : 2.1,
+      rot: i * 0.7,
+      vrot: (i % 2 ? 1 : -1) * 11,
+      color: i % 2 === 0 ? primary : secondary
+    });
+  }
+}
+
+/** Spawn rune activation flash, expanding beacon ring, and energy conduit bolts to linked targets. */
+export function spawnPuzzleNodeFx({
+  room = "dungeon",
+  x,
+  y,
+  mode = "all",
+  active = true,
+  linkedTargets = [],
+  nowMs = Date.now()
+} = {}) {
+  const cx = (Number(x) + 0.5) * TILE;
+  const cy = (Number(y) + 0.5) * TILE;
+  const col = active ? "#59d17a" : (mode === "cycle" ? "#fbbf24" : "#38bdf8");
+
+  pushEffect(room, {
+    kind: "impactFlash",
+    startedAt: nowMs,
+    durationMs: 320,
+    x: cx,
+    y: cy - 4,
+    radius: 17,
+    color: col
+  });
+  pushEffect(room, {
+    kind: "ring",
+    startedAt: nowMs,
+    durationMs: 460,
+    x: cx,
+    y: cy + 2,
+    rx0: 8,
+    ry0: 5,
+    rx1: 30,
+    ry1: 18,
+    color: col,
+    lineWidth: 2.5
+  });
+
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI * 2 * i) / 6;
+    pushEffect(room, {
+      kind: "sparkle",
+      startedAt: nowMs + i * 25,
+      durationMs: 520,
+      x: cx + Math.cos(a) * 12,
+      y: cy - 4 + Math.sin(a) * 7,
+      vy: -20 - (i % 2) * 5,
+      size: 5,
+      color: i % 2 ? "#ffffff" : col
+    });
+  }
+
+  for (const tgt of linkedTargets || []) {
+    if (!tgt) continue;
+    const tx = (Number(tgt.x) + 0.5) * TILE;
+    const ty = (Number(tgt.y) + 0.5) * TILE;
+    for (let b = 0; b < 3; b++) {
+      pushEffect(room, {
+        kind: "arcSeed",
+        startedAt: nowMs + b * 45,
+        durationMs: 300,
+        sx: cx,
+        sy: cy,
+        ex: tx,
+        ey: ty,
+        arcH: 14,
+        color: b % 2 ? "#ffffff" : col
+      });
+    }
+  }
+}
+
+/** Spawn crimson rune reset feedback across all puzzle nodes when a sequence breaks. */
+export function spawnPuzzleResetFx({ room = "dungeon", nodes = [], nowMs = Date.now() } = {}) {
+  for (const n of nodes || []) {
+    const cx = (Number(n.x) + 0.5) * TILE;
+    const cy = (Number(n.y) + 0.5) * TILE;
+    pushEffect(room, {
+      kind: "ring",
+      startedAt: nowMs,
+      durationMs: 420,
+      x: cx,
+      y: cy,
+      rx0: 16,
+      ry0: 10,
+      rx1: 4,
+      ry1: 2.5,
+      color: "#ff5252",
+      lineWidth: 2.4
+    });
+    for (let i = 0; i < 4; i++) {
+      const a = (Math.PI * 2 * i) / 4;
+      pushEffect(room, {
+        kind: "shard",
+        startedAt: nowMs,
+        durationMs: 420,
+        x: cx,
+        y: cy,
+        vx: Math.cos(a) * 18,
+        vy: -14,
+        gravity: 75,
+        size: 2.4,
+        rot: i,
+        vrot: 8,
+        color: "#ff7675"
+      });
+    }
+  }
+}
+
+/** Spawn radiant gate-unlocking light pillars and sparkles when a dungeon puzzle is solved. */
+export function spawnPuzzleSolvedFx({ room = "dungeon", gates = [], nowMs = Date.now() } = {}) {
+  for (let idx = 0; idx < (gates || []).length; idx++) {
+    const g = gates[idx];
+    const gx = (Number(g.x) + 0.5) * TILE;
+    const gy = (Number(g.y) + 0.5) * TILE;
+    pushEffect(room, {
+      kind: "pillar",
+      startedAt: nowMs + idx * 40,
+      durationMs: 680,
+      x: gx,
+      y: gy + 8,
+      width: 22,
+      height: 62,
+      color: "#a7f3d0",
+      glowColor: "#10b981"
+    });
+    pushEffect(room, {
+      kind: "ring",
+      startedAt: nowMs + idx * 40,
+      durationMs: 560,
+      x: gx,
+      y: gy + 6,
+      rx0: 5,
+      ry0: 3,
+      rx1: 26,
+      ry1: 14,
+      color: "#59d17a",
+      lineWidth: 2.6
+    });
+    for (let i = 0; i < 4; i++) {
+      pushEffect(room, {
+        kind: "sparkle",
+        startedAt: nowMs + idx * 40 + i * 35,
+        durationMs: 600,
+        x: gx + (i - 1.5) * 6,
+        y: gy - 6,
+        vy: -28 - i * 4,
+        size: 5.5,
+        color: i % 2 ? "#fde047" : "#6ee7b7"
+      });
+    }
+  }
+}
+
+/** Spawn refreshing aqua splashes and rising healing sparkles at the Dungeon Healing Spring. */
+export function spawnDungeonSpringFx({ room = "dungeon", x, y, healed = 0, nowMs = Date.now() } = {}) {
+  const cx = Number(x) * TILE;
+  const cy = Number(y) * TILE;
+  pushEffect(room, {
+    kind: "ring",
+    startedAt: nowMs,
+    durationMs: 550,
+    x: cx,
+    y: cy + 2,
+    rx0: 8,
+    ry0: 4,
+    rx1: 30,
+    ry1: 16,
+    color: "#7df9d6",
+    lineWidth: 2.5
+  });
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * 2 * i) / 8;
+    pushEffect(room, {
+      kind: "crumb",
+      startedAt: nowMs,
+      durationMs: 480,
+      x: cx,
+      y: cy,
+      vx: Math.cos(a) * 20,
+      vy: -24 - (i % 3) * 6,
+      gravity: 78,
+      size: 2.2,
+      color: i % 2 ? "#a7f3d0" : "#38bdf8"
+    });
+  }
+  for (let i = 0; i < 5; i++) {
+    pushEffect(room, {
+      kind: "sparkle",
+      startedAt: nowMs + i * 40,
+      durationMs: 620,
+      x: cx + (i - 2) * 7,
+      y: cy - 8,
+      vy: -26,
+      size: 5.5,
+      color: i % 2 ? "#59d17a" : "#ffffff"
+    });
+  }
+  if (healed > 0) {
+    pushEffect(room, {
+      kind: "floatText",
+      startedAt: nowMs + 60,
+      durationMs: 900,
+      x: cx,
+      y: cy - 18,
+      vy: -22,
+      text: `+${healed} ❤️`,
+      color: "#6ee7b7"
+    });
+  }
+}
+
+/** Spawn golden treasure flare and loot burst when opening a floor chest. */
+export function spawnDungeonChestFx({ room = "dungeon", x, y, nowMs = Date.now() } = {}) {
+  const cx = (Number(x) + 0.5) * TILE;
+  const cy = (Number(y) + 0.4) * TILE;
+  pushEffect(room, {
+    kind: "impactFlash",
+    startedAt: nowMs,
+    durationMs: 360,
+    x: cx,
+    y: cy - 6,
+    radius: 22,
+    color: "#fde047"
+  });
+  pushEffect(room, {
+    kind: "ring",
+    startedAt: nowMs,
+    durationMs: 560,
+    x: cx,
+    y: cy + 6,
+    rx0: 8,
+    ry0: 4,
+    rx1: 32,
+    ry1: 15,
+    color: "#f5c518",
+    lineWidth: 2.6
+  });
+  for (let i = 0; i < 10; i++) {
+    const a = (Math.PI * 2 * i) / 10;
+    pushEffect(room, {
+      kind: "shard",
+      startedAt: nowMs + 20,
+      durationMs: 540,
+      x: cx,
+      y: cy - 4,
+      vx: Math.cos(a) * 26,
+      vy: -28 - (i % 3) * 6,
+      gravity: 92,
+      size: 2.7,
+      rot: i,
+      vrot: 10,
+      color: i % 2 ? "#fde047" : "#ffffff"
+    });
+  }
+}
+
+/** Spawn warp vortex rings when entering a dungeon portal or shortcut pedestal. */
+export function spawnDungeonPortalFx({ room = "dungeon", x, y, color = "#59d17a", nowMs = Date.now() } = {}) {
+  const cx = Number(x) * TILE;
+  const cy = Number(y) * TILE;
+  for (let r = 0; r < 2; r++) {
+    pushEffect(room, {
+      kind: "ring",
+      startedAt: nowMs + r * 90,
+      durationMs: 460,
+      x: cx,
+      y: cy,
+      rx0: 6,
+      ry0: 3,
+      rx1: 28 + r * 8,
+      ry1: 14 + r * 4,
+      color,
+      lineWidth: 2.4
+    });
+  }
+  for (let i = 0; i < 6; i++) {
+    pushEffect(room, {
+      kind: "sparkle",
+      startedAt: nowMs + i * 35,
+      durationMs: 520,
+      x: cx + Math.cos(i) * 14,
+      y: cy - 6,
+      vy: -26,
+      size: 5,
+      color: i % 2 ? "#ffffff" : color
+    });
+  }
+}
+
 /** Draw all live world-space action effects for the active room. */
 export function drawActionEffects(ctx, room = "world", nowMs = Date.now()) {
   const list = EFFECTS_BY_ROOM.get(room);
@@ -669,6 +1099,49 @@ export function drawActionEffects(ctx, room = "world", nowMs = Date.now()) {
       ctx.beginPath();
       ctx.ellipse(fx.x, fx.y, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (fx.kind === "slashArc") {
+      const startA = fx.angle - fx.span * 0.5;
+      const sweep = fx.span * Math.min(1, t * 1.35);
+      ctx.globalAlpha = fade * 0.9;
+      ctx.strokeStyle = fx.glowColor || fx.color;
+      ctx.lineWidth = (fx.lineWidth || 3.5) + 2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius, startA, startA + sweep);
+      ctx.stroke();
+      ctx.strokeStyle = fx.color;
+      ctx.lineWidth = Math.max(1.5, (fx.lineWidth || 3.5) - 1);
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius + 1.5, startA + sweep * 0.12, startA + sweep);
+      ctx.stroke();
+    } else if (fx.kind === "thrustBeam") {
+      const ext = Math.sin(Math.min(1, t * 1.4) * Math.PI * 0.5) * fx.length;
+      ctx.globalAlpha = fade;
+      ctx.translate(fx.x, fx.y);
+      ctx.rotate(fx.angle);
+      ctx.strokeStyle = fx.glowColor || fx.color;
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(ext, 0);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      ctx.lineTo(ext + 4, 0);
+      ctx.stroke();
+    } else if (fx.kind === "pillar") {
+      const rise = Math.sin(t * Math.PI);
+      const w = fx.width * (0.4 + 0.6 * fade);
+      const h = fx.height * (0.5 + 0.5 * rise);
+      ctx.globalAlpha = fade * 0.72;
+      ctx.fillStyle = fx.glowColor || fx.color;
+      ctx.fillRect(fx.x - w * 0.5, fx.y - h, w, h);
+      ctx.globalAlpha = fade * 0.9;
+      ctx.fillStyle = fx.color;
+      ctx.fillRect(fx.x - w * 0.25, fx.y - h, w * 0.5, h);
     } else if (fx.kind === "arcSeed") {
       const x = fx.sx + (fx.ex - fx.sx) * t;
       const y = fx.sy + (fx.ey - fx.sy) * t - Math.sin(t * Math.PI) * fx.arcH;

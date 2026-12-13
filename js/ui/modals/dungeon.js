@@ -8,7 +8,13 @@ import { openModal, closeModal } from "../modal.js";
 import { toast } from "../toast.js";
 import { fetchDungeonState, enterDungeonRoomWithRun } from "../../world/dungeonRoom.js";
 
-let selectedFloorByPhase = { forest_entrance: 1 };
+let selectedFloorByPhase = { forest_entrance: 1, crystal_caverns: 1, ember_ruins: 1 };
+
+function getPhaseIcon(phaseId) {
+  if (phaseId === "crystal_caverns") return "💎";
+  if (phaseId === "ember_ruins") return "🔥";
+  return "🌲";
+}
 
 function getValidShortcutFloors(maxUnlocked, totalFloors) {
   const valid = [1];
@@ -107,7 +113,7 @@ function renderDungeonModal(body, { me, exitEditFn }) {
       <section class="dun-phase-card active">
         <div class="dun-phase-head">
           <div>
-            <h3>${esc(t("dun.phaseTitle", { n: p.number, name: phaseName }))}</h3>
+            <h3>${getPhaseIcon(p.id)} ${esc(t("dun.phaseTitle", { n: p.number, name: phaseName }))}</h3>
             <p class="dun-meta">
               ${esc(themeLabel)} · ${p.totalFloors} ${esc(t("dun.floorsWord"))} · ${esc(t("dun.maxUnlocked", { n: maxUnlocked, total: p.totalFloors }))} · ${esc(t("dun.clearsCount", { n: p.clears || 0 }))}
             </p>
