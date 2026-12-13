@@ -27,6 +27,9 @@ import { initChatUI } from "./chat.js";
 import { startTutorial } from "./tutorial.js";
 import { openGuideModal } from "./modals/guide.js";
 import { openOnlinePlayersModal } from "./modals/onlinePlayers.js";
+import { openMissionsModal } from "./modals/missions.js";
+import { openSocialModal } from "./modals/social.js";
+import { getClaimableMissionsCount, getPendingSocialInvitesCount } from "../systems/social.js";
 
 let lastLabel = null;
 let utcTimer = null;
@@ -174,8 +177,9 @@ function updatePlayerHubIndicator() {
   const hubDot = $("#hub-player-dot");
   if (!hubDot) return;
   const rewardsCount = getClaimableRewardsCount();
+  const missionsCount = getClaimableMissionsCount();
   const skillPts = Number(S.save?.skills?.points) || 0;
-  const total = rewardsCount + skillPts;
+  const total = rewardsCount + missionsCount + skillPts;
   hubDot.hidden = total <= 0;
   hubDot.textContent = total > 9 ? "9+" : (total > 0 ? String(total) : "");
 }
@@ -194,11 +198,16 @@ export function initHud() {
 
   setBtnIcon("#btn-inv", svgUiIcon("inv"));
   setBtnIcon("#btn-rewards", svgUiIcon("rewards"));
+  setBtnIcon("#btn-missions", svgUiIcon("missions"));
   setBtnIcon("#btn-skills", svgUiIcon("skills"));
   setBtnIcon("#btn-profile-menu", svgUiIcon("profile"));
   setBtnIcon("#btn-wallet", svgUiIcon("wallet"));
   setBtnIcon("#btn-mail", svgUiIcon("mail"));
   setBtnIcon("#btn-chat", svgUiIcon("chat"));
+  setBtnIcon("#btn-friends", svgUiIcon("friends"));
+  setBtnIcon("#btn-party", svgUiIcon("party"));
+  setBtnIcon("#btn-guild", svgUiIcon("guild"));
+  setBtnIcon("#btn-referral", svgUiIcon("referral"));
   setBtnIcon("#btn-online-players", svgUiIcon("profile"));
   setBtnIcon("#btn-tutorial", svgUiIcon("tutorial"));
   setBtnIcon("#btn-guide", svgUiIcon("guide"));
@@ -240,6 +249,8 @@ export function initHud() {
   if (guideBtn) guideBtn.onclick = () => { closeAllHudHubs(); openGuideModal("farm"); };
   const rewardsBtn = $("#btn-rewards");
   if (rewardsBtn) rewardsBtn.onclick = () => { closeAllHudHubs(); openRewardsModal("daily"); };
+  const missionsBtn = $("#btn-missions");
+  if (missionsBtn) missionsBtn.onclick = () => { closeAllHudHubs(); openMissionsModal("daily"); };
   const skillsBtn = $("#btn-skills");
   if (skillsBtn) skillsBtn.onclick = () => { closeAllHudHubs(); openSkillTreeModal(); };
   const profileMenuBtn = $("#btn-profile-menu");
@@ -249,6 +260,14 @@ export function initHud() {
   if (mailBtn) mailBtn.onclick = () => { closeAllHudHubs(); openPostOffice(); };
   const onlinePlayersBtn = $("#btn-online-players");
   if (onlinePlayersBtn) onlinePlayersBtn.onclick = () => { closeAllHudHubs(); openOnlinePlayersModal(); };
+  const friendsBtn = $("#btn-friends");
+  if (friendsBtn) friendsBtn.onclick = () => { closeAllHudHubs(); openSocialModal("friends"); };
+  const partyBtn = $("#btn-party");
+  if (partyBtn) partyBtn.onclick = () => { closeAllHudHubs(); openSocialModal("party"); };
+  const guildBtn = $("#btn-guild");
+  if (guildBtn) guildBtn.onclick = () => { closeAllHudHubs(); openSocialModal("guild"); };
+  const refBtn = $("#btn-referral");
+  if (refBtn) refBtn.onclick = () => { closeAllHudHubs(); openSocialModal("referral"); };
   $("#btn-interact").onclick = () => emit("interact");
 
   const profileBtn = $("#hud-me-btn");
@@ -355,9 +374,13 @@ export function initHud() {
   on("selectSlot", (i) => selectSeed(CROP_IDS[i]));
   on("mail", updateMailIndicator);
   on("rewardsUpdated", updateRewardsIndicator);
+  on("missionsUpdated", updateMissionsIndicator);
+  on("socialUpdated", updateSocialIndicator);
   refreshHud();
   updateMailIndicator();
   updateRewardsIndicator();
+  updateMissionsIndicator();
+  updateSocialIndicator();
 }
 
 function updateMailIndicator(mailState = getMailState()) {
@@ -385,6 +408,32 @@ function updateRewardsIndicator(snapshot = null) {
     dot.textContent = count > 9 ? "9+" : (count > 0 ? String(count) : "");
   }
   updatePlayerHubIndicator();
+}
+
+function updateMissionsIndicator() {
+  const dot = $("#missions-claim-dot");
+  const count = getClaimableMissionsCount();
+  if (dot) {
+    dot.hidden = count <= 0;
+    dot.textContent = count > 9 ? "9+" : (count > 0 ? String(count) : "");
+  }
+  updatePlayerHubIndicator();
+}
+
+function updateSocialIndicator() {
+  const pending = getPendingSocialInvitesCount();
+  const fDot = $("#friends-req-dot");
+  if (fDot) {
+    fDot.hidden = pending <= 0;
+    fDot.textContent = pending > 9 ? "9+" : (pending > 0 ? String(pending) : "");
+  }
+  const socialDot = $("#hub-social-online-dot");
+  if (socialDot) {
+    const remoteCount = S.players ? Object.keys(S.players).length : 0;
+    const total = remoteCount + pending;
+    socialDot.hidden = total <= 0;
+    socialDot.textContent = total > 0 ? (total > 9 ? "9+" : String(total)) : "";
+  }
 }
 
 export function refreshHud() {
@@ -425,12 +474,7 @@ export function refreshHud() {
     const count = 1 + (S.players ? Object.keys(S.players).length : 0);
     onlineDot.textContent = count > 99 ? "99+" : String(count);
   }
-  const socialOnlineDot = $("#hub-social-online-dot");
-  if (socialOnlineDot) {
-    const remoteCount = S.players ? Object.keys(S.players).length : 0;
-    socialOnlineDot.hidden = remoteCount <= 0;
-    socialOnlineDot.textContent = remoteCount > 0 ? (remoteCount > 9 ? "9+" : String(remoteCount)) : "";
-  }
+  updateSocialIndicator();
   updatePlayerHubIndicator();
 }
 

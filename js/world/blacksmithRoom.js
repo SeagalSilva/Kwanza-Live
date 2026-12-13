@@ -49,7 +49,7 @@ export const BLACKSMITH_NPC = {
   lines: ["smith.npcBubble1", "smith.npcBubble2", "smith.npcBubble3"]
 };
 
-const NPC_CYCLE_MS = 18000;
+const NPC_CYCLE_MS = 36000;
 const NPC_SHOW_MS = 5600;
 
 function getNpcBubble(nowMs) {

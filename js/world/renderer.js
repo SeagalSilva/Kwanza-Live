@@ -2,12 +2,13 @@
 import { TILE } from "../config.js";
 import { S, getLocalEquippedGear } from "../state.js";
 import { t, fmtNum } from "../i18n.js";
-import { mapSize, GRID, T, PUBLIC_FARM, BUILDINGS, LAND_META, AD_SIGNS, fenceIndex, farmIndex, getForestExit, getDungeonExit } from "./map.js";
+import { mapSize, GRID, T, PUBLIC_FARM, BUILDINGS, LAND_META, AD_SIGNS, fenceIndex, farmIndex, getForestExit, getDungeonExit, DUNGEON_GUARDIAN, getDungeonGuardianPos, triggerDungeonGuardianSpeak, getDungeonGuardianBubbleState } from "./map.js";
 import { LAND_SIZE, LAND_PRICE_GOLD } from "../data/lands.js";
 import { CROPS } from "../data/crops.js";
 import { cropState, tileData } from "../systems/farming.js";
 import { sanitizeLook } from "../data/character.js";
 import { drawCharacter } from "./character.js";
+import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
 import { renderCasinoRoom } from "./casinoRoom.js";
 import { renderMinesRoom } from "./minesRoom.js";
 import { renderDungeonRoom } from "./dungeonRoom.js";
@@ -694,6 +695,17 @@ function drawDungeonExitArch(ctx, de, time, focused) {
   drawStonePillar(x + TILE * 2 - 12, y + h - 8);
 }
 
+export { triggerDungeonGuardianSpeak };
+
+export function getDungeonGuardianBubble(nowMs = Date.now()) {
+  const st = getDungeonGuardianBubbleState(nowMs);
+  if (!st) return null;
+  return {
+    text: t(st.lineKey),
+    alpha: st.alpha
+  };
+}
+
 // ── main render ──────────────────────────────────────────────
 /**
  * g = { me, others: [{p, id}], focus, time }
@@ -841,9 +853,30 @@ export function render(ctx, g) {
     })
   });
 
+  const guardianPos = getDungeonGuardianPos();
+  const guardianEmo = getNpcEmotion(DUNGEON_GUARDIAN, actNowMs);
+  entities.push({
+    y: guardianPos.y * TILE,
+    draw: () => {
+      drawCharacter(ctx, guardianPos.x * TILE, guardianPos.y * TILE, DUNGEON_GUARDIAN.look, {
+        dir: DUNGEON_GUARDIAN.dir,
+        phase: g.time * 0.7,
+        moving: false,
+        emotion: guardianEmo,
+        npcRole: "ranger"
+      });
+    }
+  });
+
   pushWorldWaiterEntity(entities, ctx, actNowMs, g.time, drawSpeechBubble);
   entities.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
   drawWorldWaiterOverlays(ctx, actNowMs, drawSpeechBubble);
+  drawNpcEmotionBadge(ctx, guardianEmo, guardianPos.x * TILE, guardianPos.y * TILE, actNowMs, { dir: DUNGEON_GUARDIAN.dir, seed: 1.4 });
+  pill(ctx, DUNGEON_GUARDIAN.name, guardianPos.x * TILE, guardianPos.y * TILE - 54, { size: 10, border: "#59d17a" });
+  const guardianBubble = getDungeonGuardianBubble(actNowMs);
+  if (guardianBubble) {
+    drawSpeechBubble(ctx, guardianBubble.text, guardianPos.x * TILE, guardianPos.y * TILE - 66, guardianBubble.alpha);
+  }
   drawGroundDrops(ctx, "world", TILE, actNowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
   drawActionEffects(ctx, "world", actNowMs);
   if (centerSignToDraw) {

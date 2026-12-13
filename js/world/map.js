@@ -51,6 +51,50 @@ export const isDungeonExitTile = (tx, ty) => {
   return tx >= ex.tx0 && tx <= ex.tx1 && ty >= ex.ty0 && ty <= ex.ty1;
 };
 
+export const DUNGEON_GUARDIAN = {
+  id: "npc_ranger",
+  name: "Guardião Silvestre",
+  dir: "down",
+  look: { skin: 1, hairColor: 1, hairStyle: 3, shirt: 0 },
+  emotions: ["alert", "excited", "idea"],
+  lines: ["dun.npc1", "dun.npc2", "dun.npc3", "dun.npc4"],
+  offsetMs: 0
+};
+
+export const getDungeonGuardianPos = () => {
+  const ry = getMainRoadY();
+  return {
+    x: 2.75,
+    y: ry - 0.25
+  };
+};
+
+const DUNGEON_GUARDIAN_SHOW_MS = 5500;
+let dungeonGuardianSpeech = null;
+
+export function triggerDungeonGuardianSpeak(nowMs = Date.now()) {
+  const lines = DUNGEON_GUARDIAN.lines || [];
+  const nextIdx = dungeonGuardianSpeech && lines.length > 0
+    ? (dungeonGuardianSpeech.idx + 1) % lines.length
+    : 0;
+  dungeonGuardianSpeech = { idx: nextIdx, shownAt: nowMs };
+  return dungeonGuardianSpeech;
+}
+
+export function getDungeonGuardianBubbleState(nowMs = Date.now()) {
+  if (!dungeonGuardianSpeech) return null;
+  const elapsed = nowMs - dungeonGuardianSpeech.shownAt;
+  if (elapsed < 0 || elapsed >= DUNGEON_GUARDIAN_SHOW_MS) return null;
+  const remaining = DUNGEON_GUARDIAN_SHOW_MS - elapsed;
+  const alpha = elapsed < 350 ? elapsed / 350 : (remaining < 900 ? remaining / 900 : 1);
+  const lines = DUNGEON_GUARDIAN.lines || [];
+  if (!lines.length) return null;
+  return {
+    lineKey: lines[dungeonGuardianSpeech.idx % lines.length],
+    alpha
+  };
+}
+
 export const AD_SIGNS = [
   { id: "sign_center", x: 23, y: 19, labelKey: "ad.signCenter" },
   { id: "sign_west",   x: 11, y: 19, labelKey: "ad.signWest" },
@@ -274,9 +318,9 @@ function computeWorldLayout(mapConfig = null, customLands = []) {
     }
   }
 
-  // Western road gateway to the Dungeons & Eastern road gateway to the Forest
+  // Western road gateway to the Dungeons (plus Guardian clearing) & Eastern road gateway to the Forest
   fillGrid(0, roadY, 2, 2, T.PATH);
-  reserveGrid(0, roadY - 1, 2, 4, 0);
+  reserveGrid(0, roadY - 1, 4, 4, 0);
   fillGrid(w - 2, roadY, 2, 2, T.PATH);
   reserveGrid(w - 2, roadY - 1, 2, 4, 0);
 

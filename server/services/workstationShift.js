@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { dbState, saveDb } from "../db.js";
 import { ensureWorkstationUserRecord } from "./dailyPool.js";
+import { consumeReferralPoolBonus } from "./referralService.js";
 
 export const CYCLE_DURATION_MS = 30 * 60 * 1000;
 export const RATE_PERCENT = 5;
@@ -326,6 +327,33 @@ export function getOrUpdateWorkstationUser(uid, name = null, knownClaimedShiftCy
 
   if (dirty) saveDb();
   return { state, currentCycleId, cycleRemainingMs };
+}
+
+export function addShiftPoolPoints(uid, name = null, points = 0, now = Date.now(), options = {}) {
+  const amt = Math.floor(Number(points) || 0);
+  if (!uid || amt <= 0) return null;
+  const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(String(uid), name, null, now);
+  state.depositedPP += amt;
+  if (!state.firstDepositedAt) state.firstDepositedAt = now;
+  state.updatedAt = now;
+  saveDb();
+
+  let referralBonus = null;
+  if (options?.source !== "referral" && !options?.skipReferralBonus) {
+    const bonus = consumeReferralPoolBonus(String(uid), "shift", amt, now, options?.source || "deposit");
+    if (bonus && bonus.integerBonus > 0 && bonus.referrerUid) {
+      addShiftPoolPoints(bonus.referrerUid, bonus.referrerName, bonus.integerBonus, now, {
+        skipReferralBonus: true,
+        source: "referral"
+      });
+      referralBonus = {
+        referrerUid: bonus.referrerUid,
+        bonusPP: bonus.integerBonus
+      };
+    }
+  }
+
+  return { state, currentCycleId, cycleRemainingMs, referralBonus };
 }
 
 export function getShiftPoolView(uid, now = Date.now()) {

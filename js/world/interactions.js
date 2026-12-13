@@ -5,7 +5,8 @@ import { itemName } from "../data/items.js";
 import { pickupGroundDrop } from "../systems/groundDrops.js";
 import { findNearbyGroundDrop, findGroundDropAtPoint } from "./groundDropVisuals.js";
 import { me, DIRV, vectorToDir8 } from "./player.js";
-import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, adSignAtWorld, getForestExit, isForestExitTile, getDungeonExit, isDungeonExitTile, isBlockedStatic } from "./map.js";
+import { farmIndex, BUILDINGS, LAND_META, AD_SIGNS, GRID, T, buildingAtTile, landAtTile, adSignAtTile, adSignAtWorld, getForestExit, isForestExitTile, getDungeonExit, isDungeonExitTile, DUNGEON_GUARDIAN, getDungeonGuardianPos, isBlockedStatic } from "./map.js";
+import { triggerDungeonGuardianSpeak } from "./renderer.js";
 import { isModalOpen } from "../ui/modal.js";
 import { exitMapEditMode } from "./editor.js";
 import {
@@ -319,7 +320,13 @@ export function computeFocus() {
       return { kind: "forestExit" };
     }
     const de = getDungeonExit();
-    if (Math.hypot(me.x - de.portalX, me.y - de.portalY) < 2.3) {
+    const gPos = getDungeonGuardianPos();
+    const distExit = Math.hypot(me.x - de.portalX, me.y - de.portalY);
+    const distGuardian = Math.hypot(me.x - gPos.x, me.y - gPos.y);
+    if (distGuardian < 2.1 && (distGuardian <= distExit || distExit >= 2.3)) {
+      return { kind: "dungeonGuardian", npc: DUNGEON_GUARDIAN };
+    }
+    if (distExit < 2.3) {
       return { kind: "dungeonExit" };
     }
   }
@@ -366,6 +373,7 @@ export function focusLabel(f) {
   if (f.kind === "land") return t("act.viewLand", { id: f.id });
   if (f.kind === "adSign") return `🪧 ${t("ad.signInspect")}`;
   if (f.kind === "forestExit") return `🌲 ${t("forest.enterFromTown")}`;
+  if (f.kind === "dungeonGuardian") return `${t("act.inspect")} ${DUNGEON_GUARDIAN.name}`;
   if (f.kind === "dungeonExit") return `⚔️ ${t("dun.enterFromTown")}`;
   if (f.kind === "water") {
     const rodStats = getEffectiveActionStats("rod", 2, equippedTool("rod"), getPlayerSkillSummary());
@@ -422,6 +430,12 @@ export function perform(f) {
   }
   if (f.kind === "forestExit") {
     enterForestRoom(me, exitMapEditMode);
+    return;
+  }
+  if (f.kind === "dungeonGuardian") {
+    const gPos = getDungeonGuardianPos();
+    me.dir = vectorToDir8(gPos.x - me.x, gPos.y - me.y, me.dir);
+    triggerDungeonGuardianSpeak();
     return;
   }
   if (f.kind === "dungeonExit") {
@@ -527,6 +541,15 @@ export function handleTap(wx, wy) {
       me.pending = { kind: "forestExit" };
       return;
     }
+    const gPos = getDungeonGuardianPos();
+    if (
+      Math.hypot(wx - gPos.x, wy - gPos.y) < 1.05 ||
+      (wx >= 1.9 && wx <= 3.6 && wy >= gPos.y - 1.5 && wy <= gPos.y + 0.5)
+    ) {
+      me.target = { x: gPos.x, y: gPos.y + 1.1 };
+      me.pending = { kind: "dungeonGuardian" };
+      return;
+    }
     const de = getDungeonExit();
     if (tx <= de.tx1 + 0.5 && (ty === de.ty0 || ty === de.ty1)) {
       me.target = { x: de.portalX, y: de.portalY };
@@ -606,6 +629,7 @@ export function tickPending() {
     return;
   }
   else if (p.kind === "forestExit") { const fe = getForestExit(); px = fe.portalX; py = fe.portalY; range = 1.1; }
+  else if (p.kind === "dungeonGuardian") { const gPos = getDungeonGuardianPos(); px = gPos.x; py = gPos.y; range = 1.65; }
   else if (p.kind === "dungeonExit") { const de = getDungeonExit(); px = de.portalX; py = de.portalY; range = 1.1; }
   else if (p.kind === "water") { px = p.standX ?? (p.tx + 0.5); py = p.standY ?? (p.ty + 0.5); range = 0.95; }
   else {

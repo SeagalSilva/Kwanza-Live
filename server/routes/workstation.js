@@ -12,11 +12,13 @@ import {
   RATE_PERCENT,
   calcShiftBronze,
   getOrUpdateWorkstationUser,
+  addShiftPoolPoints,
   getShiftPoolView,
   beginShiftClaim,
   confirmShiftClaim,
   rollbackShiftClaim
 } from "../services/workstationShift.js";
+import { recordMissionProgress } from "../services/missionsService.js";
 import {
   resolveOptionalFirebaseUid,
   hydrateUserPoolFromFirebase,
@@ -159,15 +161,16 @@ export function createWorkstationRouter({
     }
 
     const now = Date.now();
-    state.depositedPP += depositAmt;
-    if (!state.firstDepositedAt) state.firstDepositedAt = now;
-    state.updatedAt = now;
-    saveDb();
+    const shiftAdded = addShiftPoolPoints(uid, name || state.name, depositAmt, now, { source: "deposit" });
 
     recordDailyPoints(uid, name || state.name, depositAmt, now, "deposit");
+    recordMissionProgress(uid, "pool_deposit", depositAmt, now);
 
     if (auth.idToken) {
       await persistUserPoolToFirebase(uid, auth.idToken);
+      if (shiftAdded?.referralBonus?.referrerUid) {
+        await persistUserPoolToFirebase(shiftAdded.referralBonus.referrerUid, "").catch(() => {});
+      }
       await syncAllPlayersPoolFromFirebase(auth.idToken, { force: true });
     } else {
       await syncAllPlayersPoolFromFirebase("", { force: true });

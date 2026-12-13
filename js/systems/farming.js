@@ -11,6 +11,7 @@ import { fmtTime } from "../utils.js";
 import { commit, savePath } from "./db.js";
 import { playPlant, playHarvest } from "./audio.js";
 import { grantSkillXp, getPlayerSkillSummary } from "./skills.js";
+import { reportMissionEvent } from "./social.js";
 import { triggerPlayerAction, spawnPlantFx, spawnHarvestFx, spawnClearFx } from "../world/actionFx.js";
 
 export { getCropPhase };
@@ -126,6 +127,7 @@ async function harvest(scope, key, tile, actor = null) {
       });
       toast(t("msg.harvested", { n: yieldQty, crop: t(`crop.${tile.crop}`), icon: c.emoji }), "good");
       await grantSkillXp(7);
+      reportMissionEvent("farm_harvest", 1);
       emit("tutorial:harvest", { scope, key, cropId: tile.crop, yieldQty });
     }
   });

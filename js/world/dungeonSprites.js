@@ -1,6 +1,350 @@
-// Procedural 2D vector sprites for Dungeon enemies, Bosses, Player HP bar, and Death Loot Bags.
+// Procedural 2D vector sprites for Dungeon enemies, Bosses, Player HP bar, Death Loot Bags, Obstacles, and Attack Telegraphs.
 
 const UI_FONT = "system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+
+function normalizeAngleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+// Pure hit check matching the exact single ground telegraph shape drawn by drawEnemyAttackTelegraph
+export function isPointInAttackArea(px, py, ex, ey, angle, enemy, playerFootRadius = 0.24) {
+  if (!enemy) return false;
+  const shape = enemy.attackShape || "circle";
+  const dx = px - ex;
+  const dy = py - ey;
+  const dist = Math.hypot(dx, dy);
+
+  if (shape === "circle") {
+    const r = (Number(enemy.attackRadius) || Number(enemy.attackRange) || 1.65) + playerFootRadius;
+    return dist <= r;
+  }
+
+  if (shape === "cone") {
+    const len = (Number(enemy.attackLength) || Number(enemy.attackRange) || 2.0) + playerFootRadius;
+    if (dist > len) return false;
+    if (dist <= 0.45) return true;
+    const halfArc = (((Number(enemy.attackArcDeg) || 75) * Math.PI) / 180) * 0.5 + 0.12;
+    const pAngle = Math.atan2(dy, dx);
+    return Math.abs(normalizeAngleDiff(pAngle, angle)) <= halfArc;
+  }
+
+  if (shape === "line") {
+    const len = (Number(enemy.attackLength) || Number(enemy.attackRange) || 2.3) + playerFootRadius;
+    const halfW = ((Number(enemy.attackWidth) || 1.1) * 0.5) + playerFootRadius;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const forward = dx * cos + dy * sin;
+    const perp = Math.abs(-dx * sin + dy * cos);
+    return forward >= -0.25 && forward <= len && perp <= halfW;
+  }
+
+  return dist <= ((Number(enemy.attackRange) || 1.65) + playerFootRadius);
+}
+
+// Single unified ground indicator showing attack area, direction, and windup fill
+export function drawEnemyAttackTelegraph(ctx, enemy, cx, cy, angle, progress, tileSize) {
+  if (!enemy || progress <= 0) return;
+  const p = Math.max(0.02, Math.min(1, progress));
+  const shape = enemy.attackShape || "circle";
+  const fillAlpha = (0.14 + p * 0.12).toFixed(2);
+  const chargeAlpha = (0.28 + p * 0.42).toFixed(2);
+  const borderAlpha = (0.55 + p * 0.4).toFixed(2);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  if (shape === "cone") {
+    const r = (Number(enemy.attackLength) || Number(enemy.attackRange) || 2.0) * tileSize;
+    const halfArc = (((Number(enemy.attackArcDeg) || 75) * Math.PI) / 180) * 0.5;
+
+    // Full attack area footprint
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, r, -halfArc, halfArc);
+    ctx.closePath();
+    ctx.fillStyle = `rgba(231, 76, 60, ${fillAlpha})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 118, 92, ${borderAlpha})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Expanding charge fill inside the same cone
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, r * p, -halfArc, halfArc);
+    ctx.closePath();
+    ctx.fillStyle = `rgba(255, 72, 56, ${chargeAlpha})`;
+    ctx.fill();
+
+    // Attack direction arrowhead at tip
+    const tipX = Math.max(12, r - 6);
+    ctx.fillStyle = `rgba(255, 224, 130, ${borderAlpha})`;
+    ctx.beginPath();
+    ctx.moveTo(tipX + 6, 0);
+    ctx.lineTo(tipX - 6, -6);
+    ctx.lineTo(tipX - 3, 0);
+    ctx.lineTo(tipX - 6, 6);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shape === "line") {
+    const len = (Number(enemy.attackLength) || Number(enemy.attackRange) || 2.3) * tileSize;
+    const halfW = ((Number(enemy.attackWidth) || 1.1) * 0.5) * tileSize;
+
+    // Full rectangular attack lane
+    ctx.fillStyle = `rgba(231, 76, 60, ${fillAlpha})`;
+    ctx.strokeStyle = `rgba(255, 118, 92, ${borderAlpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(0, -halfW, len, halfW * 2, 6);
+    else ctx.rect(0, -halfW, len, halfW * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Advancing charge fill toward tip
+    ctx.fillStyle = `rgba(255, 72, 56, ${chargeAlpha})`;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(0, -halfW, Math.max(4, len * p), halfW * 2, 6);
+    else ctx.rect(0, -halfW, Math.max(4, len * p), halfW * 2);
+    ctx.fill();
+
+    // Directional chevron arrow
+    const tipX = Math.max(12, len - 6);
+    ctx.fillStyle = `rgba(255, 224, 130, ${borderAlpha})`;
+    ctx.beginPath();
+    ctx.moveTo(tipX + 6, 0);
+    ctx.lineTo(tipX - 7, -7);
+    ctx.lineTo(tipX - 3, 0);
+    ctx.lineTo(tipX - 7, 7);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Circle AoE with directional pointer
+    const r = (Number(enemy.attackRadius) || Number(enemy.attackRange) || 1.65) * tileSize;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(231, 76, 60, ${fillAlpha})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 118, 92, ${borderAlpha})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, r * p, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, 72, 56, ${chargeAlpha})`;
+    ctx.fill();
+
+    // Attack direction indicator inside the circle
+    const tipX = Math.max(12, r - 6);
+    ctx.fillStyle = `rgba(255, 224, 130, ${borderAlpha})`;
+    ctx.beginPath();
+    ctx.moveTo(tipX + 5, 0);
+    ctx.lineTo(tipX - 6, -5.5);
+    ctx.lineTo(tipX - 3, 0);
+    ctx.lineTo(tipX - 6, 5.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+export function drawDungeonObstacle(ctx, x, y, kind, palette = {}, tileSize = 32) {
+  const accent = palette.accent || "#59d17a";
+  const moss = palette.moss || "#2e7d32";
+  ctx.save();
+
+  // Cast shadow
+  ctx.fillStyle = "rgba(0,0,0,0.34)";
+  ctx.beginPath();
+  ctx.ellipse(x + tileSize * 0.56, y + tileSize * 0.84, tileSize * 0.42, tileSize * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (kind === "log") {
+    ctx.fillStyle = "#5d4037";
+    ctx.strokeStyle = "#261712";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x + 3, y + 9, tileSize - 6, tileSize - 15, 6);
+    else ctx.rect(x + 3, y + 9, tileSize - 6, tileSize - 15);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#8d6e63";
+    ctx.beginPath();
+    ctx.arc(x + tileSize - 7, y + 17, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = moss;
+    ctx.fillRect(x + 8, y + 9, 10, 4);
+  } else if (kind === "boulder") {
+    ctx.fillStyle = "#546369";
+    ctx.strokeStyle = "#222b2e";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + tileSize - 6);
+    ctx.lineTo(x + 7, y + 8);
+    ctx.lineTo(x + tileSize * 0.55, y + 4);
+    ctx.lineTo(x + tileSize - 4, y + 12);
+    ctx.lineTo(x + tileSize - 5, y + tileSize - 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.beginPath();
+    ctx.moveTo(x + 9, y + 10);
+    ctx.lineTo(x + tileSize * 0.54, y + 6);
+    ctx.lineTo(x + tileSize * 0.65, y + 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = moss;
+    ctx.fillRect(x + 8, y + 19, 8, 4);
+  } else if (kind === "web_totem") {
+    ctx.fillStyle = "#413352";
+    ctx.fillRect(x + 7, y + 5, tileSize - 14, tileSize - 9);
+    ctx.fillStyle = "#291f36";
+    ctx.fillRect(x + tileSize - 11, y + 5, 4, tileSize - 9);
+    ctx.strokeStyle = "rgba(240, 225, 255, 0.72)";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x + 5, y + 5); ctx.lineTo(x + tileSize - 5, y + 18);
+    ctx.moveTo(x + tileSize - 5, y + 5); ctx.lineTo(x + 5, y + 18);
+    ctx.stroke();
+    ctx.fillStyle = "#e056fd";
+    ctx.beginPath();
+    ctx.arc(x + tileSize / 2, y + 12, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "corrupted_stump") {
+    ctx.fillStyle = "#3e2723";
+    ctx.strokeStyle = "#180d0a";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + tileSize - 5);
+    ctx.lineTo(x + 8, y + 7);
+    ctx.lineTo(x + tileSize - 8, y + 7);
+    ctx.lineTo(x + tileSize - 4, y + tileSize - 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ff7043";
+    ctx.beginPath();
+    ctx.ellipse(x + tileSize / 2, y + 8, 7, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "altar_stone" || kind === "emerald_obelisk") {
+    const isObelisk = kind === "emerald_obelisk";
+    ctx.fillStyle = isObelisk ? "#3b4d42" : "#445c59";
+    ctx.fillRect(x + 5, y + tileSize - 8, tileSize - 10, 5);
+    ctx.fillStyle = isObelisk ? "#557060" : "#567572";
+    ctx.beginPath();
+    ctx.moveTo(x + 7, y + tileSize - 8);
+    ctx.lineTo(x + (isObelisk ? 10 : 7), y + 3);
+    ctx.lineTo(x + tileSize - (isObelisk ? 10 : 7), y + 3);
+    ctx.lineTo(x + tileSize - 7, y + tileSize - 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.fillRect(x + tileSize / 2 - 2, y + 9, 4, 11);
+  } else if (kind === "maze_wall") {
+    ctx.fillStyle = palette.wallB || "#253028";
+    ctx.fillRect(x + 1, y + 6, tileSize - 2, tileSize - 6);
+    ctx.fillStyle = palette.wallA || "#3a493e";
+    ctx.fillRect(x + 1, y + 2, tileSize - 2, tileSize - 10);
+    ctx.fillStyle = palette.wallTop || "#5a6e60";
+    ctx.fillRect(x + 2, y + 1, tileSize - 4, 7);
+    ctx.fillStyle = moss;
+    ctx.fillRect(x + 4, y + 2, 10, 4);
+    ctx.fillRect(x + tileSize - 12, y + 4, 6, 3);
+    ctx.strokeStyle = "rgba(0,0,0,0.35)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 1.5, y + 1.5, tileSize - 3, tileSize - 3);
+  } else {
+    // Classic "pillar" or "ruin_pillar"
+    ctx.fillStyle = "#3a483e";
+    ctx.fillRect(x + 5, y + tileSize - 9, tileSize - 10, 6);
+    ctx.fillStyle = "#5c7062";
+    ctx.fillRect(x + 7, y + 6, tileSize - 18, tileSize - 14);
+    ctx.fillStyle = "#36453b";
+    ctx.fillRect(x + tileSize - 11, y + 4, 5, tileSize - 12);
+    ctx.fillStyle = "#778c7e";
+    ctx.fillRect(x + 6, y + 1, tileSize - 12, 6);
+    ctx.fillStyle = moss;
+    ctx.fillRect(x + 7, y + 1, 11, 5);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(x + 12, y + 11, 2, 10);
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.restore();
+}
+
+export function drawDungeonPuzzleSwitch(ctx, cx, cy, node, time, tileSize = 32, isSequence = false) {
+  const active = !!node.active;
+  const pulse = 0.65 + Math.sin(time * 4.5 + (node.order || 1)) * 0.3;
+  ctx.save();
+
+  ctx.fillStyle = active ? `rgba(89, 209, 122, ${0.32 * pulse})` : `rgba(245, 197, 24, ${0.22 * pulse})`;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, tileSize * 0.44, tileSize * 0.32, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#263238";
+  ctx.strokeStyle = active ? "#59d17a" : "#f5c518";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(cx - 12, cy - 9, 24, 20, 5);
+  else ctx.rect(cx - 12, cy - 9, 24, 20);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = active ? "#2ecc71" : "#546e7a";
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(cx - 8, cy - 6, 16, 13, 3);
+  else ctx.rect(cx - 8, cy - 6, 16, 13);
+  ctx.fill();
+
+  const roman = node.order === 3 ? "III" : node.order === 2 ? "II" : "I";
+  ctx.font = `800 10px ${UI_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(isSequence ? roman : "◆", cx, cy + 1);
+
+  ctx.restore();
+}
+
+export function drawDungeonRuneGate(ctx, x, y, open, time, tileSize = 32) {
+  ctx.save();
+  if (open) {
+    ctx.fillStyle = "rgba(89, 209, 122, 0.18)";
+    ctx.fillRect(x + 2, y + 6, tileSize - 4, tileSize - 10);
+    ctx.strokeStyle = "rgba(89, 209, 122, 0.5)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 3, y + 7, tileSize - 6, tileSize - 12);
+    ctx.restore();
+    return;
+  }
+
+  const pulse = 0.6 + Math.sin(time * 4) * 0.3;
+  ctx.fillStyle = "#37474f";
+  ctx.fillRect(x + 1, y + 2, tileSize - 2, tileSize - 4);
+  ctx.fillStyle = "#263238";
+  ctx.fillRect(x + 4, y + 6, tileSize - 8, tileSize - 10);
+
+  // Iron rune bars
+  ctx.fillStyle = "#78909c";
+  ctx.fillRect(x + 6, y + 3, 3, tileSize - 6);
+  ctx.fillRect(x + tileSize / 2 - 1.5, y + 3, 3, tileSize - 6);
+  ctx.fillRect(x + tileSize - 9, y + 3, 3, tileSize - 6);
+
+  // Glowing lock seal
+  ctx.fillStyle = `rgba(255, 82, 82, ${pulse})`;
+  ctx.beginPath();
+  ctx.arc(x + tileSize / 2, y + tileSize / 2, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 export function drawPlayerDungeonHpBar(ctx, cx, topY, hp, maxHp) {
   const safeMax = Math.max(1, Number(maxHp) || 120);
@@ -13,7 +357,6 @@ export function drawPlayerDungeonHpBar(ctx, cx, topY, hp, maxHp) {
   const y = topY;
 
   ctx.save();
-  // Dark rounded pill frame
   ctx.fillStyle = "rgba(8, 16, 12, 0.88)";
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(x - 1, y - 1, w + 2, h + 2, 4);
@@ -29,7 +372,6 @@ export function drawPlayerDungeonHpBar(ctx, cx, topY, hp, maxHp) {
     ctx.fill();
   }
 
-  // Gloss highlight
   ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
   ctx.fillRect(x + 1, y + 1, Math.max(0, w * ratio - 2), 2);
 
@@ -40,7 +382,6 @@ export function drawPlayerDungeonHpBar(ctx, cx, topY, hp, maxHp) {
   else ctx.rect(x - 1, y - 1, w + 2, h + 2);
   ctx.stroke();
 
-  // Numeric HP label
   ctx.font = `800 9.5px ${UI_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -55,7 +396,6 @@ export function drawDungeonDropBag(ctx, drop, cx, cy, time, isMine) {
   const pulse = 0.6 + Math.sin(time * 4.5) * 0.35;
   ctx.save();
 
-  // Ground glow
   ctx.fillStyle = isMine
     ? `rgba(217, 83, 79, ${0.28 * pulse})`
     : `rgba(245, 197, 24, ${0.34 * pulse})`;
@@ -63,13 +403,11 @@ export function drawDungeonDropBag(ctx, drop, cx, cy, time, isMine) {
   ctx.ellipse(cx, cy + 8, 18, 9, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Shadow
   ctx.fillStyle = "rgba(0,0,0,0.4)";
   ctx.beginPath();
   ctx.ellipse(cx, cy + 7, 13, 6, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Leather loot satchel
   ctx.fillStyle = isMine ? "#6b3838" : "#8b5a2b";
   ctx.strokeStyle = isMine ? "#ff8e8b" : "#f5c518";
   ctx.lineWidth = 1.8;
@@ -78,7 +416,6 @@ export function drawDungeonDropBag(ctx, drop, cx, cy, time, isMine) {
   ctx.fill();
   ctx.stroke();
 
-  // Bag tied neck
   ctx.fillStyle = "#c89d54";
   ctx.fillRect(cx - 5, cy - 10, 10, 4);
   ctx.fillStyle = "#5c3a1d";
@@ -90,7 +427,6 @@ export function drawDungeonDropBag(ctx, drop, cx, cy, time, isMine) {
   ctx.closePath();
   ctx.fill();
 
-  // Skull emblem on front
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   ctx.arc(cx, cy + 1, 4, 0, Math.PI * 2);
@@ -103,7 +439,7 @@ export function drawDungeonDropBag(ctx, drop, cx, cy, time, isMine) {
 }
 
 export function drawDungeonEnemy(ctx, enemy, cx, cy, time, opts = {}) {
-  const { isFocused = false, lungeX = 0, lungeY = 0, chargeRatio = 0, facing = 1 } = opts;
+  const { isFocused = false, lungeX = 0, lungeY = 0, facing = 1 } = opts;
   const isBoss = !!enemy.isBoss;
   const isMiniBoss = !!enemy.isMiniBoss;
   const scale = isBoss ? 1.48 : isMiniBoss ? 1.24 : 1.0;
@@ -113,15 +449,6 @@ export function drawDungeonEnemy(ctx, enemy, cx, cy, time, opts = {}) {
   const bob = Math.sin(time * 4.2 + (enemy.x || 0) * 1.7) * 1.8;
 
   ctx.save();
-
-  // Aggro / melee attack telegraph ring
-  if (chargeRatio > 0.25) {
-    ctx.strokeStyle = `rgba(231, 76, 60, ${0.35 + chargeRatio * 0.6})`;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 11 * scale, 16 * scale, 7 * scale, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
-    ctx.stroke();
-  }
 
   // Target lock highlight
   if (isFocused) {
@@ -169,7 +496,6 @@ export function drawDungeonEnemy(ctx, enemy, cx, cy, time, opts = {}) {
   } else if (kind === "elder_forest_guardian") {
     drawElderBoss(ctx, time);
   } else {
-    // young_treant, dark_treant, treant_sentinel
     drawTreant(ctx, kind === "dark_treant");
   }
 
@@ -207,13 +533,11 @@ function drawSlime(ctx, time) {
   ctx.fill();
   ctx.stroke();
 
-  // Leaf sprout on head
   ctx.fillStyle = "#59d17a";
   ctx.beginPath();
   ctx.ellipse(2, -13, 5, 2.5, -0.4, 0, Math.PI * 2);
   ctx.fill();
 
-  // Angry eyes
   ctx.fillStyle = "#ff4d4d";
   ctx.fillRect(-6, -2, 3.5, 3);
   ctx.fillRect(2.5, -2, 3.5, 3);
@@ -224,12 +548,10 @@ function drawSlime(ctx, time) {
 }
 
 function drawBoar(ctx) {
-  // Legs
   ctx.fillStyle = "#3b2316";
   ctx.fillRect(-9, 5, 4, 6);
   ctx.fillRect(4, 5, 4, 6);
 
-  // Bristled body
   ctx.fillStyle = "#6e4228";
   ctx.strokeStyle = "#24130a";
   ctx.lineWidth = 1.6;
@@ -238,20 +560,17 @@ function drawBoar(ctx) {
   ctx.fill();
   ctx.stroke();
 
-  // Dark dorsal mane
   ctx.fillStyle = "#3a2114";
   ctx.beginPath();
   ctx.ellipse(-2, -6, 8, 3.5, -0.15, 0, Math.PI * 2);
   ctx.fill();
 
-  // Snout
   ctx.fillStyle = "#d99b82";
   ctx.beginPath();
   ctx.ellipse(11, 2, 4.5, 3.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Curved ivory tusks
   ctx.fillStyle = "#fff9e6";
   ctx.beginPath();
   ctx.moveTo(9, 4);
@@ -260,7 +579,6 @@ function drawBoar(ctx) {
   ctx.closePath();
   ctx.fill();
 
-  // Red eye
   ctx.fillStyle = "#ff3b3b";
   ctx.beginPath();
   ctx.arc(6, -2, 2, 0, Math.PI * 2);
@@ -268,7 +586,6 @@ function drawBoar(ctx) {
 }
 
 function drawSpider(ctx, time, isQueen) {
-  // 8 articulated legs
   ctx.strokeStyle = isQueen ? "#2d1338" : "#181a1c";
   ctx.lineWidth = 2.2;
   for (let side = -1; side <= 1; side += 2) {
@@ -287,7 +604,6 @@ function drawSpider(ctx, time, isQueen) {
     }
   }
 
-  // Abdomen
   ctx.fillStyle = isQueen ? "#4a1c5c" : "#272b30";
   ctx.strokeStyle = "#0e0f12";
   ctx.lineWidth = 1.5;
@@ -296,13 +612,11 @@ function drawSpider(ctx, time, isQueen) {
   ctx.fill();
   ctx.stroke();
 
-  // Venom markings
   ctx.fillStyle = isQueen ? "#e056fd" : "#c0392b";
   ctx.beginPath();
   ctx.arc(0, -4, 3.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Head + multi-eyes
   ctx.fillStyle = isQueen ? "#381447" : "#1d2024";
   ctx.beginPath();
   ctx.arc(0, 5, 5.5, 0, Math.PI * 2);
@@ -319,7 +633,6 @@ function drawSpider(ctx, time, isQueen) {
 
 function drawWolf(ctx, time, isAlpha) {
   const wag = Math.sin(time * 8) * 2;
-  // Tail
   ctx.strokeStyle = isAlpha ? "#b8860b" : "#5a6670";
   ctx.lineWidth = 4;
   ctx.lineCap = "round";
@@ -328,7 +641,6 @@ function drawWolf(ctx, time, isAlpha) {
   ctx.quadraticCurveTo(-16, -2 + wag, -14, -6 + wag);
   ctx.stroke();
 
-  // Body
   ctx.fillStyle = isAlpha ? "#464d57" : "#687480";
   ctx.strokeStyle = "#1a2026";
   ctx.lineWidth = 1.6;
@@ -337,21 +649,18 @@ function drawWolf(ctx, time, isAlpha) {
   ctx.fill();
   ctx.stroke();
 
-  // Head
   ctx.fillStyle = isAlpha ? "#373e47" : "#596570";
   ctx.beginPath();
   ctx.arc(7, -3, 6.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Pointed ears
   ctx.fillStyle = isAlpha ? "#f5c518" : "#49535c";
   ctx.beginPath();
   ctx.moveTo(3, -8); ctx.lineTo(5, -15); ctx.lineTo(8, -8);
   ctx.moveTo(8, -8); ctx.lineTo(11, -15); ctx.lineTo(12, -7);
   ctx.fill();
 
-  // Muzzle + Fangs
   ctx.fillStyle = "#8a96a3";
   ctx.beginPath();
   ctx.ellipse(12, -1, 4.5, 3, 0, 0, Math.PI * 2);
@@ -359,7 +668,6 @@ function drawWolf(ctx, time, isAlpha) {
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(12, 1, 1.5, 2.5);
 
-  // Amber/Red eye
   ctx.fillStyle = isAlpha ? "#ff3838" : "#ffd32a";
   ctx.beginPath();
   ctx.arc(9, -4, 1.6, 0, Math.PI * 2);
@@ -370,7 +678,6 @@ function drawGoblin(ctx, kind) {
   const isShaman = kind === "goblin_shaman";
   const isGuard = kind === "goblin_guard";
 
-  // Body armor / tunic
   ctx.fillStyle = isShaman ? "#5b2c6f" : "#6d4c3d";
   ctx.strokeStyle = "#1b1410";
   ctx.lineWidth = 1.5;
@@ -379,7 +686,6 @@ function drawGoblin(ctx, kind) {
   ctx.fill();
   ctx.stroke();
 
-  // Pointed ears
   ctx.fillStyle = "#4fa34d";
   ctx.beginPath();
   ctx.moveTo(-6, -7); ctx.lineTo(-14, -10); ctx.lineTo(-6, -4);
@@ -387,19 +693,16 @@ function drawGoblin(ctx, kind) {
   ctx.fill();
   ctx.stroke();
 
-  // Goblin Head
   ctx.fillStyle = "#5bbd58";
   ctx.beginPath();
   ctx.arc(0, -6, 7.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Glowing eyes
   ctx.fillStyle = "#ffe600";
   ctx.fillRect(-4, -8, 2.8, 2.5);
   ctx.fillRect(1.2, -8, 2.8, 2.5);
 
-  // Weapon (Shield / Staff / Spear)
   if (isGuard) {
     ctx.fillStyle = "#795548";
     ctx.strokeStyle = "#d4ac0d";
@@ -437,7 +740,6 @@ function drawWisp(ctx, time) {
   ctx.arc(0, -3, 14, 0, Math.PI * 2);
   ctx.fill();
 
-  // Wispy tail
   ctx.fillStyle = "#1abc9c";
   ctx.beginPath();
   ctx.moveTo(-7, 0);
@@ -445,7 +747,6 @@ function drawWisp(ctx, time) {
   ctx.arc(0, -3, 8, 0, Math.PI * 2);
   ctx.fill();
 
-  // Carved forest mask
   ctx.fillStyle = "#e8f8f5";
   ctx.beginPath();
   ctx.ellipse(0, -3, 6, 7, 0, 0, Math.PI * 2);
@@ -456,7 +757,6 @@ function drawWisp(ctx, time) {
 }
 
 function drawTreant(ctx, isDark) {
-  // Bark trunk + roots
   ctx.fillStyle = isDark ? "#3b2621" : "#5d4037";
   ctx.strokeStyle = "#1a110e";
   ctx.lineWidth = 1.6;
@@ -469,7 +769,6 @@ function drawTreant(ctx, isDark) {
   ctx.fill();
   ctx.stroke();
 
-  // Leaf canopy crown
   ctx.fillStyle = isDark ? "#1e5631" : "#2e7d32";
   for (const [cx, cy, r] of [[-8, -6, 6.5], [8, -6, 6.5], [0, -10, 10]]) {
     ctx.beginPath();
@@ -478,14 +777,12 @@ function drawTreant(ctx, isDark) {
     ctx.stroke();
   }
 
-  // Knot eyes
   ctx.fillStyle = isDark ? "#ff5252" : "#ffca28";
   ctx.fillRect(-4, -3, 2.5, 2.5);
   ctx.fillRect(1.5, -3, 2.5, 2.5);
 }
 
 function drawElderBoss(ctx, time) {
-  // Towering gnarled trunk
   ctx.fillStyle = "#3e2723";
   ctx.strokeStyle = "#120a07";
   ctx.lineWidth = 1.8;
@@ -498,14 +795,12 @@ function drawElderBoss(ctx, time) {
   ctx.fill();
   ctx.stroke();
 
-  // Glowing emerald chest core
   const pulse = 0.7 + Math.sin(time * 4.5) * 0.3;
   ctx.fillStyle = `rgba(89, 209, 122, ${pulse})`;
   ctx.beginPath();
   ctx.arc(0, 2, 4.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Leafy shoulders & crown
   ctx.fillStyle = "#1b5e20";
   for (const [cx, cy, r] of [[-10, -7, 7], [10, -7, 7], [0, -12, 11]]) {
     ctx.beginPath();
@@ -514,7 +809,6 @@ function drawElderBoss(ctx, time) {
     ctx.stroke();
   }
 
-  // Massive Antler Horns
   ctx.strokeStyle = "#d7ccc8";
   ctx.lineWidth = 2.6;
   ctx.beginPath();
@@ -522,7 +816,6 @@ function drawElderBoss(ctx, time) {
   ctx.moveTo(6, -15); ctx.lineTo(14, -22); ctx.lineTo(12, -26);
   ctx.stroke();
 
-  // Golden Boss Crown
   ctx.fillStyle = "#f5c518";
   ctx.beginPath();
   ctx.moveTo(-5, -18);
@@ -535,7 +828,6 @@ function drawElderBoss(ctx, time) {
   ctx.closePath();
   ctx.fill();
 
-  // Glowing crimson eyes
   ctx.fillStyle = "#ff1744";
   ctx.fillRect(-5, -6, 3.2, 2.8);
   ctx.fillRect(1.8, -6, 3.2, 2.8);

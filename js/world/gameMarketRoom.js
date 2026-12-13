@@ -73,7 +73,7 @@ export const GAMEMARKET_NPCS = [
     look: { skin: 2, hairColor: 4, hairStyle: 0, shirt: 1 },
     emotions: ["alert", "idea", "happy"],
     lines: ["gm.npcStorage1", "gm.npcStorage2"],
-    offsetMs: 6500
+    offsetMs: 13000
   },
   {
     id: "npc_gm_seller",
@@ -85,11 +85,11 @@ export const GAMEMARKET_NPCS = [
     look: { skin: 3, hairColor: 0, hairStyle: 2, shirt: 2 },
     emotions: ["excited", "coins", "happy"],
     lines: ["gm.npcSell1", "gm.npcSell2"],
-    offsetMs: 13000
+    offsetMs: 26000
   }
 ];
 
-const NPC_CYCLE_MS = 20000;
+const NPC_CYCLE_MS = 40000;
 const NPC_SHOW_MS = 5200;
 
 function getNpcBubble(npc, nowMs) {

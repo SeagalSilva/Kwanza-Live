@@ -21,6 +21,7 @@ import { startGame, stopGame } from "./game.js";
 import { startAdScheduler, stopAdScheduler, verifyAdExemptionOnLogin } from "./systems/ads.js";
 import { startMailSync, stopMailSync } from "./systems/mail.js";
 import { startRewardsSync, stopRewardsSync } from "./systems/rewards.js";
+import { captureReferralFromUrl, startSocialSync, stopSocialSync } from "./systems/social.js";
 import { restorePendingPtcOnEnter } from "./systems/ptc.js";
 import { openPtcTasksModal } from "./ui/modals/ptcTasks.js";
 import { maybeAutoStartTutorial, closeTutorial, setTutorialPlayer } from "./ui/tutorial.js";
@@ -48,6 +49,7 @@ $("#logoutBtn").onclick = async () => {
   teardown(true);
   await logout();
 };
+captureReferralFromUrl();
 initLogin();
 
 on("lang", () => {
@@ -72,6 +74,7 @@ function teardown(resetJoined = false) {
   stopAdScheduler();
   stopMailSync();
   stopRewardsSync();
+  stopSocialSync();
   stopSync();
   stopChatSync();
   stopMapSync();
@@ -167,6 +170,7 @@ async function enterGame() {
     startMapSync();
     startMailSync();
     startRewardsSync();
+    startSocialSync();
     startAdScheduler();
   } catch (e) {
     console.warn("[main] Non-fatal sync startup error:", e);

@@ -71,7 +71,7 @@ test("Visible animated emotions are defined and wired across character renderer 
   const emo = getNpcEmotion(sampleNpc, 1_700_000_000_000);
   assert.ok(emo && emo.key && NPC_EMOTION_DEFS[emo.key], "getNpcEmotion returns valid emotion definition");
 
-  const interiorRooms = [
+  const npcContexts = [
     "js/world/marketRoom.js",
     "js/world/gameMarketRoom.js",
     "js/world/casinoRoom.js",
@@ -80,13 +80,70 @@ test("Visible animated emotions are defined and wired across character renderer 
     "js/world/postOfficeRoom.js",
     "js/world/minesRoom.js",
     "js/world/forestRoom.js",
-    "js/world/dungeonRoom.js"
+    "js/world/renderer.js"
   ];
-  for (const rel of interiorRooms) {
+  for (const rel of npcContexts) {
     const src = fs.readFileSync(path.resolve(rel), "utf8");
     assert.match(src, /getNpcEmotion/, `${rel} should resolve NPC emotions`);
     assert.match(src, /drawNpcEmotionBadge/, `${rel} should draw visible NPC emotion badges`);
-    assert.match(src, /emotions:\s*\[/, `${rel} should configure NPC emotion sets`);
+    if (rel === "js/world/renderer.js") {
+      const mapSrc = fs.readFileSync(path.resolve("js/world/map.js"), "utf8");
+      assert.match(mapSrc, /emotions:\s*\[/, "js/world/map.js should configure Dungeon Guardian emotion sets");
+    } else {
+      assert.match(src, /emotions:\s*\[/, `${rel} should configure NPC emotion sets`);
+    }
+  }
+});
+
+test("Dungeon Guardian appears only at the Town Dungeon Entrance, speaks strictly on interaction, and all NPC idle frequencies are halved", async () => {
+  const dungeonSrc = fs.readFileSync(path.resolve("js/world/dungeonRoom.js"), "utf8");
+  assert.match(dungeonSrc, /export const DUNGEON_NPCS\s*=\s*\[\s*\];/, "No NPCs should spawn inside dungeon floors");
+  assert.doesNotMatch(dungeonSrc, /NPC_CYCLE_MS/, "Dungeon should not have any idle NPC message timer");
+
+  const rendererSrc = fs.readFileSync(path.resolve("js/world/renderer.js"), "utf8");
+  assert.match(rendererSrc, /getDungeonGuardianBubble/, "Town renderer must render Dungeon Guardian speech on interaction");
+
+  const interactionsSrc = fs.readFileSync(path.resolve("js/world/interactions.js"), "utf8");
+  assert.match(interactionsSrc, /kind === "dungeonGuardian"/, "Town interactions must allow interacting with Dungeon Guardian");
+
+  const {
+    DUNGEON_GUARDIAN,
+    getDungeonGuardianPos,
+    getDungeonExit,
+    getDungeonGuardianBubbleState,
+    triggerDungeonGuardianSpeak
+  } = await import("../js/world/map.js");
+  assert.equal(DUNGEON_GUARDIAN.id, "npc_ranger");
+  const gPos = getDungeonGuardianPos();
+  const dExit = getDungeonExit();
+  assert.ok(Math.hypot(gPos.x - dExit.portalX, gPos.y - dExit.portalY) < 3.5, "Dungeon Guardian must stand near the Town Dungeon Entrance");
+
+  assert.equal(getDungeonGuardianBubbleState(Date.now()), null, "Dungeon Guardian must not speak automatically without interaction");
+  assert.equal(getDungeonGuardianBubbleState(Date.now() + 12345), null, "Dungeon Guardian must stay silent across idle timestamps");
+
+  const now = 1_750_000_000_000;
+  triggerDungeonGuardianSpeak(now);
+  const bubble1 = getDungeonGuardianBubbleState(now + 500);
+  assert.ok(bubble1 && typeof bubble1.lineKey === "string" && bubble1.lineKey.startsWith("dun.npc"), "Guardian should speak immediately after player interaction");
+  assert.equal(getDungeonGuardianBubbleState(now + 6000), null, "Guardian speech bubble should expire cleanly after show window");
+
+  const expectedMinCycleMs = {
+    "js/world/forestRoom.js": 44000,
+    "js/world/minesRoom.js": 44000,
+    "js/world/casinoRoom.js": 44000,
+    "js/world/marketRoom.js": 44000,
+    "js/world/workstationRoom.js": 44000,
+    "js/world/gameMarketRoom.js": 40000,
+    "js/world/postOfficeRoom.js": 40000,
+    "js/world/blacksmithRoom.js": 36000,
+    "js/world/kitchenRoom.js": 32000,
+    "js/world/restaurantRoom.js": 32000
+  };
+  for (const [rel, minMs] of Object.entries(expectedMinCycleMs)) {
+    const src = fs.readFileSync(path.resolve(rel), "utf8");
+    const m = src.match(/(?:NPC|CHEF)_CYCLE_MS\s*=\s*(\d+)/);
+    assert.ok(m, `Missing cycle constant in ${rel}`);
+    assert.ok(Number(m[1]) >= minMs, `${rel} idle cycle (${m[1]}ms) should be at least ${minMs}ms (50% slower)`);
   }
 });
 

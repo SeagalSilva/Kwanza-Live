@@ -1,5 +1,6 @@
-// Walkable Forest Dungeon room ("A entrada da Dungeon" - Phase 1, 10 floors + extensible themes).
-// Features real-time enemy pursuit & attacks, player HP bar, death loot dropping, and safe extraction.
+// Walkable Forest Dungeon room ("A entrada da Dungeon" - Phase 1, 10 unique floors + extensible themes).
+// Features per-monster vision/range/cooldown, single ground attack telegraphs, floor-by-floor backtracking,
+// 5-floor downward & 10-floor upward shortcuts, pursuit-locked exits, and respawn on annihilated floors.
 import { TILE } from "../config.js";
 import { S, energy, equippedTool, getLocalEquippedGear } from "../state.js";
 import { t, getLang } from "../i18n.js";
@@ -20,14 +21,22 @@ import { toast } from "../ui/toast.js";
 import { isModalOpen } from "../ui/modal.js";
 import { drawCharacter } from "./character.js";
 import { vectorToDir8 } from "./player.js";
-import { getNpcEmotion, drawNpcEmotionBadge } from "./npcEmotions.js";
-import { drawSpeechBubble } from "./renderer.js";
 import { triggerPlayerAction, getActivePlayerAction, drawActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
-import { drawDungeonEnemy, drawPlayerDungeonHpBar, drawDungeonDropBag } from "./dungeonSprites.js";
+import {
+  drawDungeonEnemy,
+  drawEnemyAttackTelegraph,
+  drawDungeonObstacle,
+  drawDungeonPuzzleSwitch,
+  drawDungeonRuneGate,
+  drawPlayerDungeonHpBar,
+  drawDungeonDropBag,
+  isPointInAttackArea
+} from "./dungeonSprites.js";
 import { getDungeonExit } from "./map.js";
 import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
+import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 async function getAuthHeaders(includeJson = false) {
   const headers = {};
@@ -40,7 +49,6 @@ async function getAuthHeaders(includeJson = false) {
   } catch (_) {}
   return headers;
 }
-import { checkAndTriggerRoomTutorial } from "../ui/modals/roomTutorial.js";
 
 function getDungeonGearBonus() {
   const swordId = equippedTool("sword");
@@ -63,40 +71,53 @@ function getDungeonGearBonus() {
 export const DUNGEON_W = 22;
 export const DUNGEON_H = 14;
 export const DUNGEON_SPAWN = { x: 11, y: 11.4 };
+export const DUNGEON_RETURN_SPAWN = { x: 11, y: 3.1 };
 export const DUNGEON_EXIT = { x: 11, y: 12.9 };
 export const DUNGEON_PORTAL = { x: 11, y: 2.0 };
 export const DUNGEON_SPRING = { x: 3.5, y: 7.2 };
+export const DUNGEON_SHORTCUT = { x: 18.2, y: 7.2 };
 
-export const DUNGEON_NPCS = [
-  {
-    id: "npc_ranger",
-    name: "Guardião Silvestre",
-    x: 5.5,
-    y: 11.0,
-    dir: "right",
-    look: { skin: 1, hairColor: 1, hairStyle: 3, shirt: 0 },
-    emotions: ["alert", "excited", "idea"],
-    lines: ["dun.npc1", "dun.npc2", "dun.npc3", "dun.npc4"],
-    offsetMs: 0
-  }
+export function getDungeonDims(run = S.dungeon?.activeRun) {
+  const layout = run?.layout;
+  const w = Math.max(12, Math.min(36, Number(layout?.width) || DUNGEON_W));
+  const h = Math.max(10, Math.min(24, Number(layout?.height) || DUNGEON_H));
+  const cx = Math.floor(w / 2);
+  const a = layout?.anchors || {};
+  return {
+    w,
+    h,
+    cx,
+    exitCols: [cx - 1, cx],
+    spawn: a.spawn || { x: cx, y: h - 2.6 },
+    returnSpawn: a.returnSpawn || { x: cx, y: 3.1 },
+    exit: a.exit || { x: cx, y: h - 1.1 },
+    portal: a.portal || { x: cx, y: 2.0 },
+    spring: a.spring || { x: 2.8, y: Math.round(h * 0.5) + 0.2 },
+    shortcut: a.shortcut || { x: w - 3.2, y: Math.round(h * 0.5) + 0.2 }
+  };
+}
+
+// Guardião Silvestre now guards the Dungeon Entrance outside in Town rather than inside floors.
+export const DUNGEON_NPCS = [];
+
+const DEFAULT_OBSTACLES = [
+  { x: 5, y: 4, kind: "pillar" },
+  { x: 16, y: 4, kind: "pillar" },
+  { x: 5, y: 9, kind: "pillar" },
+  { x: 16, y: 9, kind: "pillar" }
 ];
 
-const PILLARS = [
-  { x: 5, y: 4 },
-  { x: 16, y: 4 },
-  { x: 5, y: 9 },
-  { x: 16, y: 9 }
-];
-
-const NPC_CYCLE_MS = 22000;
-const NPC_SHOW_MS = 5500;
-const npcSpeechOverrides = new Map();
+function getFloorObstacles(run = S.dungeon?.activeRun) {
+  const obs = run?.layout?.obstacles;
+  return Array.isArray(obs) && obs.length ? obs : DEFAULT_OBSTACLES;
+}
 
 let actionBusy = false;
 let enemyStrikePending = false;
 let lastDropsPollAt = 0;
+let lastAutoPlateAt = 0;
 let playerHurtUntil = 0;
-const enemyAiState = new Map(); // enemyId -> { atkTimer, facing, lungeUntil, lungeDx, lungeDy }
+const enemyAiState = new Map();
 const combatFloaters = [];
 
 function pushFloater(x, y, text, color = "#ffffff") {
@@ -110,26 +131,25 @@ function pushFloater(x, y, text, color = "#ffffff") {
   });
 }
 
-function getNpcBubble(npc, nowMs) {
-  const ov = npcSpeechOverrides.get(npc.id);
-  if (ov && nowMs - ov.shownAt < NPC_SHOW_MS) {
-    const elapsed = nowMs - ov.shownAt;
-    const remaining = NPC_SHOW_MS - elapsed;
-    const alpha = elapsed < 350 ? elapsed / 350 : (remaining < 900 ? remaining / 900 : 1);
-    return {
-      text: t(npc.lines[ov.idx % npc.lines.length]),
-      alpha
-    };
-  }
-  const shifted = nowMs + npc.offsetMs;
-  const cycleIdx = Math.floor(shifted / NPC_CYCLE_MS);
-  const inCycle = shifted % NPC_CYCLE_MS;
-  if (inCycle > NPC_SHOW_MS) return null;
-  const remaining = NPC_SHOW_MS - inCycle;
-  const alpha = inCycle < 350 ? inCycle / 350 : (remaining < 900 ? remaining / 900 : 1);
+function createEnemyAiEntry(e) {
+  const cooldownSec = (e.atkCooldownMs || 1900) / 1000;
   return {
-    text: t(npc.lines[cycleIdx % npc.lines.length]),
-    alpha
+    originX: e.x,
+    originY: e.y,
+    vx: 0,
+    vy: 0,
+    state: "patrol",
+    patrolTimer: Math.random() * 4,
+    patrolVx: 0,
+    patrolVy: 0,
+    atkCooldownRemaining: cooldownSec * 0.45,
+    windupRemaining: 0,
+    windupTotal: (e.windupMs || 680) / 1000,
+    attackAngle: 0,
+    facing: 1,
+    lungeUntil: 0,
+    lungeDx: 0,
+    lungeDy: 0
   };
 }
 
@@ -137,22 +157,48 @@ function resetAiStateForFloor(run) {
   enemyAiState.clear();
   if (!run?.enemies) return;
   for (const e of run.enemies) {
-    enemyAiState.set(e.id, {
-      originX: e.x,
-      originY: e.y,
-      vx: 0,
-      vy: 0,
-      state: "patrol",
-      patrolTimer: Math.random() * 4,
-      patrolVx: 0,
-      patrolVy: 0,
-      atkTimer: (e.atkCooldownMs || 1900) / 1000 * 0.75,
-      facing: 1,
-      lungeUntil: 0,
-      lungeDx: 0,
-      lungeDy: 0
-    });
+    enemyAiState.set(e.id, createEnemyAiEntry(e));
   }
+}
+
+// Preserves live enemy positions whenever the server sends an update for the SAME floor/phase
+export function applyServerActiveRun(nextRun, dungeonState = S.dungeon) {
+  if (!dungeonState) return null;
+  if (!nextRun) {
+    dungeonState.activeRun = null;
+    return null;
+  }
+  const prev = dungeonState.activeRun;
+  if (
+    prev &&
+    prev.phaseId === nextRun.phaseId &&
+    Number(prev.floor) === Number(nextRun.floor) &&
+    Array.isArray(prev.enemies) &&
+    Array.isArray(nextRun.enemies)
+  ) {
+    const prevById = new Map(prev.enemies.map((e) => [e.id, e]));
+    for (const ne of nextRun.enemies) {
+      const pe = prevById.get(ne.id);
+      if (pe && Number.isFinite(pe.x) && Number.isFinite(pe.y)) {
+        ne.x = pe.x;
+        ne.y = pe.y;
+      }
+    }
+  }
+  dungeonState.activeRun = nextRun;
+  return nextRun;
+}
+
+export function isPlayerPursuedInDungeon(run = S.dungeon?.activeRun) {
+  if (!run || !Array.isArray(run.enemies)) return false;
+  for (const e of run.enemies) {
+    if (!e || e.hp <= 0) continue;
+    const ai = enemyAiState.get(e.id);
+    if (ai && (ai.state === "aggro" || ai.windupRemaining > 0)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function fetchDungeonState() {
@@ -163,7 +209,7 @@ export async function fetchDungeonState() {
     const data = await res.json();
     S.dungeon.phases = data.phases || [];
     S.dungeon.progress = data.progress || null;
-    S.dungeon.activeRun = data.activeRun || null;
+    applyServerActiveRun(data.activeRun || null);
     S.dungeon.floorDrops = data.floorDrops || [];
     return data;
   } catch (_) {
@@ -188,8 +234,9 @@ export function enterDungeonRoomWithRun(me, run, exitEditFn, floorDrops = null) 
   if (run) S.dungeon.activeRun = run;
   if (Array.isArray(floorDrops)) S.dungeon.floorDrops = floorDrops;
   S.room = "dungeon";
-  me.x = DUNGEON_SPAWN.x;
-  me.y = DUNGEON_SPAWN.y;
+  const dims = getDungeonDims(run);
+  me.x = dims.spawn.x;
+  me.y = dims.spawn.y;
   me.dir = "up";
   me.target = null;
   me.pending = null;
@@ -202,6 +249,10 @@ export function enterDungeonRoomWithRun(me, run, exitEditFn, floorDrops = null) 
   const floorNum = run?.floor || 1;
   const phaseName = getLang() === "en" ? (run?.phaseNameEn || "The Dungeon Entrance") : (run?.phaseNamePt || "A entrada da Dungeon");
   toast(t("dun.enteredFloor", { phase: phaseName, floor: floorNum, total: run?.totalFloors || 10 }), "good");
+  if (run?.puzzle && !run.puzzle.solved) {
+    const hint = getLang() === "en" ? run.puzzle.hintEn : run.puzzle.hintPt;
+    if (hint) toast(`🔮 ${hint}`, "good", 5500);
+  }
   checkAndTriggerRoomTutorial("dungeon");
 }
 
@@ -227,20 +278,26 @@ export function exitDungeonRoom(me) {
   me.pending = null;
 }
 
-function isTileWallOrPillar(tx, ty) {
-  if (tx < 1 || ty < 1 || tx >= DUNGEON_W - 1 || ty >= DUNGEON_H - 1) {
-    if (ty === DUNGEON_H - 1 && (tx === 10 || tx === 11)) return false;
+function isTileWallOrPillar(tx, ty, run = S.dungeon?.activeRun) {
+  const dims = getDungeonDims(run);
+  if (tx < 1 || ty < 1 || tx >= dims.w - 1 || ty >= dims.h - 1) {
+    if (ty === dims.h - 1 && (tx === dims.exitCols[0] || tx === dims.exitCols[1])) return false;
     return true;
   }
-  for (const p of PILLARS) {
+  for (const p of getFloorObstacles(run)) {
     if (tx === p.x && ty === p.y) return true;
+  }
+  if (run?.puzzle && !run.puzzle.solved) {
+    for (const g of run.puzzle.gates || []) {
+      if (!g.open && tx === g.x && ty === g.y) return true;
+    }
   }
   return false;
 }
 
 export function isDungeonBlocked(tx, ty) {
-  if (isTileWallOrPillar(tx, ty)) return true;
   const run = S.dungeon?.activeRun;
+  if (isTileWallOrPillar(tx, ty, run)) return true;
   if (run) {
     for (const e of run.enemies || []) {
       if (e && e.hp > 0 && Math.floor(e.x + 0.5) === tx && Math.floor(e.y + 0.5) === ty) {
@@ -255,9 +312,10 @@ export function isDungeonBlocked(tx, ty) {
 }
 
 function canEnemyOccupy(nx, ny, selfId, run, me) {
+  const dims = getDungeonDims(run);
   const cx = nx + 0.5, cy = ny + 0.5;
-  if (cx < 1.35 || cx > DUNGEON_W - 1.35 || cy < 1.5 || cy > DUNGEON_H - 1.8) return false;
-  if (isTileWallOrPillar(Math.floor(cx), Math.floor(cy))) return false;
+  if (cx < 1.35 || cx > dims.w - 1.35 || cy < 1.5 || cy > dims.h - 1.8) return false;
+  if (isTileWallOrPillar(Math.floor(cx), Math.floor(cy), run)) return false;
   if (run?.chest && Math.hypot(cx - (run.chest.x + 0.5), cy - (run.chest.y + 0.5)) < 0.85) return false;
   if (Math.hypot(cx - me.x, cy - me.y) < 0.92) return false;
   for (const other of run?.enemies || []) {
@@ -267,7 +325,7 @@ function canEnemyOccupy(nx, ny, selfId, run, me) {
   return true;
 }
 
-async function triggerEnemyStrike(enemy, me, handleLeaveDungeon) {
+async function triggerEnemyStrike(enemy, me, handleLeaveDungeon, strikeAngle = null) {
   if (enemyStrikePending || S.room !== "dungeon") return;
   enemyStrikePending = true;
   try {
@@ -289,12 +347,10 @@ async function triggerEnemyStrike(enemy, me, handleLeaveDungeon) {
     const nowMs = Date.now();
     const ai = enemyAiState.get(enemy.id);
     if (ai) {
-      const dx = me.x - (enemy.x + 0.5);
-      const dy = me.y - (enemy.y + 0.5);
-      const len = Math.max(0.01, Math.hypot(dx, dy));
+      const ang = strikeAngle !== null ? strikeAngle : Math.atan2(me.y - (enemy.y + 0.5), me.x - (enemy.x + 0.5));
       ai.lungeUntil = nowMs + 190;
-      ai.lungeDx = (dx / len) * 10;
-      ai.lungeDy = (dy / len) * 10;
+      ai.lungeDx = Math.cos(ang) * 10;
+      ai.lungeDy = Math.sin(ang) * 10;
     }
 
     playPlayerHit();
@@ -302,7 +358,7 @@ async function triggerEnemyStrike(enemy, me, handleLeaveDungeon) {
     pushFloater(me.x * TILE, me.y * TILE - 32, `-${data.enemyDmg} ❤️`, "#ff5252");
 
     if (data.phases) S.dungeon.phases = data.phases;
-    S.dungeon.activeRun = data.activeRun || null;
+    applyServerActiveRun(data.activeRun || null);
 
     if (data.defeated) {
       playCasinoLoss();
@@ -334,48 +390,84 @@ export function updateDungeon(dt, me, handleLeaveDungeon) {
 
   if (isModalOpen()) return;
 
+  // Auto-step trigger for simultaneous "all" pressure plate puzzles
+  if (run.puzzle && !run.puzzle.solved && run.puzzle.mode === "all" && !actionBusy && nowMs - lastAutoPlateAt > 900) {
+    for (const node of run.puzzle.nodes || []) {
+      if (!node || node.active) continue;
+      if (Math.hypot(me.x - (node.x + 0.5), me.y - (node.y + 0.5)) < 0.72) {
+        lastAutoPlateAt = nowMs;
+        performDungeonAction({ kind: "puzzleNode", nodeId: node.id, node }, handleLeaveDungeon, me);
+        break;
+      }
+    }
+  }
+
   for (const e of run.enemies || []) {
     if (!e || e.hp <= 0) continue;
     let ai = enemyAiState.get(e.id);
     if (!ai) {
-      ai = {
-        originX: e.x,
-        originY: e.y,
-        vx: 0,
-        vy: 0,
-        state: "patrol",
-        patrolTimer: Math.random() * 4,
-        patrolVx: 0,
-        patrolVy: 0,
-        atkTimer: (e.atkCooldownMs || 1900) / 1000 * 0.7,
-        facing: 1,
-        lungeUntil: 0,
-        lungeDx: 0,
-        lungeDy: 0
-      };
+      ai = createEnemyAiEntry(e);
       enemyAiState.set(e.id, ai);
     }
 
     const ex = e.x + 0.5, ey = e.y + 0.5;
     const dx = me.x - ex, dy = me.y - ey;
     const dist = Math.hypot(dx, dy);
-    const cooldownSec = (e.atkCooldownMs || 1900) / 1000;
+    const visionRange = Number(e.visionRange) || 6.2;
+    const attackRange = Number(e.attackRange) || 1.65;
+    const cooldownSec = (Number(e.atkCooldownMs) || 1900) / 1000;
+    const windupSec = (Number(e.windupMs) || 680) / 1000;
 
-    // State machine: Aggro if player within 7.5 tiles and not camping exit door
-    if (dist <= 7.5 && me.y < 12.2) {
+    // Distance-based monster vision detection (no exit-door aggro exploit)
+    if (dist <= visionRange) {
       ai.state = "aggro";
-    } else if (ai.state === "aggro" && dist > 9.0) {
+    } else if (ai.state === "aggro" && ai.windupRemaining <= 0 && dist > visionRange * 1.4) {
       ai.state = "patrol";
     }
+
+    ai.atkCooldownRemaining = Math.max(0, ai.atkCooldownRemaining - dt);
 
     let targetVx = 0;
     let targetVy = 0;
 
-    if (ai.state === "aggro" && dist > 1.15) {
-      const spd = e.speed || 1.7;
-      targetVx = (dx / dist) * spd;
-      targetVy = (dy / dist) * spd;
-    } else if (ai.state === "patrol") {
+    if (ai.windupRemaining > 0) {
+      // Locked in windup telegraph: enemy plants feet and keeps direction fixed
+      ai.windupRemaining -= dt;
+      ai.vx = 0;
+      ai.vy = 0;
+      ai.facing = Math.cos(ai.attackAngle) >= 0 ? 1 : -1;
+
+      if (ai.windupRemaining <= 0) {
+        ai.windupRemaining = 0;
+        ai.atkCooldownRemaining = cooldownSec;
+        if (isPointInAttackArea(me.x, me.y, ex, ey, ai.attackAngle, e)) {
+          if (!enemyStrikePending && !actionBusy) {
+            triggerEnemyStrike(e, me, handleLeaveDungeon, ai.attackAngle);
+          }
+        } else {
+          pushFloater(me.x * TILE, me.y * TILE - 32, t("dun.dodged"), "#59d17a");
+        }
+      }
+      continue;
+    }
+
+    if (ai.state === "aggro") {
+      if (dist <= attackRange && ai.atkCooldownRemaining <= 0 && !enemyStrikePending && !actionBusy) {
+        // Begin ground-telegraphed attack windup
+        ai.windupTotal = windupSec;
+        ai.windupRemaining = windupSec;
+        ai.attackAngle = Math.atan2(dy, dx);
+        ai.vx = 0;
+        ai.vy = 0;
+        ai.facing = Math.cos(ai.attackAngle) >= 0 ? 1 : -1;
+        continue;
+      }
+      if (dist > Math.max(0.95, attackRange * 0.72)) {
+        const spd = e.speed || 1.7;
+        targetVx = (dx / Math.max(0.01, dist)) * spd;
+        targetVy = (dy / Math.max(0.01, dist)) * spd;
+      }
+    } else {
       ai.patrolTimer -= dt;
       if (ai.patrolTimer <= 0) {
         ai.patrolTimer = 3 + Math.random() * 4;
@@ -397,7 +489,6 @@ export function updateDungeon(dt, me, handleLeaveDungeon) {
       }
     }
 
-    // Velocity smoothing (LERP towards target velocity)
     ai.vx += (targetVx - ai.vx) * Math.min(1, dt * 6);
     ai.vy += (targetVy - ai.vy) * Math.min(1, dt * 6);
 
@@ -420,22 +511,12 @@ export function updateDungeon(dt, me, handleLeaveDungeon) {
     } else if (Math.abs(dx) > 0.05) {
       ai.facing = dx >= 0 ? 1 : -1;
     }
-
-    // Melee strike when within 1.65 tiles
-    if (dist <= 1.65) {
-      ai.atkTimer -= dt;
-      if (ai.atkTimer <= 0 && !enemyStrikePending && !actionBusy) {
-        ai.atkTimer = cooldownSec;
-        triggerEnemyStrike(e, me, handleLeaveDungeon);
-      }
-    } else {
-      ai.atkTimer = Math.min(cooldownSec, Math.max(ai.atkTimer, cooldownSec * 0.45));
-    }
   }
 }
 
 export function computeDungeonFocus(me) {
   const run = S.dungeon?.activeRun;
+  const dims = getDungeonDims(run);
 
   // 1. Fallen player loot drops on this floor
   for (const drop of S.dungeon?.floorDrops || []) {
@@ -461,6 +542,17 @@ export function computeDungeonFocus(me) {
       return { kind: "enemy", enemyId: closestEnemy.id, enemy: closestEnemy };
     }
 
+    // 2.5 Puzzle Rune Nodes
+    if (run.puzzle && !run.puzzle.solved) {
+      for (const node of run.puzzle.nodes || []) {
+        if (!node) continue;
+        const distNode = Math.hypot(me.x - (node.x + 0.5), me.y - (node.y + 0.5));
+        if (distNode < 1.65) {
+          return { kind: "puzzleNode", nodeId: node.id, node, puzzle: run.puzzle };
+        }
+      }
+    }
+
     // 3. Treasure chest
     if (run.chest && !run.chest.opened) {
       const distChest = Math.hypot(me.x - (run.chest.x + 0.5), me.y - (run.chest.y + 0.5));
@@ -470,30 +562,28 @@ export function computeDungeonFocus(me) {
     }
 
     // 4. Next floor / completion portal
-    const distPortal = Math.hypot(me.x - DUNGEON_PORTAL.x, me.y - DUNGEON_PORTAL.y);
+    const distPortal = Math.hypot(me.x - dims.portal.x, me.y - dims.portal.y);
     if (distPortal < 2.0) {
       return { kind: "portal", run };
     }
 
-    // 5. Healing Spring
+    // 5. Floor 5 (downward-only) or Floor 10 (upward 10 floors) Shortcut Pedestal
+    if (run.shortcut && Math.hypot(me.x - dims.shortcut.x, me.y - dims.shortcut.y) < 2.0) {
+      return { kind: "shortcut", shortcut: run.shortcut, run };
+    }
+
+    // 6. Healing Spring
     if (!run.springUsed && run.hp < run.maxHp) {
-      const distSpring = Math.hypot(me.x - DUNGEON_SPRING.x, me.y - DUNGEON_SPRING.y);
+      const distSpring = Math.hypot(me.x - dims.spring.x, me.y - dims.spring.y);
       if (distSpring < 2.0) {
         return { kind: "spring" };
       }
     }
   }
 
-  // 6. Ranger NPC
-  for (const npc of DUNGEON_NPCS) {
-    if (Math.hypot(me.x - npc.x, me.y - npc.y) < 2.0) {
-      return { kind: "npc", npc };
-    }
-  }
-
-  // 7. Exit Gate
-  if (Math.hypot(me.x - DUNGEON_EXIT.x, me.y - DUNGEON_EXIT.y) < 1.8) {
-    return { kind: "exit" };
+  // 7. Exit / Back Door (Floor 1 -> Exit to Town; Floor > 1 -> Back to Floor - 1)
+  if (Math.hypot(me.x - dims.exit.x, me.y - dims.exit.y) < 1.8) {
+    return { kind: "exit", run };
   }
 
   return null;
@@ -502,8 +592,35 @@ export function computeDungeonFocus(me) {
 export function focusLabelDungeon(f) {
   if (!f) return null;
   const lang = getLang();
-  if (f.kind === "exit") return t("dun.exitDoor");
-  if (f.kind === "npc") return `${t("act.inspect")} ${f.npc.name}`;
+  const run = f.run || S.dungeon?.activeRun;
+  const pursued = isPlayerPursuedInDungeon(run);
+
+  if (f.kind === "puzzleNode") {
+    const nName = lang === "en" ? (f.node.labelEn || f.node.labelPt) : f.node.labelPt;
+    if (f.node.active) return `✅ ${nName}`;
+    return `🔮 ${t("dun.activateRune", { name: nName })}`;
+  }
+  if (f.kind === "exit") {
+    if (pursued) return `🚫 ${t("dun.exitBlockedPursuit")}`;
+    if (run && Number(run.floor) > 1) {
+      return `🚪 ${t("dun.prevFloor", { n: Number(run.floor) - 1 })}`;
+    }
+    return `🚪 ${t("dun.exitDoor")}`;
+  }
+  if (f.kind === "shortcut") {
+    if (pursued) return `🚫 ${t("dun.exitBlockedPursuit")}`;
+    const sc = f.shortcut;
+    if (!sc) return null;
+    if (sc.direction === "down") {
+      return sc.unlocked
+        ? `⬇️ ${t("dun.shortcutDown", { n: sc.targetFloor })}`
+        : `🔒 ${t("dun.shortcutDownLocked", { n: sc.targetFloor })}`;
+    }
+    if (!sc.unlocked) return `🔒 ${t("dun.shortcutUpLocked")}`;
+    return sc.targetFloor <= 0
+      ? `⬆️ ${t("dun.shortcutUpExit")}`
+      : `⬆️ ${t("dun.shortcutUp", { n: sc.targetFloor })}`;
+  }
   if (f.kind === "spring") return t("dun.useSpring");
   if (f.kind === "drop") {
     const mine = String(f.drop.victimUid) === String(S.uid);
@@ -519,10 +636,12 @@ export function focusLabelDungeon(f) {
       : `👊 ${t("dun.punchEnemy", { name })} [⚡1]`;
   }
   if (f.kind === "chest") {
+    if (run?.puzzle && !run.puzzle.solved) return `🔮 ${t("dun.puzzleLocked")}`;
     return S.dungeon?.activeRun?.cleared ? `🎁 ${t("dun.openChest")}` : `🔒 ${t("dun.chestLocked")}`;
   }
   if (f.kind === "portal") {
-    const run = f.run;
+    if (pursued) return `🚫 ${t("dun.exitBlockedPursuit")}`;
+    if (run?.puzzle && !run.puzzle.solved) return `🔮 ${t("dun.puzzleLocked")}`;
     if (!run?.cleared) return `🔒 ${t("dun.portalLocked")}`;
     return run.floor >= (run.totalFloors || 10)
       ? `🏆 ${t("dun.finishPhase")}`
@@ -564,11 +683,115 @@ async function applyLootToFirebase(loot) {
   return formatLootList(loot);
 }
 
+function placePlayerAtFloorEntry(me, nextRun, fromBottom = true) {
+  const dims = getDungeonDims(nextRun);
+  if (fromBottom) {
+    me.x = dims.spawn.x;
+    me.y = dims.spawn.y;
+    me.dir = "up";
+  } else {
+    me.x = dims.returnSpawn.x;
+    me.y = dims.returnSpawn.y;
+    me.dir = "down";
+  }
+  me.target = null;
+  me.pending = null;
+  combatFloaters.length = 0;
+  resetAiStateForFloor(nextRun);
+}
+
 export async function performDungeonAction(f, handleLeaveDungeon, me) {
   if (!f || actionBusy) return;
+  const activeRun = S.dungeon?.activeRun;
+
+  if (f.kind === "puzzleNode") {
+    const run = activeRun;
+    if (!run?.puzzle || run.puzzle.solved) return;
+    actionBusy = true;
+    try {
+      const res = await fetch("/api/dungeon/puzzle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uid: S.uid,
+          nodeId: f.nodeId || f.node?.id,
+          playerX: me.x,
+          playerY: me.y
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error || t("msg.error"), "bad");
+        return;
+      }
+      applyServerActiveRun(data.activeRun || null);
+      if (data.sequenceReset) {
+        playPlayerHit();
+        toast(t("dun.puzzleReset"), "bad");
+      } else if (data.solvedNow) {
+        playDungeonVictory();
+        pushFloater(me.x * TILE, me.y * TILE - 34, `🔮 ${t("dun.puzzleSolvedShort")}`, "#7df9d6");
+        toast(t("dun.puzzleSolved"), "good", 4500);
+      } else if (data.activated) {
+        playDungeonChest();
+        pushFloater(me.x * TILE, me.y * TILE - 30, "🔮 +1", "#7df9d6");
+      }
+    } catch (_) {
+      toast(t("msg.error"), "bad");
+    } finally {
+      actionBusy = false;
+    }
+    return;
+  }
+
+  // Enforce pursuit lock on all floor-exit actions
+  if (f.kind === "exit" || f.kind === "portal" || f.kind === "shortcut") {
+    if (isPlayerPursuedInDungeon(activeRun)) {
+      toast(t("dun.cannotExitPursued"), "bad");
+      return;
+    }
+  }
 
   if (f.kind === "exit") {
+    // Floor > 1: must return floor by floor
+    if (activeRun && Number(activeRun.floor) > 1) {
+      actionBusy = true;
+      try {
+        const res = await fetch("/api/dungeon/prev-floor", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uid: S.uid,
+            name: S.profile?.username || "Jogador",
+            pursued: false
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.activeRun) {
+          toast(data.error || t("msg.error"), "bad");
+          return;
+        }
+        S.dungeon.phases = data.phases || S.dungeon.phases;
+        S.dungeon.activeRun = data.activeRun;
+        if (Array.isArray(data.floorDrops)) S.dungeon.floorDrops = data.floorDrops;
+        playEnterBuilding();
+        placePlayerAtFloorEntry(me, data.activeRun, false);
+        const phaseName = getLang() === "en" ? data.activeRun.phaseNameEn : data.activeRun.phaseNamePt;
+        toast(t("dun.enteredFloor", { phase: phaseName, floor: data.activeRun.floor, total: data.activeRun.totalFloors }), "good");
+        if (data.respawned) {
+          toast(t("dun.monstersRespawned"), "bad", 4000);
+        }
+      } catch (_) {
+        toast(t("msg.error"), "bad");
+      } finally {
+        actionBusy = false;
+      }
+      return;
+    }
+
+    // Floor 1: Safe extraction out to town
     actionBusy = true;
+    let extractedOk = false;
     try {
       const headers = await getAuthHeaders(true);
       const res = await fetch("/api/dungeon/extract", {
@@ -576,22 +799,86 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         headers,
         body: JSON.stringify({
           uid: S.uid,
-          name: S.profile?.username || "Jogador"
+          name: S.profile?.username || "Jogador",
+          pursued: false
         })
       });
       const data = await res.json();
       if (res.ok) {
+        extractedOk = true;
         S.dungeon.phases = data.phases || S.dungeon.phases;
         S.dungeon.activeRun = null;
         const msgs = await applyLootToFirebase(data.bankedLoot);
         if (msgs.length > 0) {
           toast(t("dun.extractedLoot", { loot: msgs.join(" · ") }), "good", 5000);
         }
+      } else {
+        toast(data.error || t("msg.error"), "bad");
       }
     } catch (_) {
+      toast(t("msg.error"), "bad");
     } finally {
       actionBusy = false;
-      handleLeaveDungeon();
+      if (extractedOk) handleLeaveDungeon();
+    }
+    return;
+  }
+
+  if (f.kind === "shortcut") {
+    const sc = f.shortcut || activeRun?.shortcut;
+    if (!sc) return;
+    if (!sc.unlocked) {
+      toast(sc.direction === "down" ? t("dun.shortcutDownLocked", { n: sc.targetFloor }) : t("dun.shortcutUpLocked"), "bad");
+      return;
+    }
+    actionBusy = true;
+    try {
+      const headers = await getAuthHeaders(true);
+      const res = await fetch("/api/dungeon/shortcut", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          uid: S.uid,
+          name: S.profile?.username || "Jogador",
+          direction: sc.direction,
+          pursued: false
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error || t("msg.error"), "bad");
+        return;
+      }
+      S.dungeon.phases = data.phases || S.dungeon.phases;
+      if (Array.isArray(data.floorDrops)) S.dungeon.floorDrops = data.floorDrops;
+
+      if (data.exitedToSurface) {
+        S.dungeon.activeRun = null;
+        const msgs = await applyLootToFirebase(data.bankedLoot);
+        toast(
+          msgs.length > 0
+            ? t("dun.extractedLoot", { loot: msgs.join(" · ") })
+            : t("dun.shortcutUpExitToast"),
+          "good",
+          5000
+        );
+        handleLeaveDungeon();
+        return;
+      }
+
+      S.dungeon.activeRun = data.activeRun || null;
+      playEnterBuilding();
+      placePlayerAtFloorEntry(me, data.activeRun, sc.direction === "down");
+      const next = data.activeRun;
+      const phaseName = getLang() === "en" ? next.phaseNameEn : next.phaseNamePt;
+      toast(t("dun.enteredFloor", { phase: phaseName, floor: next.floor, total: next.totalFloors }), "good");
+      if (data.respawned) {
+        toast(t("dun.monstersRespawned"), "bad", 4000);
+      }
+    } catch (_) {
+      toast(t("msg.error"), "bad");
+    } finally {
+      actionBusy = false;
     }
     return;
   }
@@ -618,7 +905,7 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         pollFloorDrops(S.dungeon?.activeRun);
         return;
       }
-      S.dungeon.activeRun = data.activeRun;
+      applyServerActiveRun(data.activeRun);
       S.dungeon.floorDrops = data.floorDrops || [];
       playDungeonChest();
       const msgs = formatLootList(data.claimedBag);
@@ -627,16 +914,6 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
       toast(t("msg.error"), "bad");
     } finally {
       actionBusy = false;
-    }
-    return;
-  }
-
-  if (f.kind === "npc") {
-    const npc = DUNGEON_NPCS.find((n) => n.id === f.npc.id);
-    if (npc) {
-      const cur = npcSpeechOverrides.get(npc.id);
-      const nextIdx = cur ? (cur.idx + 1) % npc.lines.length : 0;
-      npcSpeechOverrides.set(npc.id, { idx: nextIdx, shownAt: Date.now() });
     }
     return;
   }
@@ -654,7 +931,7 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         toast(data.error || t("msg.error"), "bad");
         return;
       }
-      S.dungeon.activeRun = data.activeRun;
+      applyServerActiveRun(data.activeRun);
       playDungeonHeal();
       pushFloater(me.x * TILE, me.y * TILE - 32, `+${data.healed} ❤️`, "#59d17a");
       toast(t("dun.springUsed", { hp: data.healed }), "good");
@@ -717,7 +994,6 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         playPunchHit(!!c.isCrit);
       }
 
-      // Deduct energy in Firebase
       const nextEnergy = Math.max(0, curEnergy - (data.energyCost || 1));
       S.save.energy.current = nextEnergy;
       await commit({
@@ -738,7 +1014,8 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
       if (c.enemyDmg > 0) {
         const ai = enemyAiState.get(enemy.id);
         if (ai) {
-          ai.atkTimer = (enemy.atkCooldownMs || 1900) / 1000;
+          ai.atkCooldownRemaining = (enemy.atkCooldownMs || 1900) / 1000;
+          ai.windupRemaining = 0;
           ai.lungeUntil = Date.now() + 180;
           ai.lungeDx = (me.x - (enemy.x + 0.5)) * 6;
           ai.lungeDy = (me.y - (enemy.y + 0.5)) * 6;
@@ -764,19 +1041,8 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         }
       }
 
-      // Preserve updated enemy positions for surviving enemies while applying authoritative HP/bag state
-      const prevPositions = new Map((run.enemies || []).map((x) => [x.id, { x: x.x, y: x.y }]));
       S.dungeon.phases = data.phases || S.dungeon.phases;
-      S.dungeon.activeRun = data.activeRun || null;
-      if (S.dungeon.activeRun) {
-        for (const ne of S.dungeon.activeRun.enemies || []) {
-          const pos = prevPositions.get(ne.id);
-          if (pos && ne.hp > 0) {
-            ne.x = pos.x;
-            ne.y = pos.y;
-          }
-        }
-      }
+      applyServerActiveRun(data.activeRun || null);
 
       if (c.defeated) {
         playCasinoLoss();
@@ -803,6 +1069,10 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
 
   if (f.kind === "chest") {
     const run = S.dungeon?.activeRun;
+    if (run?.puzzle && !run.puzzle.solved) {
+      toast(t("dun.puzzleLocked"), "bad");
+      return;
+    }
     if (!run?.cleared) {
       toast(t("dun.chestLocked"), "bad");
       return;
@@ -823,7 +1093,7 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         return;
       }
       S.dungeon.phases = data.phases || S.dungeon.phases;
-      S.dungeon.activeRun = data.activeRun || null;
+      applyServerActiveRun(data.activeRun || null);
       playDungeonChest();
       const msgs = formatLootList(data.loot);
       toast(t("dun.chestLootedBag", { loot: msgs.join(" · ") }), "good", 5000);
@@ -837,6 +1107,10 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
 
   if (f.kind === "portal") {
     const run = S.dungeon?.activeRun;
+    if (run?.puzzle && !run.puzzle.solved) {
+      toast(t("dun.puzzleLocked"), "bad");
+      return;
+    }
     if (!run?.cleared) {
       toast(t("dun.portalLocked"), "bad");
       return;
@@ -849,7 +1123,8 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         headers,
         body: JSON.stringify({
           uid: S.uid,
-          name: S.profile?.username || "Jogador"
+          name: S.profile?.username || "Jogador",
+          pursued: false
         })
       });
       const data = await res.json();
@@ -875,17 +1150,14 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         return;
       }
 
-      // Advance to next floor
       playEnterBuilding();
-      resetAiStateForFloor(data.activeRun);
-      me.x = DUNGEON_SPAWN.x;
-      me.y = DUNGEON_SPAWN.y;
-      me.dir = "up";
-      me.target = null;
-      me.pending = null;
+      placePlayerAtFloorEntry(me, data.activeRun, true);
       const next = data.activeRun;
       const phaseName = getLang() === "en" ? next.phaseNameEn : next.phaseNamePt;
       toast(t("dun.enteredFloor", { phase: phaseName, floor: next.floor, total: next.totalFloors }), "good");
+      if (data.respawned) {
+        toast(t("dun.monstersRespawned"), "bad", 4000);
+      }
     } catch (_) {
       toast(t("msg.error"), "bad");
     } finally {
@@ -904,6 +1176,7 @@ export function handleDungeonTap(wx, wy, me) {
   }
 
   const run = S.dungeon?.activeRun;
+  const dims = getDungeonDims(run);
   if (run) {
     for (const e of run.enemies || []) {
       if (!e || e.hp <= 0) continue;
@@ -913,26 +1186,41 @@ export function handleDungeonTap(wx, wy, me) {
         return;
       }
     }
+    if (run.puzzle && !run.puzzle.solved) {
+      for (const node of run.puzzle.nodes || []) {
+        if (!node) continue;
+        if (Math.hypot(wx - (node.x + 0.5), wy - (node.y + 0.5)) < 0.95) {
+          me.target = { x: node.x + 0.5, y: node.y + 0.5 };
+          me.pending = { kind: "puzzleNode", nodeId: node.id, node, puzzle: run.puzzle };
+          return;
+        }
+      }
+    }
     if (run.chest && !run.chest.opened && Math.hypot(wx - (run.chest.x + 0.5), wy - (run.chest.y + 0.5)) < 0.95) {
       me.target = { x: run.chest.x + 0.5, y: run.chest.y + 1.0 };
       me.pending = { kind: "chest" };
       return;
     }
-    if (Math.hypot(wx - DUNGEON_PORTAL.x, wy - DUNGEON_PORTAL.y) < 1.1) {
-      me.target = { x: DUNGEON_PORTAL.x, y: DUNGEON_PORTAL.y + 0.5 };
+    if (Math.hypot(wx - dims.portal.x, wy - dims.portal.y) < 1.1) {
+      me.target = { x: dims.portal.x, y: dims.portal.y + 0.5 };
       me.pending = { kind: "portal", run };
       return;
     }
-    if (Math.hypot(wx - DUNGEON_SPRING.x, wy - DUNGEON_SPRING.y) < 1.1) {
-      me.target = { x: DUNGEON_SPRING.x, y: DUNGEON_SPRING.y + 0.5 };
+    if (run.shortcut && Math.hypot(wx - dims.shortcut.x, wy - dims.shortcut.y) < 1.1) {
+      me.target = { x: dims.shortcut.x - 0.6, y: dims.shortcut.y + 0.4 };
+      me.pending = { kind: "shortcut", shortcut: run.shortcut, run };
+      return;
+    }
+    if (Math.hypot(wx - dims.spring.x, wy - dims.spring.y) < 1.1) {
+      me.target = { x: dims.spring.x, y: dims.spring.y + 0.5 };
       me.pending = { kind: "spring" };
       return;
     }
   }
 
-  if (Math.hypot(wx - DUNGEON_EXIT.x, wy - DUNGEON_EXIT.y) < 1.2) {
-    me.target = { x: DUNGEON_EXIT.x, y: DUNGEON_EXIT.y };
-    me.pending = { kind: "exit" };
+  if (Math.hypot(wx - dims.exit.x, wy - dims.exit.y) < 1.2) {
+    me.target = { x: dims.exit.x, y: dims.exit.y };
+    me.pending = { kind: "exit", run };
     return;
   }
 
@@ -944,6 +1232,7 @@ export function tickDungeonPending(me, handleLeaveDungeon) {
   const p = me.pending;
   if (!p || actionBusy) return;
   const run = S.dungeon?.activeRun;
+  const dims = getDungeonDims(run);
 
   let px = me.x, py = me.y, range = 1.6;
   if (p.kind === "drop") {
@@ -954,23 +1243,32 @@ export function tickDungeonPending(me, handleLeaveDungeon) {
     const e = (run?.enemies || []).find((x) => x.id === p.enemyId && x.hp > 0);
     if (!e) { me.pending = null; return; }
     px = e.x + 0.5; py = e.y + 0.5; range = 1.95;
+  } else if (p.kind === "puzzleNode") {
+    const node = (run?.puzzle?.nodes || []).find((n) => n.id === p.nodeId);
+    if (!node || run?.puzzle?.solved) { me.pending = null; return; }
+    px = node.x + 0.5; py = node.y + 0.5; range = 1.5;
   } else if (p.kind === "chest") {
     if (!run?.chest || run.chest.opened) { me.pending = null; return; }
     px = run.chest.x + 0.5; py = run.chest.y + 0.5; range = 1.95;
   } else if (p.kind === "portal") {
-    px = DUNGEON_PORTAL.x; py = DUNGEON_PORTAL.y; range = 1.7;
+    px = dims.portal.x; py = dims.portal.y; range = 1.7;
+  } else if (p.kind === "shortcut") {
+    px = dims.shortcut.x; py = dims.shortcut.y; range = 1.9;
   } else if (p.kind === "spring") {
-    px = DUNGEON_SPRING.x; py = DUNGEON_SPRING.y; range = 1.8;
+    px = dims.spring.x; py = dims.spring.y; range = 1.8;
   } else if (p.kind === "exit") {
-    px = DUNGEON_EXIT.x; py = DUNGEON_EXIT.y; range = 1.4;
+    px = dims.exit.x; py = dims.exit.y; range = 1.4;
   }
 
   if (Math.hypot(me.x - px, me.y - py) <= range) {
     const act = { ...p };
     if (act.kind === "enemy") {
       act.enemy = (run?.enemies || []).find((x) => x.id === p.enemyId);
-    } else if (act.kind === "portal") {
+    } else if (act.kind === "portal" || act.kind === "exit") {
       act.run = run;
+    } else if (act.kind === "shortcut") {
+      act.run = run;
+      act.shortcut = run?.shortcut;
     } else if (act.kind === "drop") {
       act.drop = (S.dungeon?.floorDrops || []).find((x) => x.id === p.dropId);
     }
@@ -1004,18 +1302,134 @@ function drawCharacterNameTag(ctx, text, cx, y, border = null) {
   ctx.restore();
 }
 
-function drawDungeonArchitecture(ctx, nowSec) {
-  const worldW = DUNGEON_W * TILE, worldH = DUNGEON_H * TILE;
+function isFloorStoneTile(tx, ty, pathStyle, dims) {
+  const w = dims.w;
+  const h = dims.h;
+  const cx = dims.cx;
+  const mx = cx - 0.5;
+  const my = (h - 1) / 2;
 
-  // 1. Interior mossy glade & beveled central stone causeway
-  for (let ty = 1; ty < DUNGEON_H - 1; ty++) {
-    for (let tx = 1; tx < DUNGEON_W - 1; tx++) {
+  if (tx >= dims.exitCols[0] && tx <= dims.exitCols[1] && ty >= 2) {
+    if (pathStyle === "twin" && ty >= 4 && ty <= h - 5) return false;
+    if (pathStyle === "maze_corridor") return ty <= 3 || ty >= h - 3;
+    return true;
+  }
+  switch (pathStyle) {
+    case "plaza":
+      return tx >= cx - 4 && tx <= cx + 3 && ty >= 4 && ty <= h - 4;
+    case "twin":
+      return ((tx === 5 || tx === w - 6) && ty >= 4 && ty <= h - 5) ||
+        ((ty === 4 || ty === h - 5) && tx >= 5 && tx <= w - 6);
+    case "zig":
+      return (ty === 4 && tx >= 6 && tx <= cx) ||
+        (tx === 6 && ty >= 4 && ty <= h - 5) ||
+        (ty === h - 5 && tx >= 6 && tx <= w - 7);
+    case "diamond":
+      return Math.abs(tx - mx) + Math.abs(ty - my) <= Math.min(w, h) * 0.34;
+    case "ruin_cross":
+      return ty === Math.floor(h / 2) && tx >= 4 && tx <= w - 5;
+    case "altar_ring":
+      return Math.abs(tx - mx) <= 4 && Math.abs(ty - my) <= 3;
+    case "split_bridge":
+      return (ty === Math.floor(h / 2) - 1 || ty === Math.floor(h / 2)) && tx >= 4 && tx <= w - 5;
+    case "sanctuary_hall":
+      return (tx >= cx - 2 && tx <= cx + 1 && ty >= 3 && ty <= h - 3) ||
+        (ty === Math.floor(h / 2) && tx >= 5 && tx <= w - 6);
+    case "royal_carpet":
+      return tx >= cx - 2 && tx <= cx + 1 && ty >= 2;
+    case "maze_corridor":
+      return ((tx + ty) % 4 === 0) && tx >= 3 && tx <= w - 4 && ty >= 3 && ty <= h - 4;
+    case "boss_ring":
+      return (Math.abs(tx - mx) <= 5 && Math.abs(ty - my) <= 3) || (tx >= cx - 2 && tx <= cx + 1 && ty >= 2);
+    default:
+      return false;
+  }
+}
+
+function drawFloorDecoration(ctx, dec, palette) {
+  const cx = dec.x * TILE + TILE / 2;
+  const cy = dec.y * TILE + TILE / 2;
+  ctx.save();
+  if (dec.kind === "flower") {
+    ctx.fillStyle = palette.accent || "#59d17a";
+    ctx.beginPath(); ctx.arc(cx - 4, cy + 2, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffe082";
+    ctx.beginPath(); ctx.arc(cx + 4, cy - 3, 2.2, 0, Math.PI * 2); ctx.fill();
+  } else if (dec.kind === "mushroom") {
+    ctx.fillStyle = "#d7ccc8";
+    ctx.fillRect(cx - 2, cy + 2, 4, 5);
+    ctx.fillStyle = palette.torchColor || "#7df9d6";
+    ctx.beginPath(); ctx.arc(cx, cy + 1, 5, Math.PI, 0); ctx.fill();
+  } else if (dec.kind === "web") {
+    ctx.strokeStyle = "rgba(235, 220, 255, 0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy - 10); ctx.lineTo(cx + 10, cy + 10);
+    ctx.moveTo(cx + 10, cy - 10); ctx.lineTo(cx - 10, cy + 10);
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (dec.kind === "rune") {
+    ctx.strokeStyle = palette.accent || "#64ffda";
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy);
+    ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5);
+    ctx.stroke();
+  } else if (dec.kind === "ember_moss") {
+    ctx.fillStyle = "rgba(255, 112, 67, 0.35)";
+    ctx.beginPath(); ctx.ellipse(cx, cy + 2, 8, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (dec.kind === "crystal_sprout") {
+    ctx.fillStyle = "#f5c518";
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, cy + 5); ctx.lineTo(cx, cy - 6); ctx.lineTo(cx + 4, cy + 5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (dec.kind === "crack") {
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, cy - 4); ctx.lineTo(cx - 1, cy + 1); ctx.lineTo(cx + 7, cy - 2);
+    ctx.stroke();
+  } else {
+    // fern
+    ctx.fillStyle = "rgba(110, 210, 120, 0.25)";
+    ctx.beginPath(); ctx.ellipse(cx, cy, 7, 3.2, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, cy, 7, 3.2, 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawDungeonArchitecture(ctx, nowSec, run, dims) {
+  const worldW = dims.w * TILE, worldH = dims.h * TILE;
+  const layout = run?.layout || {};
+  const pal = layout.palette || {
+    groundA: "#214229",
+    groundB: "#1d3b25",
+    pathA: "#4b584d",
+    pathB: "#424e44",
+    borderBg: "#102417",
+    canopyA: "#173b23",
+    canopyB: "#215430",
+    canopyHi: "#357d49",
+    wallTop: "#4d5e52",
+    wallA: "#38473c",
+    wallB: "#253028",
+    moss: "#2e7d32",
+    torchColor: "#ffca28",
+    accent: "#59d17a"
+  };
+  const pathStyle = layout.pathStyle || "straight";
+
+  // 1. Floor tiles with floor-unique theme palette & stone pattern
+  for (let ty = 1; ty < dims.h - 1; ty++) {
+    for (let tx = 1; tx < dims.w - 1; tx++) {
       const x = tx * TILE, y = ty * TILE;
-      const isStonePath = tx >= 10 && tx <= 11 && ty >= 2;
+      const isStonePath = isFloorStoneTile(tx, ty, pathStyle, dims);
       if (isStonePath) {
-        ctx.fillStyle = (tx + ty) % 2 ? "#4b584d" : "#424e44";
+        ctx.fillStyle = (tx + ty) % 2 ? pal.pathA : pal.pathB;
         ctx.fillRect(x, y, TILE, TILE);
-        // Flagstone top highlight & bottom bevel
         ctx.fillStyle = "rgba(255,255,255,0.08)";
         ctx.fillRect(x + 2, y + 2, TILE - 4, 3);
         ctx.fillStyle = "rgba(0,0,0,0.22)";
@@ -1024,107 +1438,169 @@ function drawDungeonArchitecture(ctx, nowSec) {
         ctx.lineWidth = 1;
         ctx.strokeRect(x + 1.5, y + 1.5, TILE - 3, TILE - 3);
       } else {
-        ctx.fillStyle = (tx + ty) % 2 ? "#214229" : "#1d3b25";
+        ctx.fillStyle = (tx + ty) % 2 ? pal.groundA : pal.groundB;
         ctx.fillRect(x, y, TILE, TILE);
         if ((tx * 11 + ty * 17) % 7 === 0) {
-          ctx.fillStyle = "rgba(120, 220, 140, 0.14)";
+          ctx.fillStyle = pal.accent || "rgba(120, 220, 140, 0.14)";
+          ctx.globalAlpha = 0.16;
           ctx.beginPath();
           ctx.arc(x + 12, y + 16, 2, 0, Math.PI * 2);
           ctx.fill();
+          ctx.globalAlpha = 1;
         }
       }
     }
   }
 
-  // 2. 2.5D North Ancient Temple Wall (ty = 0): top sunlit stone parapet + front chiseled blocks + floor shadow
-  ctx.fillStyle = "#132418";
+  // Ground decorations
+  for (const dec of layout.decorations || []) {
+    if (dec.x > 0 && dec.x < dims.w - 1 && dec.y > 0 && dec.y < dims.h - 1) {
+      drawFloorDecoration(ctx, dec, pal);
+    }
+  }
+
+  // 2. 2.5D North Ancient Temple Wall
+  ctx.fillStyle = pal.borderBg;
   ctx.fillRect(0, 0, worldW, TILE);
-  ctx.fillStyle = "#4d5e52";
+  ctx.fillStyle = pal.wallTop;
   ctx.fillRect(TILE * 0.5, 4, worldW - TILE, 11);
   const wallGrad = ctx.createLinearGradient(0, 15, 0, TILE + 4);
-  wallGrad.addColorStop(0, "#38473c");
-  wallGrad.addColorStop(1, "#253028");
+  wallGrad.addColorStop(0, pal.wallA);
+  wallGrad.addColorStop(1, pal.wallB);
   ctx.fillStyle = wallGrad;
   ctx.fillRect(0, 15, worldW, TILE - 11);
 
-  // Masonry brick seams + hanging moss
   ctx.strokeStyle = "rgba(0,0,0,0.28)";
   ctx.lineWidth = 1;
-  for (let tx = 1; tx < DUNGEON_W - 1; tx++) {
+  for (let tx = 1; tx < dims.w - 1; tx++) {
     const x = tx * TILE;
     ctx.strokeRect(x, 15, TILE, TILE - 11);
     if (tx % 2 === 0) {
-      ctx.fillStyle = "#2e7d32";
+      ctx.fillStyle = pal.moss;
       ctx.fillRect(x + 4, 12, 14, 6);
       ctx.fillRect(x + 7, 18, 4, 7);
     }
   }
 
-  // Heavy wall shadow cast onto row ty = 1
   const nShadow = ctx.createLinearGradient(0, TILE + 4, 0, TILE * 1.55);
   nShadow.addColorStop(0, "rgba(0,0,0,0.44)");
   nShadow.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = nShadow;
   ctx.fillRect(TILE, TILE + 4, worldW - TILE * 2, TILE * 0.55);
 
-  // Twin glowing north wall torch sconces flanking portal
-  for (const bx of [8.5 * TILE, 13.5 * TILE]) {
+  const torchLeftX = Math.max(4, Math.floor(dims.w * 0.35)) * TILE;
+  const torchRightX = Math.min(dims.w - 4, Math.ceil(dims.w * 0.65)) * TILE;
+  for (const bx of [torchLeftX, torchRightX]) {
     const by = 22;
     const flick = 0.8 + Math.sin(nowSec * 8 + bx) * 0.18;
     const tGrad = ctx.createRadialGradient(bx, by + 6, 2, bx, by + 10, 38);
-    tGrad.addColorStop(0, `rgba(255, 190, 75, ${(0.3 * flick).toFixed(2)})`);
+    tGrad.addColorStop(0, `rgba(255, 190, 75, ${(0.28 * flick).toFixed(2)})`);
     tGrad.addColorStop(1, "rgba(255, 150, 30, 0)");
     ctx.fillStyle = tGrad;
     ctx.beginPath(); ctx.arc(bx, by + 10, 38, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#4d311c"; ctx.fillRect(bx - 2, by, 4, 9);
-    ctx.fillStyle = "#ffca28"; ctx.beginPath(); ctx.arc(bx, by - 1, 3.6 * flick, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pal.torchColor || "#ffca28";
+    ctx.beginPath(); ctx.arc(bx, by - 1, 3.6 * flick, 0, Math.PI * 2); ctx.fill();
   }
 
-  // 3. Side & Bottom Forest Ruin Canopy Borders + Exits
-  for (let ty = 0; ty < DUNGEON_H; ty++) {
-    for (let tx = 0; tx < DUNGEON_W; tx++) {
-      const isBorder = tx === 0 || tx === DUNGEON_W - 1 || ty === DUNGEON_H - 1;
+  // 3. Side & Bottom Forest Ruin Canopy Borders + Exit Doorway
+  for (let ty = 0; ty < dims.h; ty++) {
+    for (let tx = 0; tx < dims.w; tx++) {
+      const isBorder = tx === 0 || tx === dims.w - 1 || ty === dims.h - 1;
       if (!isBorder) continue;
       const x = tx * TILE, y = ty * TILE;
-      const isExitDoor = ty === DUNGEON_H - 1 && (tx === 10 || tx === 11);
+      const isExitDoor = ty === dims.h - 1 && (tx === dims.exitCols[0] || tx === dims.exitCols[1]);
       if (isExitDoor) continue;
 
-      ctx.fillStyle = "#102417";
+      ctx.fillStyle = pal.borderBg;
       ctx.fillRect(x, y, TILE, TILE);
-      // 3-tone 2.5D perimeter tree crown
-      ctx.fillStyle = "#173b23";
+      ctx.fillStyle = pal.canopyA;
       ctx.beginPath(); ctx.arc(x + TILE / 2 + 2, y + TILE / 2 + 2, TILE * 0.48, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = (tx + ty) % 2 ? "#215430" : "#276138";
+      ctx.fillStyle = (tx + ty) % 2 ? pal.canopyB : pal.canopyA;
       ctx.beginPath(); ctx.arc(x + TILE / 2, y + TILE / 2, TILE * 0.44, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#357d49";
+      ctx.fillStyle = pal.canopyHi;
       ctx.beginPath(); ctx.arc(x + TILE / 2 - 4, y + TILE / 2 - 4, TILE * 0.24, 0, Math.PI * 2); ctx.fill();
     }
   }
 
-  // Sunlit Exit Gateway at bottom-center (tx = 10..11)
-  const exX = 10 * TILE, exY = (DUNGEON_H - 1) * TILE;
+  // Exit / Back Gateway at bottom-center
+  const exX = dims.exitCols[0] * TILE, exY = (dims.h - 1) * TILE;
   ctx.fillStyle = "#5c4a36";
   ctx.fillRect(exX, exY, 2 * TILE, TILE);
   const exGlow = ctx.createLinearGradient(0, exY - 12, 0, exY + TILE);
   exGlow.addColorStop(0, "rgba(245, 197, 24, 0)");
-  exGlow.addColorStop(1, "rgba(245, 197, 24, 0.34)");
+  exGlow.addColorStop(1, Number(run?.floor) > 1 ? "rgba(120, 210, 255, 0.34)" : "rgba(245, 197, 24, 0.34)");
   ctx.fillStyle = exGlow;
   ctx.fillRect(exX, exY - 12, 2 * TILE, TILE + 12);
-  // Carved exit stone pillars
-  ctx.fillStyle = "#57685b";
+  ctx.fillStyle = pal.wallTop;
   ctx.fillRect(exX - 5, exY - 6, 8, TILE + 6);
   ctx.fillRect(exX + 2 * TILE - 3, exY - 6, 8, TILE + 6);
 }
 
+function draw3DShortcutPedestal(ctx, sx, sy, shortcut, nowSec) {
+  if (!shortcut) return;
+  const isDown = shortcut.direction === "down";
+  const unlocked = !!shortcut.unlocked;
+  ctx.save();
+
+  ctx.fillStyle = "rgba(0,0,0,0.34)";
+  ctx.beginPath();
+  ctx.ellipse(sx + 3, sy + 7, 20, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#3b424d";
+  ctx.beginPath(); ctx.ellipse(sx, sy + 4, 19, 10.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#5b6675";
+  ctx.beginPath(); ctx.ellipse(sx, sy + 1, 16, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  const pulse = 0.65 + Math.sin(nowSec * 4) * 0.25;
+  const mainColor = !unlocked
+    ? "#6c757d"
+    : isDown
+      ? `rgba(88, 178, 255, ${pulse})`
+      : `rgba(245, 197, 24, ${pulse})`;
+
+  ctx.fillStyle = unlocked
+    ? (isDown ? "rgba(52, 152, 219, 0.25)" : "rgba(245, 197, 24, 0.25)")
+    : "rgba(40, 44, 52, 0.4)";
+  ctx.beginPath();
+  ctx.ellipse(sx, sy + 1, 13, 6.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Directional arrow glyph floating above pedestal
+  const floatY = sy - 11 + Math.sin(nowSec * 3.5) * 2.5;
+  ctx.fillStyle = mainColor;
+  ctx.beginPath();
+  if (isDown) {
+    ctx.moveTo(sx, floatY + 9);
+    ctx.lineTo(sx - 8, floatY - 1);
+    ctx.lineTo(sx - 3, floatY - 1);
+    ctx.lineTo(sx - 3, floatY - 8);
+    ctx.lineTo(sx + 3, floatY - 8);
+    ctx.lineTo(sx + 3, floatY - 1);
+    ctx.lineTo(sx + 8, floatY - 1);
+  } else {
+    ctx.moveTo(sx, floatY - 9);
+    ctx.lineTo(sx - 8, floatY + 1);
+    ctx.lineTo(sx - 3, floatY + 1);
+    ctx.lineTo(sx - 3, floatY + 8);
+    ctx.lineTo(sx + 3, floatY + 8);
+    ctx.lineTo(sx + 3, floatY + 1);
+    ctx.lineTo(sx + 8, floatY + 1);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function draw3DSpringFountain(ctx, sx, sy, active, nowSec) {
   ctx.save();
-  // Cast down-right shadow
   ctx.fillStyle = "rgba(0,0,0,0.34)";
   ctx.beginPath();
   ctx.ellipse(sx + 4, sy + 5, 22, 13, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Outer carved stone basin rim (shaded lower half, lit upper lip)
   ctx.fillStyle = "#3d4a41";
   ctx.beginPath(); ctx.ellipse(sx, sy + 4, 21, 13, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#697c6f";
@@ -1132,7 +1608,6 @@ function draw3DSpringFountain(ctx, sx, sy, active, nowSec) {
   ctx.fillStyle = "#263029";
   ctx.beginPath(); ctx.ellipse(sx, sy + 1, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
 
-  // Luminous turquoise water surface + animated ripple
   const wGrad = ctx.createRadialGradient(sx - 3, sy - 1, 2, sx, sy + 1, 16);
   if (active) {
     wGrad.addColorStop(0, "#7df9d6");
@@ -1152,7 +1627,6 @@ function draw3DSpringFountain(ctx, sx, sy, active, nowSec) {
     ctx.ellipse(sx, sy + 1, 3 + rip * 11, 1.8 + rip * 6, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Small mossy spout pedestal in back center
     ctx.fillStyle = "#778a7d";
     ctx.fillRect(sx - 3, sy - 11, 6, 9);
     ctx.fillStyle = "#7df9d6";
@@ -1163,17 +1637,14 @@ function draw3DSpringFountain(ctx, sx, sy, active, nowSec) {
 
 function draw3DPortalArchway(ctx, px, py, open, isBossFloor, nowSec) {
   ctx.save();
-  // Cast shadow
   ctx.fillStyle = "rgba(0,0,0,0.36)";
   ctx.beginPath(); ctx.ellipse(px + 4, py + 8, 28, 12, 0, 0, Math.PI * 2); ctx.fill();
 
-  // Stepped circular stone dais
   ctx.fillStyle = "#3f4d43";
   ctx.beginPath(); ctx.ellipse(px, py + 7, 26, 11, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#5a6e60";
   ctx.beginPath(); ctx.ellipse(px, py + 4, 23, 9.5, 0, 0, Math.PI * 2); ctx.fill();
 
-  // Twin 2.5D stone obelisk pillars
   for (const side of [-1, 1]) {
     const ox = px + side * 20 - 4;
     ctx.fillStyle = "#5b6e61";
@@ -1184,13 +1655,11 @@ function draw3DPortalArchway(ctx, px, py, open, isBossFloor, nowSec) {
     ctx.fillRect(ox + 2, py - 18, 2, 12);
   }
 
-  // Carved arch lintel connecting obelisks
   ctx.fillStyle = "#6c8072";
   ctx.fillRect(px - 22, py - 28, 44, 7);
   ctx.fillStyle = "#46574b";
   ctx.fillRect(px - 22, py - 23, 44, 3);
 
-  // Swirling portal vortex inside arch
   if (open) {
     const pulse = 0.72 + Math.sin(nowSec * 4) * 0.25;
     const vGrad = ctx.createRadialGradient(px, py - 8, 2, px, py - 8, 18);
@@ -1220,38 +1689,6 @@ function draw3DPortalArchway(ctx, px, py, open, isBossFloor, nowSec) {
   ctx.restore();
 }
 
-function draw3DRuinPillar(ctx, x, y) {
-  ctx.save();
-  // Diagonal cast shadow down-right
-  ctx.fillStyle = "rgba(0,0,0,0.34)";
-  ctx.beginPath();
-  ctx.moveTo(x + 8, y + TILE - 4);
-  ctx.lineTo(x + TILE - 6, y + TILE - 4);
-  ctx.lineTo(x + TILE + 5, y + TILE + 4);
-  ctx.lineTo(x + 16, y + TILE + 4);
-  ctx.closePath();
-  ctx.fill();
-
-  // Stepped base plinth
-  ctx.fillStyle = "#3a483e";
-  ctx.fillRect(x + 5, y + TILE - 9, TILE - 10, 6);
-  // Lit front stone shaft
-  ctx.fillStyle = "#5c7062";
-  ctx.fillRect(x + 7, y + 6, TILE - 18, TILE - 14);
-  // Shaded right stone bevel
-  ctx.fillStyle = "#36453b";
-  ctx.fillRect(x + TILE - 11, y + 4, 5, TILE - 12);
-  // Top sunlit slab + mossy crown
-  ctx.fillStyle = "#778c7e";
-  ctx.fillRect(x + 6, y + 1, TILE - 12, 6);
-  ctx.fillStyle = "#2e7d32";
-  ctx.fillRect(x + 7, y + 1, 11, 5);
-  // Subtle carved emerald rune vertical groove
-  ctx.fillStyle = "rgba(89, 209, 122, 0.45)";
-  ctx.fillRect(x + 12, y + 11, 2, 10);
-  ctx.restore();
-}
-
 function draw3DTreasureChest(ctx, rx, ry, opened, unlocked, nowSec) {
   const cx = rx + TILE / 2;
   const cy = ry + TILE / 2 + 2;
@@ -1265,26 +1702,22 @@ function draw3DTreasureChest(ctx, rx, ry, opened, unlocked, nowSec) {
     ctx.fill();
   }
 
-  // Cast shadow
   ctx.fillStyle = "rgba(0,0,0,0.36)";
   ctx.beginPath();
   ctx.ellipse(cx + 2, cy + 10, 14, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const trim = unlocked ? "#f5c518" : "#8c969c";
-  // Chest wooden base + shaded right side
   ctx.fillStyle = "#7a441e";
   ctx.fillRect(cx - 12, cy - 2, 20, 12);
   ctx.fillStyle = "#4f2a10";
   ctx.fillRect(cx + 8, cy - 4, 5, 12);
-  // Metal straps
   ctx.fillStyle = trim;
   ctx.fillRect(cx - 12, cy - 2, 20, 2.5);
   ctx.fillRect(cx - 8, cy - 2, 3, 12);
   ctx.fillRect(cx + 3, cy - 2, 3, 12);
 
   if (opened) {
-    // Open tilted back lid + empty dark interior
     ctx.fillStyle = "#241307";
     ctx.fillRect(cx - 10, cy - 5, 16, 4);
     ctx.fillStyle = "#5c3214";
@@ -1292,7 +1725,6 @@ function draw3DTreasureChest(ctx, rx, ry, opened, unlocked, nowSec) {
     ctx.fillStyle = trim;
     ctx.fillRect(cx - 12, cy - 13, 21, 2);
   } else {
-    // Domed 3D lid + center clasp lock
     ctx.fillStyle = "#9c5928";
     ctx.fillRect(cx - 12, cy - 9, 20, 7);
     ctx.fillStyle = "#613515";
@@ -1307,48 +1739,95 @@ function draw3DTreasureChest(ctx, rx, ry, opened, unlocked, nowSec) {
 export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
   const { cw, ch, zoom, dpr } = view;
   const vw = cw / zoom, vh = ch / zoom;
-  const worldW = DUNGEON_W * TILE, worldH = DUNGEON_H * TILE;
+  const run = S.dungeon?.activeRun;
+  const dims = getDungeonDims(run);
+  const worldW = dims.w * TILE, worldH = dims.h * TILE;
 
   let cx = g.me.x * TILE - vw / 2, cy = g.me.y * TILE - vh / 2;
   cx = worldW <= vw ? (worldW - vw) / 2 : Math.max(0, Math.min(worldW - vw, cx));
   cy = worldH <= vh ? (worldH - vh) / 2 : Math.max(0, Math.min(worldH - vh, cy));
   view.camX = cx; view.camY = cy;
 
+  const pal = run?.layout?.palette || {};
+
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = "#0b1911";
+  ctx.fillStyle = pal.borderBg || "#0b1911";
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   const s = dpr * zoom;
   ctx.setTransform(s, 0, 0, s, -cx * s, -cy * s);
 
-  const run = S.dungeon?.activeRun;
   const nowSec = g.time;
   const nowMs = Date.now();
 
-  drawDungeonArchitecture(ctx, nowSec);
+  drawDungeonArchitecture(ctx, nowSec, run, dims);
 
-  // 2.5D Healing Spring of the Forest (1x per floor)
-  draw3DSpringFountain(ctx, DUNGEON_SPRING.x * TILE, DUNGEON_SPRING.y * TILE, !!(run && !run.springUsed), nowSec);
+  // 2.5D Healing Spring of the Forest
+  draw3DSpringFountain(ctx, dims.spring.x * TILE, dims.spring.y * TILE, !!(run && !run.springUsed), nowSec);
+
+  // 2.5D Shortcut Pedestal on Floor 5 (downward-only) & Floor 10 (upward 10 floors)
+  if (run?.shortcut) {
+    draw3DShortcutPedestal(ctx, dims.shortcut.x * TILE, dims.shortcut.y * TILE, run.shortcut, nowSec);
+  }
 
   // 2.5D Next Floor / Completion Portal at top-center
-  draw3DPortalArchway(ctx, DUNGEON_PORTAL.x * TILE, DUNGEON_PORTAL.y * TILE, !!run?.cleared, !!run?.isBossFloor, nowSec);
+  const portalOpen = !!run?.cleared && (!run?.puzzle || !!run.puzzle.solved);
+  draw3DPortalArchway(ctx, dims.portal.x * TILE, dims.portal.y * TILE, portalOpen, !!run?.isBossFloor, nowSec);
+
+  // Puzzle floor pressure plates / rune switches (floor layer)
+  if (run?.puzzle) {
+    for (const node of run.puzzle.nodes || []) {
+      drawDungeonPuzzleSwitch(ctx, node, nowSec, TILE);
+    }
+  }
+
+  // Ground Layer: Single unified attack telegraph per winding-up monster (drawn on floor underneath entities)
+  if (run) {
+    for (const e of run.enemies || []) {
+      if (!e || e.hp <= 0) continue;
+      const ai = enemyAiState.get(e.id);
+      if (ai && ai.windupRemaining > 0) {
+        const progress = 1 - ai.windupRemaining / Math.max(0.05, ai.windupTotal || 0.68);
+        drawEnemyAttackTelegraph(
+          ctx,
+          e,
+          (e.x + 0.5) * TILE,
+          (e.y + 0.5) * TILE,
+          ai.attackAngle,
+          progress,
+          TILE
+        );
+      }
+    }
+  }
 
   const entities = [];
 
-  // 2.5D Stone Moss Pillars
-  for (const p of PILLARS) {
+  // Floor-unique obstacles & maze walls
+  for (const p of getFloorObstacles(run)) {
     entities.push({
       y: (p.y + 1) * TILE,
-      draw: () => draw3DRuinPillar(ctx, p.x * TILE, p.y * TILE)
+      draw: () => drawDungeonObstacle(ctx, p.x * TILE, p.y * TILE, p.kind, pal, TILE)
     });
   }
 
-  // 2.5D Treasure Chest
+  // Locked puzzle rune gates
+  if (run?.puzzle && !run.puzzle.solved) {
+    for (const gate of run.puzzle.gates || []) {
+      entities.push({
+        y: (gate.y + 1) * TILE,
+        draw: () => drawDungeonRuneGate(ctx, gate.x * TILE, gate.y * TILE, false, nowSec, TILE)
+      });
+    }
+  }
+
+  // Treasure Chest
   if (run?.chest) {
     const chObj = run.chest;
     const rx = chObj.x * TILE, ry = chObj.y * TILE;
+    const chestOpenable = !!run.cleared && (!run.puzzle || !!run.puzzle.solved);
     entities.push({
       y: (chObj.y + 1) * TILE,
-      draw: () => draw3DTreasureChest(ctx, rx, ry, chObj.opened, !!run.cleared, nowSec)
+      draw: () => draw3DTreasureChest(ctx, rx, ry, chObj.opened, chestOpenable, nowSec)
     });
   }
 
@@ -1363,18 +1842,13 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     });
   }
 
-  // Enemies with custom procedural sprites + active attack telegraph + lunge
+  // Enemies
   if (run) {
     for (const e of run.enemies || []) {
       if (!e || e.hp <= 0) continue;
       const ex = (e.x + 0.5) * TILE, ey = (e.y + 0.5) * TILE;
       const isFocused = g.focus?.kind === "enemy" && g.focus.enemyId === e.id;
       const ai = enemyAiState.get(e.id);
-      const cooldownSec = (e.atkCooldownMs || 1900) / 1000;
-      const dist = Math.hypot(g.me.x - (e.x + 0.5), g.me.y - (e.y + 0.5));
-      const chargeRatio = dist <= 1.65 && ai
-        ? Math.max(0, Math.min(1, 1 - ai.atkTimer / cooldownSec))
-        : 0;
       const isLunging = ai && nowMs < ai.lungeUntil;
 
       entities.push({
@@ -1384,28 +1858,11 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
             isFocused,
             facing: ai?.facing || 1,
             lungeX: isLunging ? ai.lungeDx : 0,
-            lungeY: isLunging ? ai.lungeDy : 0,
-            chargeRatio
+            lungeY: isLunging ? ai.lungeDy : 0
           });
         }
       });
     }
-  }
-
-  // NPCs
-  const dungeonEmoMap = new Map();
-  for (let i = 0; i < DUNGEON_NPCS.length; i++) {
-    const npc = DUNGEON_NPCS[i];
-    const emo = getNpcEmotion(npc, nowMs);
-    dungeonEmoMap.set(npc.id, emo);
-    entities.push({
-      y: npc.y * TILE,
-      draw: () => {
-        drawCharacter(ctx, npc.x * TILE, npc.y * TILE, npc.look, {
-          dir: npc.dir, phase: nowSec * 0.7 + i, moving: false, emotion: emo, npcRole: "ranger"
-        });
-      }
-    });
   }
 
   // Player & others in room
@@ -1443,18 +1900,18 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
   drawGroundDrops(ctx, "dungeon", TILE, nowMs, g.focus?.kind === "groundDrop" ? g.focus.dropId : null);
   drawActionEffects(ctx, "dungeon", nowMs);
 
-  // Forest Fireflies
-  for (let i = 0; i < 14; i++) {
-    const fx = ((Math.sin(nowSec * 0.6 + i * 2.1) * 0.4 + 0.5) * (DUNGEON_W - 2) + 1) * TILE;
-    const fy = ((Math.cos(nowSec * 0.5 + i * 1.7) * 0.4 + 0.5) * (DUNGEON_H - 2) + 1) * TILE;
+  // Floor-themed ambient particles
+  const pColor = pal.particleColor || "rgba(182, 255, 130,";
+  for (let i = 0; i < 16; i++) {
+    const fx = ((Math.sin(nowSec * 0.6 + i * 2.1) * 0.4 + 0.5) * (dims.w - 2) + 1) * TILE;
+    const fy = ((Math.cos(nowSec * 0.5 + i * 1.7) * 0.4 + 0.5) * (dims.h - 2) + 1) * TILE;
     const alpha = 0.25 + (Math.sin(nowSec * 3 + i) + 1) * 0.28;
-    ctx.fillStyle = `rgba(182, 255, 130, ${alpha.toFixed(2)})`;
+    ctx.fillStyle = `${pColor} ${alpha.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Name tags, Enemy tags, Drop tags & Player HP Bar
   const lang = getLang();
 
   for (const drop of S.dungeon?.floorDrops || []) {
@@ -1467,26 +1924,18 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
   if (run) {
     for (const e of run.enemies || []) {
       if (!e || e.hp <= 0) continue;
+      const ai = enemyAiState.get(e.id);
+      const isAggro = ai && (ai.state === "aggro" || ai.windupRemaining > 0);
       const eName = lang === "en" ? e.nameEn : e.namePt;
-      const prefix = e.isBoss ? "👑 " : "";
+      const prefix = e.isBoss ? "👑 " : isAggro ? "❗ " : "";
       const yOffset = e.isBoss ? -31 : -20;
       drawCharacterNameTag(
         ctx,
         `${prefix}${eName} (${e.hp}/${e.maxHp})`,
         (e.x + 0.5) * TILE,
         e.y * TILE + yOffset,
-        e.isBoss ? "#f5c518" : "#d9534f"
+        e.isBoss ? "#f5c518" : (isAggro ? "#ff5252" : "#d9534f")
       );
-    }
-  }
-
-  for (let i = 0; i < DUNGEON_NPCS.length; i++) {
-    const npc = DUNGEON_NPCS[i];
-    drawNpcEmotionBadge(ctx, dungeonEmoMap.get(npc.id), npc.x * TILE, npc.y * TILE, nowMs, { dir: npc.dir, seed: i * 1.4 });
-    drawCharacterNameTag(ctx, npc.name, npc.x * TILE, npc.y * TILE - 54, "#59d17a");
-    const bubble = getNpcBubble(npc, nowMs);
-    if (bubble) {
-      drawSpeechBubble(ctx, bubble.text, npc.x * TILE, npc.y * TILE - 66, bubble.alpha);
     }
   }
 
@@ -1499,7 +1948,6 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     drawPlayerDungeonHpBar(ctx, g.me.x * TILE, g.me.y * TILE - 53, run.hp, run.maxHp);
   }
 
-  // Combat floaters
   for (let i = combatFloaters.length - 1; i >= 0; i--) {
     const fl = combatFloaters[i];
     const age = nowMs - fl.bornAt;
@@ -1519,16 +1967,23 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     ctx.restore();
   }
 
-  // Top-center compact Dungeon Status Banner (shows Floor, HP, Enemies, and Risk/Bag loot)
+  // Top-center compact Dungeon Status Banner
   if (run) {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const phaseName = lang === "en" ? run.phaseNameEn : run.phaseNamePt;
     const floorName = lang === "en" ? run.floorNameEn : run.floorNamePt;
+    const diffType = run.layout?.difficultyType || "standard";
+    const typeBadge = t(`dun.type.${diffType}`);
     const aliveCount = (run.enemies || []).filter((e) => e.hp > 0).length;
     const bag = run.bag || {};
     const bagTxt = `🎒 ${bag.pp || 0}PP · ${countBagSeeds(bag)}🌱`;
-    const label = `🌲 ${phaseName} · ${t("dun.floorShort", { n: run.floor, total: run.totalFloors })} (${floorName}) · ❤️ ${run.hp}/${run.maxHp} · 👾 ${aliveCount} · ${bagTxt}`;
+    const pursued = isPlayerPursuedInDungeon(run);
+    const pursueTag = pursued ? ` · ⚠️ ${t("dun.pursuedTag")}` : "";
+    const puzzleHint = run.puzzle && !run.puzzle.solved
+      ? ` · 🔮 ${lang === "en" ? (run.puzzle.promptEn || run.puzzle.promptPt) : run.puzzle.promptPt}`
+      : "";
+    const label = `🌲 ${phaseName} · ${t("dun.floorShort", { n: run.floor, total: run.totalFloors })} [${typeBadge}] (${floorName}) · ❤️ ${run.hp}/${run.maxHp} · 👾 ${aliveCount} · ${bagTxt}${puzzleHint}${pursueTag}`;
 
     ctx.font = `700 12px ${UI_FONT}`;
     const textW = ctx.measureText(label).width;
@@ -1541,7 +1996,7 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, 30, 10);
     else ctx.rect(boxX, boxY, boxW, 30);
     ctx.fill();
-    ctx.strokeStyle = run.hp <= run.maxHp * 0.3 ? "#e74c3c" : (run.cleared ? "#59d17a" : "#f5c518");
+    ctx.strokeStyle = pursued || run.hp <= run.maxHp * 0.3 ? "#e74c3c" : (portalOpen ? "#59d17a" : "#f5c518");
     ctx.lineWidth = 1.6;
     ctx.stroke();
 

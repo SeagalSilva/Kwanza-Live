@@ -40,7 +40,7 @@ export const MARKET_NPCS = [
     look: { skin: 1, hairColor: 3, hairStyle: 2, shirt: 3 },
     emotions: ["happy", "coins", "chatty"],
     lines: ["market.clerkBuy1", "market.clerkBuy2"],
-    offsetMs: 4400
+    offsetMs: 8800
   },
   {
     id: "npc_clerk_sell",
@@ -52,7 +52,7 @@ export const MARKET_NPCS = [
     look: { skin: 3, hairColor: 0, hairStyle: 0, shirt: 4 },
     emotions: ["excited", "coins", "alert"],
     lines: ["market.clerkSell1", "market.clerkSell2"],
-    offsetMs: 8800
+    offsetMs: 17600
   },
   {
     id: "npc_clerk_manage",
@@ -64,7 +64,7 @@ export const MARKET_NPCS = [
     look: { skin: 0, hairColor: 2, hairStyle: 2, shirt: 1 },
     emotions: ["alert", "idea", "happy"],
     lines: ["market.clerkManage1", "market.clerkManage2"],
-    offsetMs: 13200
+    offsetMs: 26400
   },
   {
     id: "npc_clerk_billboard",
@@ -76,7 +76,7 @@ export const MARKET_NPCS = [
     look: { skin: 2, hairColor: 4, hairStyle: 1, shirt: 2 },
     emotions: ["excited", "idea", "chatty"],
     lines: ["market.clerkBillboard1", "market.clerkBillboard2"],
-    offsetMs: 17600
+    offsetMs: 35200
   }
 ];
 
@@ -87,7 +87,7 @@ const STALLS = [
   { id: "billboard", tab: "billboard", x: 14, y: 4.2,  w: 3, h: 0.8, labelKey: "market.stallBillboard", color: "#f5c518", approach: { x: 15.5, y: 5.75 } }
 ];
 
-const NPC_CYCLE_MS = 22000;
+const NPC_CYCLE_MS = 44000;
 const NPC_SHOW_MS = 5500;
 
 function curSymbol(c) {

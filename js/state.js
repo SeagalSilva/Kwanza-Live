@@ -35,6 +35,8 @@ export const S = {
   casino: { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, slotSession: { machineId: null, freeSpins: 0, lockedBet: 0, mode: null }, recentWins: [] },
   mines: { rocks: {}, activeHits: {} },
   dungeon: { phases: [], activeRun: null, progress: null, floorDrops: [] },
+  social: null,
+  missions: null,
   lastAdAt: 0,
   _tutorialActive: false,
   _currentFocus: null,
@@ -87,6 +89,8 @@ export function resetState() {
   S.room = "world";
   S.casino = { machines: {}, roulette: { freeSpins: 0, lockedBet: 0 }, slotSession: { machineId: null, freeSpins: 0, lockedBet: 0, mode: null }, recentWins: [] };
   S.dungeon = { phases: [], activeRun: null, progress: null, floorDrops: [] };
+  S.social = null;
+  S.missions = null;
   S._tutorialActive = false;
   S._currentFocus = null;
   S.host = null;

@@ -6,12 +6,18 @@ import { svgUiIcon } from "../../data/icons.js";
 import { isFresh } from "../../systems/presence.js";
 import { getSessionJoinedAt } from "../../systems/hostSync.js";
 import { openModal } from "../modal.js";
+import {
+  getSocialState,
+  sendFriendRequest,
+  invitePlayerToParty,
+  invitePlayerToGuild
+} from "../../systems/social.js";
 
 export function openOnlinePlayersModal() {
   openModal({
     icon: () => svgUiIcon("profile"),
     title: () => t("onlinePlayers.title"),
-    events: ["save", "lang"],
+    events: ["save", "socialUpdated", "lang"],
     render(body) {
       const playersList = [];
 
@@ -48,16 +54,30 @@ export function openOnlinePlayersModal() {
       });
 
       const totalOnline = playersList.length;
+      const soc = getSocialState();
+      const friendSet = new Set((soc?.friends || []).map((f) => f.uid));
+      const inGuild = Boolean(soc?.guild);
 
       const itemsHtml = playersList.length === 0
         ? `<p class="muted center" style="padding:24px 0;">${esc(t("onlinePlayers.empty"))}</p>`
         : playersList.map((p) => {
+          const isFriend = friendSet.has(p.uid);
+          const actionsHtml = p.isSelf ? "" : `
+            <div style="display:flex; gap:5px; flex-wrap:wrap; flex-shrink:0;">
+              ${isFriend
+                ? `<span class="inv-tag" style="color:#4ade80; border-color:rgba(74,222,128,0.3);">🤝 ${esc(t("soc.friendTag"))}</span>`
+                : `<button type="button" class="btn alt small" data-op-friend="${esc(p.uid)}" data-op-name="${esc(p.name)}">+ ${esc(t("soc.tabFriends"))}</button>`
+              }
+              <button type="button" class="btn gold small" data-op-party="${esc(p.uid)}" data-op-name="${esc(p.name)}">+ ${esc(t("soc.tabParty"))}</button>
+              ${inGuild ? `<button type="button" class="btn alt small" data-op-guild="${esc(p.uid)}" data-op-name="${esc(p.name)}">+ ${esc(t("soc.tabGuild"))}</button>` : ""}
+            </div>
+          `;
           return `
-            <div style="display:flex; align-items:center; gap:12px; padding:12px; margin-bottom:8px; background:rgba(255,255,255,0.03); border-radius:10px; border:1px solid rgba(255,255,255,0.08);">
-              <div style="font-size:28px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.06); border-radius:50%;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px; margin-bottom:8px; background:rgba(255,255,255,0.03); border-radius:10px; border:1px solid rgba(255,255,255,0.08);">
+              <div style="font-size:26px; width:42px; height:42px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.06); border-radius:50%; flex-shrink:0;">
                 ${p.isSelf ? "👤" : "🤠"}
               </div>
-              <div style="flex:1; min-width:0;">
+              <div style="flex:1; min-width:140px;">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <b style="font-size:15px; color:${p.isSelf ? "#4ade80" : "#f8fafc"};">${esc(p.name)}</b>
                   ${p.isSelf ? `<span class="inv-tag" style="color:#4ade80; border-color:rgba(74,222,128,0.3);">${esc(t("onlinePlayers.you"))}</span>` : ""}
@@ -67,6 +87,7 @@ export function openOnlinePlayersModal() {
                   📍 ${esc(t("onlinePlayers.city", { city: p.city }))} · 🗺️ ${esc(t("onlinePlayers.room", { room: p.room }))}
                 </div>
               </div>
+              ${actionsHtml}
             </div>
           `;
         }).join("");
@@ -80,6 +101,25 @@ export function openOnlinePlayersModal() {
           ${itemsHtml}
         </div>
       `;
+
+      body.querySelectorAll("[data-op-friend]").forEach((btn) => {
+        btn.onclick = () => {
+          btn.disabled = true;
+          sendFriendRequest(btn.dataset.opName, { targetUid: btn.dataset.opFriend, targetName: btn.dataset.opName });
+        };
+      });
+      body.querySelectorAll("[data-op-party]").forEach((btn) => {
+        btn.onclick = () => {
+          btn.disabled = true;
+          invitePlayerToParty(btn.dataset.opName, { targetUid: btn.dataset.opParty, targetName: btn.dataset.opName });
+        };
+      });
+      body.querySelectorAll("[data-op-guild]").forEach((btn) => {
+        btn.onclick = () => {
+          btn.disabled = true;
+          invitePlayerToGuild(btn.dataset.opName, { targetUid: btn.dataset.opGuild, targetName: btn.dataset.opName });
+        };
+      });
     }
   });
 }

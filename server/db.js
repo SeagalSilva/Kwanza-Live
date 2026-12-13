@@ -283,7 +283,15 @@ function createDefaultData() {
     usedCaptchaTokens: {},
     rewardsUsers: {},
     groundDrops: {},
-    withdrawals: []
+    withdrawals: [],
+    socialUsers: {},
+    parties: {},
+    guilds: {},
+    missionsUsers: {},
+    referrals: {
+      codeToUid: {},
+      users: {}
+    }
   };
 }
 
@@ -428,7 +436,15 @@ function mergeDefaults(loaded) {
     usedCaptchaTokens: loaded.usedCaptchaTokens && typeof loaded.usedCaptchaTokens === "object" ? loaded.usedCaptchaTokens : {},
     rewardsUsers: loaded.rewardsUsers && typeof loaded.rewardsUsers === "object" ? loaded.rewardsUsers : {},
     groundDrops: loaded.groundDrops && typeof loaded.groundDrops === "object" ? loaded.groundDrops : {},
-    withdrawals: Array.isArray(loaded.withdrawals) ? loaded.withdrawals : []
+    withdrawals: Array.isArray(loaded.withdrawals) ? loaded.withdrawals : [],
+    socialUsers: loaded.socialUsers && typeof loaded.socialUsers === "object" ? loaded.socialUsers : {},
+    parties: loaded.parties && typeof loaded.parties === "object" ? loaded.parties : {},
+    guilds: loaded.guilds && typeof loaded.guilds === "object" ? loaded.guilds : {},
+    missionsUsers: loaded.missionsUsers && typeof loaded.missionsUsers === "object" ? loaded.missionsUsers : {},
+    referrals: {
+      codeToUid: loaded.referrals?.codeToUid && typeof loaded.referrals.codeToUid === "object" ? loaded.referrals.codeToUid : {},
+      users: loaded.referrals?.users && typeof loaded.referrals.users === "object" ? loaded.referrals.users : {}
+    }
   };
 }
 

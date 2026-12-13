@@ -260,7 +260,7 @@ function drawBadge(ctx, text, cx, y, bg, fg, border) {
   ctx.restore();
 }
 
-const CHEF_CYCLE_MS = 16000;
+const CHEF_CYCLE_MS = 32000;
 const CHEF_SHOW_MS = 5200;
 
 function getChefBubble(nowMs) {

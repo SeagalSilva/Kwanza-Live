@@ -14,6 +14,7 @@ import { increment } from "../firebase.js";
 import { itemEmoji, itemName } from "../data/items.js";
 import { getEffectiveActionStats } from "../data/tools.js";
 import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
+import { reportMissionEvent } from "../systems/social.js";
 import { getForestExit } from "./map.js";
 import { hash2 } from "../utils.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnTreeChopFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
@@ -121,7 +122,7 @@ export const FOREST_NPCS = [
   }
 ];
 
-const NPC_CYCLE_MS = 22000;
+const NPC_CYCLE_MS = 44000;
 const NPC_SHOW_MS = 5500;
 const npcSpeechOverrides = new Map();
 
@@ -452,6 +453,7 @@ export async function performForestAction(f, handleLeaveForest, actor = null) {
       } else {
         await grantSkillXp(2);
       }
+      reportMissionEvent("gather_hits", 1);
     } catch (_) {
       toast(t("msg.error"), "bad");
     }

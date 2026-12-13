@@ -1,4 +1,4 @@
-// Dungeon Entrance Hall modal: multi-phase overview, 10-floor selector for Phase 1, and run entry/resume.
+// Dungeon Entrance Hall modal: multi-phase overview, 5-in-5 shortcut floor selector, and run entry/resume.
 import { S, equippedTool } from "../../state.js";
 import { t, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
@@ -9,6 +9,14 @@ import { toast } from "../toast.js";
 import { fetchDungeonState, enterDungeonRoomWithRun } from "../../world/dungeonRoom.js";
 
 let selectedFloorByPhase = { forest_entrance: 1 };
+
+function getValidShortcutFloors(maxUnlocked, totalFloors) {
+  const valid = [1];
+  for (let f = 5; f <= Math.min(maxUnlocked, totalFloors); f += 5) {
+    valid.push(f);
+  }
+  return valid;
+}
 
 export function openDungeonModal({ me, exitEditFn } = {}) {
   let loading = true;
@@ -66,22 +74,29 @@ function renderDungeonModal(body, { me, exitEditFn }) {
     }
 
     const maxUnlocked = Math.max(1, Math.min(p.totalFloors, Number(p.highestFloor) || 1));
-    const chosenFloor = Math.max(1, Math.min(maxUnlocked, Number(selectedFloorByPhase[p.id]) || maxUnlocked));
+    const validShortcuts = getValidShortcutFloors(maxUnlocked, p.totalFloors);
+    const prevChoice = Number(selectedFloorByPhase[p.id]);
+    const chosenFloor = validShortcuts.includes(prevChoice)
+      ? prevChoice
+      : validShortcuts[validShortcuts.length - 1];
     selectedFloorByPhase[p.id] = chosenFloor;
 
     const floorButtons = Array.from({ length: p.totalFloors }, (_, i) => {
       const f = i + 1;
       const unlocked = f <= maxUnlocked;
+      const isShortcut = f === 1 || f % 5 === 0;
+      const canSelect = unlocked && isShortcut;
       const isSelected = f === chosenFloor;
       const isBoss = f === p.totalFloors;
-      const label = isBoss ? `${f} 👑` : `${f}`;
+      const isFiveShortcut = f % 5 === 0 && f % 10 !== 0;
+      const label = isBoss ? `${f} 👑` : isFiveShortcut ? `${f} ⬇️` : `${f}`;
       return `
         <button
           type="button"
-          class="dun-floor-btn ${isSelected ? "selected" : ""} ${isBoss ? "boss" : ""}"
+          class="dun-floor-btn ${isSelected ? "selected" : ""} ${isBoss ? "boss" : ""} ${unlocked && !isShortcut ? "progress-only" : ""}"
           data-phase="${esc(p.id)}"
           data-floor="${f}"
-          ${unlocked ? "" : "disabled"}
+          ${canSelect ? "" : "disabled"}
         >${label}</button>
       `;
     }).join("");
@@ -101,8 +116,9 @@ function renderDungeonModal(body, { me, exitEditFn }) {
 
         <p class="dun-desc">${esc(desc)}</p>
 
-        <div class="dun-floors-label">${esc(t("dun.selectFloor"))}</div>
+        <div class="dun-floors-label">${esc(t("dun.selectShortcutFloor"))}</div>
         <div class="dun-floor-grid">${floorButtons}</div>
+        <p class="dun-shortcut-hint">${esc(t("dun.shortcutRuleHint"))}</p>
 
         <div class="dun-actions">
           ${hasRunHere ? `

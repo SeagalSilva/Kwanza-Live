@@ -140,7 +140,36 @@ const UI_SVGS = {
     <circle cx="16" cy="16" r="11.5" fill="#183827" stroke="#f5c518" stroke-width="1.8"/>
     <path d="M16 7.5l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5 2.5-6Z" fill="#f5c518" stroke="#fff3b0" stroke-width="1"/>
     <circle cx="16" cy="16" r="2" fill="#183827"/>
-  `, "gi-ui-tutorial")
+  `, "gi-ui-tutorial"),
+  missions: wrapSvg("0 0 32 32", `
+    <rect x="6.5" y="5" width="19" height="22" rx="3" fill="#f3e5c3" stroke="#6b4423" stroke-width="1.7"/>
+    <path d="M11 4.5h10v3.5H11V4.5Z" fill="#d4933b" stroke="#6b4423" stroke-width="1.4"/>
+    <path d="M10 13l2 2 4-4M10 19.5l2 2 4-4" stroke="#2d8a4e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M18 13.5h4.5M18 20h4.5" stroke="#855a30" stroke-width="1.8" stroke-linecap="round"/>
+  `, "gi-ui-missions"),
+  friends: wrapSvg("0 0 32 32", `
+    <circle cx="11.5" cy="11.5" r="3.6" fill="#ffd99a" stroke="#472811" stroke-width="1.5"/>
+    <path d="M5.5 23.5c0-3.4 2.7-5.5 6-5.5s6 2.1 6 5.5" fill="#3fa9f5" stroke="#184a7a" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="21" cy="12" r="3.2" fill="#f5c518" stroke="#694800" stroke-width="1.4"/>
+    <path d="M16.5 23.5c.3-2.9 2.3-4.8 5-4.8 2.8 0 5 1.9 5 4.8" fill="#59d17a" stroke="#164725" stroke-width="1.4" stroke-linecap="round"/>
+  `, "gi-ui-friends"),
+  party: wrapSvg("0 0 32 32", `
+    <circle cx="16" cy="10" r="3.5" fill="#ffe082" stroke="#5c4200" stroke-width="1.5"/>
+    <circle cx="8.5" cy="13.5" r="2.8" fill="#9beaa8" stroke="#164725" stroke-width="1.4"/>
+    <circle cx="23.5" cy="13.5" r="2.8" fill="#9beaa8" stroke="#164725" stroke-width="1.4"/>
+    <path d="M10.5 24c0-3.3 2.4-5.4 5.5-5.4s5.5 2.1 5.5 5.4" fill="#f5c518" stroke="#5c4200" stroke-width="1.5"/>
+    <path d="M4.5 24c.2-2.6 1.8-4.2 4-4.2M27.5 24c-.2-2.6-1.8-4.2-4-4.2" stroke="#59d17a" stroke-width="2" stroke-linecap="round"/>
+  `, "gi-ui-party"),
+  guild: wrapSvg("0 0 32 32", `
+    <path d="M16 3.5l10 3.8v8.4c0 6.8-4.3 11.4-10 13.3-5.7-1.9-10-6.5-10-13.3V7.3L16 3.5Z" fill="#5b2d7a" stroke="#f5c518" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M11 20l2-7 3 2.5 3-2.5 2 7H11Z" fill="#f5c518" stroke="#fff3b0" stroke-width="1"/>
+  `, "gi-ui-guild"),
+  referral: wrapSvg("0 0 32 32", `
+    <circle cx="9" cy="16" r="4.2" fill="#3fa9f5" stroke="#103657" stroke-width="1.6"/>
+    <circle cx="23" cy="9" r="3.8" fill="#59d17a" stroke="#134222" stroke-width="1.6"/>
+    <circle cx="23" cy="23" r="3.8" fill="#f5c518" stroke="#694800" stroke-width="1.6"/>
+    <path d="M12.8 14l6.8-3.4M12.8 18l6.8 3.4" stroke="#eef5ef" stroke-width="2" stroke-linecap="round"/>
+  `, "gi-ui-referral")
 };
 
 export function svgUiIcon(kind) {

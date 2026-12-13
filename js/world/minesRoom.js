@@ -13,6 +13,7 @@ import { increment } from "../firebase.js";
 import { itemEmoji, itemName } from "../data/items.js";
 import { getEffectiveActionStats } from "../data/tools.js";
 import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
+import { reportMissionEvent } from "../systems/social.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnMineHitFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import { publishGatherSync, registerGatherSyncHandler, getBufferedGatherNodes } from "../systems/presence.js";
@@ -112,7 +113,7 @@ export const MINES_NPCS = [
   }
 ];
 
-const NPC_CYCLE_MS = 22000;
+const NPC_CYCLE_MS = 44000;
 const NPC_SHOW_MS = 5500;
 const npcSpeechOverrides = new Map();
 
@@ -429,6 +430,7 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
       } else {
         await grantSkillXp(2);
       }
+      reportMissionEvent("gather_hits", 1);
     } catch (_) {
       toast(t("msg.error"), "bad");
     }

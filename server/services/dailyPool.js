@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { dbState, saveDb } from "../db.js";
+import { consumeReferralPoolBonus } from "./referralService.js";
 
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PENDING_LOCK_MS = 60 * 1000;
@@ -540,11 +541,11 @@ function reconcilePrePatchWorkstationDepositsToday(uid, nowMs = Date.now()) {
   }
 
   if (depositedToday > 0) {
-    recordDailyPoints(uid, wsUser.name, depositedToday, nowMs, "deposit");
+    recordDailyPoints(uid, wsUser.name, depositedToday, nowMs, "deposit", { skipReferralBonus: true });
   }
 }
 
-export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source = "earned") {
+export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source = "earned", options = {}) {
   const amt = Math.floor(Number(points) || 0);
   if (!uid || amt <= 0) return null;
 
@@ -562,8 +563,8 @@ export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source 
   const cleanName = String(name || prev.name || fallbackName || "Jogador").slice(0, 32);
 
   let { earnedPoints, unspentEarnedPoints, depositedPoints } = prev;
-  if (source === "deposit") {
-    const coveredByTodayEarned = Math.min(unspentEarnedPoints, amt);
+  if (source === "deposit" || source === "referral") {
+    const coveredByTodayEarned = source === "deposit" ? Math.min(unspentEarnedPoints, amt) : 0;
     unspentEarnedPoints -= coveredByTodayEarned;
     depositedPoints += amt;
   } else {
@@ -587,6 +588,14 @@ export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source 
   }
 
   saveDb();
+
+  if (source !== "referral" && !options?.skipReferralBonus) {
+    const bonus = consumeReferralPoolBonus(String(uid), "daily", amt, nowMs, source);
+    if (bonus && bonus.integerBonus > 0 && bonus.referrerUid) {
+      recordDailyPoints(bonus.referrerUid, bonus.referrerName, bonus.integerBonus, nowMs, "referral", { skipReferralBonus: true });
+    }
+  }
+
   return day.players[uid];
 }
 

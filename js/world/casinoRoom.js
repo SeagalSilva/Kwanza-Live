@@ -67,7 +67,7 @@ export const CASINO_NPCS = [
     look: { skin: 3, hairColor: 2, hairStyle: 2, shirt: 3 },
     emotions: ["love", "happy", "chatty"],
     lines: ["cas.npcHost1", "cas.npcHost2", "cas.npcHost3", "cas.npcHost4"],
-    offsetMs: 5500
+    offsetMs: 11000
   },
   {
     id: "npc_guard1",
@@ -78,7 +78,7 @@ export const CASINO_NPCS = [
     look: { skin: 1, hairColor: 0, hairStyle: 3, shirt: 0 },
     emotions: ["alert", "chill", "craft"],
     lines: ["cas.npcGuard1_1", "cas.npcGuard1_2", "cas.npcGuard1_3", "cas.npcGuard1_4"],
-    offsetMs: 11000
+    offsetMs: 22000
   },
   {
     id: "npc_guard2",
@@ -89,11 +89,11 @@ export const CASINO_NPCS = [
     look: { skin: 3, hairColor: 0, hairStyle: 3, shirt: 0 },
     emotions: ["alert", "happy", "chill"],
     lines: ["cas.npcGuard2_1", "cas.npcGuard2_2", "cas.npcGuard2_3", "cas.npcGuard2_4"],
-    offsetMs: 16500
+    offsetMs: 33000
   }
 ];
 
-const NPC_CYCLE_MS = 22000;
+const NPC_CYCLE_MS = 44000;
 const NPC_SHOW_MS = 5500;
 const npcSpeechOverrides = new Map(); // id -> { idx, shownAt }
 

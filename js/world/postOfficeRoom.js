@@ -28,7 +28,7 @@ export const POSTOFFICE_NPC = {
   lines: ["mail.npcBubble1", "mail.npcBubble2", "mail.npcBubble3"]
 };
 
-const NPC_CYCLE_MS = 20000;
+const NPC_CYCLE_MS = 40000;
 const NPC_SHOW_MS = 5500;
 
 function getNpcBubble(nowMs) {

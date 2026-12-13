@@ -47,11 +47,11 @@ export const WORKSTATION_NPCS = [
     look: { skin: 1, hairColor: 2, hairStyle: 2, shirt: 4 },
     emotions: ["coins", "excited", "happy"],
     lines: ["ws.npcPtc1", "ws.npcPtc2"],
-    offsetMs: 11000
+    offsetMs: 22000
   }
 ];
 
-const NPC_CYCLE_MS = 22000;
+const NPC_CYCLE_MS = 44000;
 const NPC_SHOW_MS = 5500;
 
 function getNpcBubble(npc, nowMs) {

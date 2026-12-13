@@ -194,7 +194,7 @@ function setWaiterBubble(textKey, durationMs = 4200) {
   };
 }
 
-const NPC_CYCLE_MS = 16000;
+const NPC_CYCLE_MS = 32000;
 const NPC_SHOW_MS = 5200;
 
 function getNpcBubble(nowMs) {
