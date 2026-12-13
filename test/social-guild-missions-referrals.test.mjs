@@ -139,16 +139,28 @@ test("Referral binding prevents self/duplicate/circular links and auto-credits 1
   }
 });
 
-test("Social HTTP API manages Friends, Parties (max 4), and Guilds (roles, chat, treasury)", async () => {
-  const app = express();
-  app.use(express.json());
-  app.use("/api/social", createSocialRouter({ adjustWallet: async () => ({ ok: true }) }));
-  const server = app.listen(0);
-  const base = `http://127.0.0.1:${server.address().port}/api/social`;
-
+test("Social HTTP API manages Friends, Parties (max 4), and Guilds (50 silver cost, roles, chat, treasury)", async () => {
   const ts = Date.now();
   const uids = [1, 2, 3, 4, 5].map((n) => `__test_soc_${n}_${ts}`);
   const [u1, u2, u3, u4, u5] = uids;
+  const mockSilver = new Map([[u1, 60], [u2, 10]]);
+
+  const app = express();
+  app.use(express.json());
+  app.use("/api/social", createSocialRouter({
+    adjustWallet: async (uid, _token, currency, delta) => {
+      if (currency === "silver") {
+        const cur = mockSilver.get(uid) || 0;
+        if (cur + delta < 0) {
+          return { ok: false, errorCode: "INSUFFICIENT_FUNDS", error: "Insufficient coins" };
+        }
+        mockSilver.set(uid, cur + delta);
+      }
+      return { ok: true };
+    }
+  }));
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/social`;
 
   try {
     // Seed social profiles so names resolve cleanly
@@ -163,6 +175,13 @@ test("Social HTTP API manages Friends, Parties (max 4), and Guilds (roles, chat,
       body: JSON.stringify({ uid: u1, name: `Player1_${ts}`, target: `Player2_${ts}` })
     });
     assert.equal(res.status, 200);
+
+    // Check incoming friend request contains normalized fromUid/fromName fields
+    res = await fetch(`${base}/state?uid=${encodeURIComponent(u2)}&name=${encodeURIComponent(`Player2_${ts}`)}`);
+    const state2 = await res.json();
+    assert.equal(state2.social.friendReqIn.length, 1);
+    assert.equal(state2.social.friendReqIn[0].fromUid, u1);
+    assert.equal(state2.social.friendReqIn[0].fromName, `Player1_${ts}`);
 
     res = await fetch(`${base}/friend/respond`, {
       method: "POST",
@@ -231,9 +250,20 @@ test("Social HTTP API manages Friends, Parties (max 4), and Guilds (roles, chat,
     const partyAfterLeave = Object.values(dbState.parties).find((p) => p.members.some((m) => m.uid === u2));
     assert.equal(partyAfterLeave.leaderUid, u2);
 
-    // --- GUILD ---
+    // --- GUILD (50 silver creation fee) ---
     const gName = `Guilda_${ts}`;
     const gTag = `G${String(ts).slice(-3)}`;
+
+    // Player with only 10 silver cannot create a guild
+    res = await fetch(`${base}/guild/create`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: u2, name: `Player2_${ts}`, guildName: `Poor_${ts}`, tag: "POOR" })
+    });
+    assert.equal(res.status, 400);
+    assert.equal(mockSilver.get(u2), 10);
+
+    // Player with 60 silver pays 50 silver -> 10 silver remaining
     res = await fetch(`${base}/guild/create`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -241,15 +271,20 @@ test("Social HTTP API manages Friends, Parties (max 4), and Guilds (roles, chat,
     });
     data = await res.json();
     assert.equal(res.status, 200);
+    assert.equal(data.creationCostSilver, 50);
+    assert.equal(data.walletDeducted, true);
+    assert.equal(mockSilver.get(u1), 10);
     const guildId = data.social.guild.id;
 
-    // Duplicate guild name rejected
+    // Duplicate guild name rejected BEFORE charging silver
+    mockSilver.set(u2, 80);
     res = await fetch(`${base}/guild/create`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: u2, guildName: gName, tag: "ALT" })
     });
     assert.equal(res.status, 400);
+    assert.equal(mockSilver.get(u2), 80);
 
     // u2 joins guild, gets promoted, chats, and donates Bronze
     res = await fetch(`${base}/guild/join`, {
@@ -359,5 +394,18 @@ test("Missions track daily/career progress, prevent duplicate claims, and reset 
   } finally {
     delete dbState.missionsUsers?.[uid];
     server.close();
+  }
+});
+
+test("Players without valid names (farmer, Jogador, etc.) cannot participate in shift or daily pools", () => {
+  const uid = `__test_anon_${Date.now()}`;
+  try {
+    const resShift = addShiftPoolPoints(uid, "farmer", 50);
+    assert.equal(resShift, null, "farmer name must not be allowed to add shift pool points");
+
+    const resDaily = recordDailyPoints(uid, "Jogador", 50);
+    assert.equal(resDaily, null, "Jogador name must not be allowed to record daily points");
+  } finally {
+    delete dbState.workstationUsers?.[uid];
   }
 });

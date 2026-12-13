@@ -10,7 +10,10 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification?.close();
-  const targetUrl = (event.notification?.data && event.notification.data.url) || "/";
+  const notifData = (event.notification?.data && typeof event.notification.data === "object")
+    ? event.notification.data
+    : {};
+  const targetUrl = notifData.url || "/";
 
   event.waitUntil((async () => {
     try {
@@ -22,6 +25,9 @@ self.addEventListener("notificationclick", (event) => {
         if (client && typeof client.focus === "function") {
           try {
             await client.focus();
+            if (typeof client.postMessage === "function") {
+              client.postMessage({ type: "NOTIFICATION_CLICK", data: notifData });
+            }
             return;
           } catch (_) {}
         }

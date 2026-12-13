@@ -8,6 +8,7 @@ import { getReferralSummary } from "./referralService.js";
 export const MAX_PARTY_SIZE = 4;
 export const MAX_GUILD_SIZE = 30;
 export const MAX_GUILD_CHAT = 40;
+export const GUILD_CREATION_COST_SILVER = 50;
 
 function ensureSocialStores() {
   if (!dbState.socialUsers || typeof dbState.socialUsers !== "object") dbState.socialUsers = {};
@@ -398,9 +399,11 @@ function sanitizeGuildView(guild) {
   };
 }
 
-export function createGuild(uid, name, guildNameRaw, tagRaw, descRaw = "") {
-  const now = Date.now();
-  const me = ensureSocialUser(uid, name, now);
+export function validateGuildCreation(uid, name, guildNameRaw, tagRaw, descRaw = "") {
+  const me = ensureSocialUser(uid, name);
+  if (!me) {
+    return { ok: false, error: "Utilizador inválido." };
+  }
   if (me.guildId && dbState.guilds[me.guildId]) {
     return { ok: false, error: "Você já pertence a uma guilda." };
   }
@@ -428,6 +431,16 @@ export function createGuild(uid, name, guildNameRaw, tagRaw, descRaw = "") {
       return { ok: false, error: "Essa tag já está em uso." };
     }
   }
+
+  return { ok: true, guildName, tag, description };
+}
+
+export function createGuild(uid, name, guildNameRaw, tagRaw, descRaw = "") {
+  const now = Date.now();
+  const me = ensureSocialUser(uid, name, now);
+  const check = validateGuildCreation(uid, name, guildNameRaw, tagRaw, descRaw);
+  if (!check.ok) return check;
+  const { guildName, tag, description } = check;
 
   const guildId = `gld_${crypto.randomBytes(4).toString("hex")}`;
   dbState.guilds[guildId] = {
@@ -693,14 +706,38 @@ export function getSocialOverview(uid, name = null, nowMs = Date.now()) {
     };
   });
 
+  const friendReqIn = (me.friendReqIn || []).map((r) => {
+    const su = dbState.socialUsers[r.uid];
+    const senderName = su?.name || r.name || "Jogador";
+    return {
+      uid: r.uid,
+      name: senderName,
+      fromUid: r.uid,
+      fromName: senderName,
+      at: r.at || 0
+    };
+  });
+
+  const friendReqOut = (me.friendReqOut || []).map((r) => {
+    const su = dbState.socialUsers[r.uid];
+    const targetName = su?.name || r.name || r.uid || "Jogador";
+    return {
+      uid: r.uid,
+      name: targetName,
+      toUid: r.uid,
+      toName: targetName,
+      at: r.at || 0
+    };
+  });
+
   const referral = getReferralSummary(me.uid, me.name);
 
   return {
     uid: me.uid,
     name: me.name,
     friends,
-    friendReqIn: me.friendReqIn || [],
-    friendReqOut: me.friendReqOut || [],
+    friendReqIn,
+    friendReqOut,
     party,
     partyInvites,
     guild,

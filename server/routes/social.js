@@ -4,6 +4,7 @@ import { extractBearerToken } from "../services/firebaseGovSync.js";
 import { atomicAdjustUserCurrency } from "../services/firebaseWallet.js";
 import { recordMissionProgress, setMissionStatAtLeast } from "../services/missionsService.js";
 import {
+  GUILD_CREATION_COST_SILVER,
   getSocialOverview,
   sendFriendRequest,
   acceptFriendRequest,
@@ -14,6 +15,7 @@ import {
   respondPartyInvite,
   leaveParty,
   kickPartyMember,
+  validateGuildCreation,
   createGuild,
   listGuilds,
   joinGuild,
@@ -33,6 +35,7 @@ import {
 
 export function createSocialRouter({ adjustWallet = atomicAdjustUserCurrency } = {}) {
   const router = Router();
+  const usingDefaultWallet = adjustWallet === atomicAdjustUserCurrency;
 
   const resolveUid = (req, raw) => String(req.authUid || raw || "").trim();
 
@@ -143,13 +146,44 @@ export function createSocialRouter({ adjustWallet = atomicAdjustUserCurrency } =
     return res.json({ ok: true, guilds: listGuilds(q) });
   });
 
-  router.post("/guild/create", (req, res) => {
+  router.post("/guild/create", async (req, res) => {
     const { uid: rawUid, name, guildName, tag, description } = req.body || {};
     const uid = resolveUid(req, rawUid);
     if (!uid) return res.status(400).json({ ok: false, error: "uid is required" });
+
+    const preCheck = validateGuildCreation(uid, name, guildName, tag, description);
+    if (!preCheck.ok) return res.status(400).json(preCheck);
+
+    const idToken = extractBearerToken(req);
+    if (usingDefaultWallet && !idToken) {
+      return res.status(401).json({
+        ok: false,
+        error: `Autenticação necessária para pagar ${GUILD_CREATION_COST_SILVER} moedas de prata.`
+      });
+    }
+
+    const wRes = await adjustWallet(uid, idToken || "", "silver", -GUILD_CREATION_COST_SILVER);
+    if (!wRes?.ok) {
+      return res.status(400).json({
+        ok: false,
+        errorCode: wRes?.errorCode || "INSUFFICIENT_FUNDS",
+        error: wRes?.errorCode === "INSUFFICIENT_FUNDS"
+          ? `Prata insuficiente. São necessárias ${GUILD_CREATION_COST_SILVER} moedas de prata para criar uma guilda.`
+          : (wRes?.error || `Prata insuficiente (${GUILD_CREATION_COST_SILVER} Prata necessários).`)
+      });
+    }
+
     const result = createGuild(uid, name, guildName, tag, description);
-    if (!result.ok) return res.status(400).json(result);
-    return res.json({ ...result, social: getSocialOverview(uid, name) });
+    if (!result.ok) {
+      await adjustWallet(uid, idToken || "", "silver", GUILD_CREATION_COST_SILVER).catch(() => {});
+      return res.status(400).json(result);
+    }
+    return res.json({
+      ...result,
+      walletDeducted: true,
+      creationCostSilver: GUILD_CREATION_COST_SILVER,
+      social: getSocialOverview(uid, name)
+    });
   });
 
   router.post("/guild/join", (req, res) => {

@@ -5,12 +5,14 @@ import governmentRoutes from "../server/routes/government.js";
 import { normalizeGovState } from "../server/db.js";
 import { buildRtdbGovSnapshot } from "../server/services/firebaseGovSync.js";
 import { S, resetState } from "../js/state.js";
+import { on } from "../js/bus.js";
 import {
   isNotificationSupported,
   getNotificationPermission,
   requestNotificationPermission,
   showBrowserNotification,
   checkAndTriggerBroadcast,
+  checkAndTriggerFriendRequestNotifications,
   pickPlayerReminderPayload,
   __resetNotificationsForTests
 } from "../js/systems/notifications.js";
@@ -247,11 +249,117 @@ test("Player-facing notification i18n copy never exposes Admin attribution", asy
     "notif.cardDesc",
     "notif.promptShort",
     "notif.allowBtn",
-    "notif.walletHint"
+    "notif.walletHint",
+    "notif.friendHint",
+    "notif.friendReqTitle",
+    "notif.friendReqBody",
+    "notif.friendReqMultiBody"
   ];
   for (const key of playerKeys) {
     assert.doesNotMatch(String(pt[key] || ""), /admin/i, `PT key ${key} must not mention admin`);
     assert.doesNotMatch(String(en[key] || ""), /admin/i, `EN key ${key} must not mention admin`);
+  }
+});
+
+test("Incoming friend requests trigger browser notifications once per request, re-notify after removal, and emit openFriends on click", async () => {
+  const prevWindow = globalThis.window;
+  const prevNotif = globalThis.Notification;
+  const prevStorage = globalThis.localStorage;
+  const prevUid = S.uid;
+
+  const shownInstances = [];
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); }
+  };
+
+  class MockFriendNotification {
+    static permission = "granted";
+    constructor(title, options = {}) {
+      this.title = title;
+      this.options = options;
+      this.onclick = null;
+      shownInstances.push(this);
+    }
+    close() {}
+  }
+
+  globalThis.window = { Notification: MockFriendNotification, focus() {} };
+  globalThis.Notification = MockFriendNotification;
+  S.uid = "fr_notif_target";
+  __resetNotificationsForTests();
+
+  let openedFriendsCount = 0;
+  const unsub = on("notifications:openFriends", () => {
+    openedFriendsCount += 1;
+  });
+
+  try {
+    // 1. Single new incoming friend request triggers notification
+    const ok1 = checkAndTriggerFriendRequestNotifications({
+      uid: "fr_notif_target",
+      friendReqIn: [{ uid: "u_alice", name: "Alice", fromUid: "u_alice", fromName: "Alice", at: 1000 }]
+    });
+    assert.equal(ok1, true);
+    assert.equal(shownInstances.length, 1);
+    assert.match(shownInstances[0].options.body, /Alice/);
+
+    // Clicking the notification triggers openFriends event
+    shownInstances[0].onclick?.();
+    assert.equal(openedFriendsCount, 1);
+
+    // 2. Repeated poll with same request does NOT duplicate
+    const okDup = checkAndTriggerFriendRequestNotifications({
+      uid: "fr_notif_target",
+      friendReqIn: [{ uid: "u_alice", name: "Alice", at: 1000 }]
+    });
+    assert.equal(okDup, false);
+    assert.equal(shownInstances.length, 1);
+
+    // 3. Multiple new requests arriving together aggregate cleanly
+    const okMulti = checkAndTriggerFriendRequestNotifications({
+      uid: "fr_notif_target",
+      friendReqIn: [
+        { uid: "u_alice", name: "Alice", at: 1000 },
+        { uid: "u_bob", name: "Bob", at: 2000 },
+        { uid: "u_carol", name: "Carol", at: 2001 }
+      ]
+    });
+    assert.equal(okMulti, true);
+    assert.equal(shownInstances.length, 2);
+    assert.match(shownInstances[1].options.body, /2/);
+    assert.match(shownInstances[1].options.body, /Bob/);
+    assert.match(shownInstances[1].options.body, /Carol/);
+
+    // 4. After Alice's request disappears (declined/canceled), a new request from Alice later notifies again
+    assert.equal(checkAndTriggerFriendRequestNotifications({
+      uid: "fr_notif_target",
+      friendReqIn: [
+        { uid: "u_bob", name: "Bob", at: 2000 },
+        { uid: "u_carol", name: "Carol", at: 2001 }
+      ]
+    }), false);
+    const okResend = checkAndTriggerFriendRequestNotifications({
+      uid: "fr_notif_target",
+      friendReqIn: [
+        { uid: "u_alice", name: "Alice", at: 3000 },
+        { uid: "u_bob", name: "Bob", at: 2000 },
+        { uid: "u_carol", name: "Carol", at: 2001 }
+      ]
+    });
+    assert.equal(okResend, true);
+    assert.equal(shownInstances.length, 3);
+    assert.match(shownInstances[2].options.body, /Alice/);
+  } finally {
+    unsub();
+    __resetNotificationsForTests();
+    S.uid = prevUid;
+    resetState();
+    globalThis.window = prevWindow;
+    globalThis.Notification = prevNotif;
+    globalThis.localStorage = prevStorage;
   }
 });
 

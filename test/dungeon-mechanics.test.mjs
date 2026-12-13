@@ -203,11 +203,19 @@ test("Dungeon routes enforce 5/10 shortcuts, floor-by-floor exit, pursuit lock, 
     assert.equal(isValidStartShortcutFloor(10, 10, 10), true);
     assert.equal(isValidStartShortcutFloor(3, 10, 10), false);
 
+    // Reject entry with less than 30 energy
+    let lowEnRes = await fetch(`${base}/start`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, phaseId: "forest_entrance", energyCurrent: 20 })
+    });
+    assert.equal(lowEnRes.status, 400);
+
     // Reject starting on non-shortcut Floor 3
     let r = await fetch(`${base}/start`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid, phaseId: "forest_entrance", startFloor: 3 })
+      body: JSON.stringify({ uid, phaseId: "forest_entrance", startFloor: 3, energyCurrent: 100 })
     });
     assert.equal(r.status, 400);
 

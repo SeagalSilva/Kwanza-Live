@@ -7,7 +7,9 @@ import { commit, savePath } from "./db.js";
 import { increment } from "../firebase.js";
 import { grantSkillXp } from "./skills.js";
 import { playEnterBuilding } from "./audio.js";
+import { checkAndTriggerFriendRequestNotifications } from "./notifications.js";
 
+export const GUILD_CREATION_COST_SILVER = 50;
 const PENDING_REF_KEY = "kwanza_pending_ref";
 let pollTimer = null;
 let syncInFlight = false;
@@ -49,8 +51,10 @@ function userName() {
 
 function applySocialPayload(social) {
   if (!social || typeof social !== "object") return null;
+  const hadPrevious = Boolean(S.social);
   S.social = social;
   emit("socialUpdated", social);
+  checkAndTriggerFriendRequestNotifications(social, { skipToast: !hadPrevious });
   return social;
 }
 
@@ -303,9 +307,18 @@ export async function searchGuilds(q = "") {
 }
 
 export async function createSocialGuild({ guildName, tag, description }) {
+  if ((S.save?.wallet?.silver || 0) < GUILD_CREATION_COST_SILVER) {
+    toast(t("soc.notEnoughSilverGuild", { n: GUILD_CREATION_COST_SILVER }), "bad");
+    return false;
+  }
   const { ok, data } = await postJson("/api/social/guild/create", { guildName, tag, description });
   if (data.social) applySocialPayload(data.social);
   if (ok) {
+    if (!data.walletDeducted && S.uid) {
+      try {
+        await commit({ [savePath(S.uid, "wallet/silver")]: increment(-GUILD_CREATION_COST_SILVER) });
+      } catch (_) {}
+    }
     playEnterBuilding();
     toast(t("soc.guildCreated"), "good");
     refreshMissionsState().catch(() => {});

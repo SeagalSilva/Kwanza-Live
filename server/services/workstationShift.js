@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { dbState, saveDb } from "../db.js";
-import { ensureWorkstationUserRecord } from "./dailyPool.js";
+import { ensureWorkstationUserRecord, scrubInvalidPoolEntries, isValidPlayerName } from "./dailyPool.js";
 import { consumeReferralPoolBonus } from "./referralService.js";
 
 export const CYCLE_DURATION_MS = 30 * 60 * 1000;
@@ -320,7 +320,7 @@ export function getOrUpdateWorkstationUser(uid, name = null, knownClaimedShiftCy
   }
 
   const cleanName = typeof name === "string" && name.trim() ? name.trim().slice(0, 32) : null;
-  if (cleanName && cleanName !== "Jogador" && state.name !== cleanName) {
+  if (cleanName && isValidPlayerName(cleanName) && state.name !== cleanName) {
     state.name = cleanName;
     dirty = true;
   }
@@ -332,7 +332,9 @@ export function getOrUpdateWorkstationUser(uid, name = null, knownClaimedShiftCy
 export function addShiftPoolPoints(uid, name = null, points = 0, now = Date.now(), options = {}) {
   const amt = Math.floor(Number(points) || 0);
   if (!uid || amt <= 0) return null;
+  if (name && !isValidPlayerName(name)) return null;
   const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(String(uid), name, null, now);
+  if (!isValidPlayerName(state.name)) return null;
   state.depositedPP += amt;
   if (!state.firstDepositedAt) state.firstDepositedAt = now;
   state.updatedAt = now;
@@ -357,11 +359,13 @@ export function addShiftPoolPoints(uid, name = null, points = 0, now = Date.now(
 }
 
 export function getShiftPoolView(uid, now = Date.now()) {
+  scrubInvalidPoolEntries();
   const { currentCycleId, cycleRemainingMs } = settleAllExpiredWorkstationShifts(now);
   const list = [];
 
   for (const [id, u] of Object.entries(dbState.workstationUsers || {})) {
     if (!u || u.cycleId !== currentCycleId) continue;
+    if (!isValidPlayerName(u.name)) continue;
     const pp = Math.max(0, Math.floor(Number(u.depositedPP) || 0));
     if (pp <= 0) continue;
     list.push({

@@ -376,11 +376,29 @@ export function initHud() {
   on("rewardsUpdated", updateRewardsIndicator);
   on("missionsUpdated", updateMissionsIndicator);
   on("socialUpdated", updateSocialIndicator);
+  on("notifications:openFriends", () => {
+    if (!S.uid) return;
+    closeAllHudHubs();
+    openSocialModal("friends");
+  });
   refreshHud();
   updateMailIndicator();
   updateRewardsIndicator();
   updateMissionsIndicator();
   updateSocialIndicator();
+
+  if (typeof window !== "undefined" && window.location) {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("open") === "friends") {
+        url.searchParams.delete("open");
+        if (window.history && typeof window.history.replaceState === "function") {
+          window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+        }
+        openSocialModal("friends");
+      }
+    } catch (_) {}
+  }
 }
 
 function updateMailIndicator(mailState = getMailState()) {

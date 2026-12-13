@@ -6,7 +6,8 @@ import {
   getDailyPoolView,
   beginDailyPoolClaim,
   confirmDailyPoolClaim,
-  rollbackDailyPoolClaim
+  rollbackDailyPoolClaim,
+  isValidPlayerName
 } from "../services/dailyPool.js";
 import {
   RATE_PERCENT,
@@ -113,6 +114,10 @@ export function createWorkstationRouter({
     }
 
     const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(String(uid), name);
+    const resolvedName = name || state.name || "";
+    if (!isValidPlayerName(resolvedName)) {
+      return res.status(400).json({ allowed: false, error: "Nome de jogador válido necessário para participar da pool." });
+    }
     const txId = crypto.randomUUID();
     state.pendingTx[txId] = {
       amount: depositAmt,
@@ -151,6 +156,10 @@ export function createWorkstationRouter({
     }
 
     const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(uid, name);
+    const resolvedName = name || state.name || "";
+    if (!isValidPlayerName(resolvedName)) {
+      return res.status(400).json({ error: "Nome de jogador válido necessário para participar da pool." });
+    }
 
     if (txId) {
       const tx = state.pendingTx[txId];

@@ -377,8 +377,13 @@ router.get("/drops", (req, res) => {
 });
 
 router.post("/start", (req, res) => {
-  const { uid, name, phaseId = "forest_entrance", startFloor, gearBonus } = req.body || {};
+  const { uid, name, phaseId = "forest_entrance", startFloor, gearBonus, energyCurrent } = req.body || {};
   if (!uid) return res.status(400).json({ error: "Missing uid" });
+
+  const curEnergy = Number(energyCurrent !== undefined ? energyCurrent : 100);
+  if (curEnergy < 30) {
+    return res.status(400).json({ error: "Energia insuficiente! Precisas de pelo menos 30 de energia (⚡) para entrar na dungeon." });
+  }
 
   const phase = getPhaseConfig(phaseId);
   if (!phase) return res.status(404).json({ error: "Phase not found" });

@@ -1,5 +1,5 @@
 // Unified Social Hub Modal: Friends, Party (Grupo), Guild (Guilda), and Referral & 10% Pool Rewards.
-import { S } from "../../state.js";
+import { bal, S } from "../../state.js";
 import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { svgUiIcon } from "../../data/icons.js";
@@ -7,6 +7,12 @@ import { curIcon } from "../../data/currencies.js";
 import { openModal } from "../modal.js";
 import { toast } from "../toast.js";
 import {
+  isNotificationSupported,
+  getNotificationPermission,
+  requestNotificationPermission
+} from "../../systems/notifications.js";
+import {
+  GUILD_CREATION_COST_SILVER,
   getSocialState,
   refreshSocialState,
   sendFriendRequest,
@@ -75,7 +81,7 @@ export function openSocialModal(initialTab = "friends") {
     wide: true,
     icon: () => svgUiIcon(tab === "guild" ? "guild" : tab === "party" ? "party" : tab === "referral" ? "referral" : "friends"),
     title: () => t("soc.title"),
-    events: ["socialUpdated", "save", "lang"],
+    events: ["socialUpdated", "save", "lang", "notifications:changed"],
     onClose: () => { closed = true; },
     render(body) {
       const soc = getSocialState();
@@ -141,6 +147,13 @@ export function openSocialModal(initialTab = "friends") {
     };
 
     // --- FRIENDS ---
+    const friendNotifBtn = body.querySelector("#soc-friend-notif-btn");
+    if (friendNotifBtn) {
+      friendNotifBtn.onclick = async () => {
+        await requestNotificationPermission();
+        if (!closed) api.repaint();
+      };
+    }
     const addFriendForm = body.querySelector("#soc-friend-add-form");
     if (addFriendForm) {
       addFriendForm.onsubmit = (e) => {
@@ -309,30 +322,39 @@ export function openSocialModal(initialTab = "friends") {
 
 function renderFriendsTab(soc, busy) {
   const canGuildInvite = Boolean(soc.guild);
-  const incomingHtml = (soc.friendReqIn || []).map((r) => `
-    <div class="soc-row">
-      <div class="soc-row-main">
-        <b>🤝 ${esc(r.fromName || "Jogador")}</b>
-        <small>${esc(t("soc.incomingRequest"))}</small>
+  const showNotifPrompt = isNotificationSupported() && getNotificationPermission() !== "granted";
+  const incomingHtml = (soc.friendReqIn || []).map((r) => {
+    const senderUid = r.fromUid || r.uid || "";
+    const senderName = r.fromName || r.name || "Jogador";
+    return `
+      <div class="soc-row">
+        <div class="soc-row-main">
+          <b>🤝 ${esc(senderName)}</b>
+          <small>${esc(t("soc.incomingRequest"))}</small>
+        </div>
+        <div class="soc-row-acts">
+          <button type="button" class="btn ok small" data-fr-accept="${esc(senderUid)}" ${busy || !senderUid ? "disabled" : ""}>${esc(t("soc.accept"))}</button>
+          <button type="button" class="btn alt small" data-fr-decline="${esc(senderUid)}" ${busy || !senderUid ? "disabled" : ""}>${esc(t("soc.decline"))}</button>
+        </div>
       </div>
-      <div class="soc-row-acts">
-        <button type="button" class="btn ok small" data-fr-accept="${esc(r.fromUid)}" ${busy ? "disabled" : ""}>${esc(t("soc.accept"))}</button>
-        <button type="button" class="btn alt small" data-fr-decline="${esc(r.fromUid)}" ${busy ? "disabled" : ""}>${esc(t("soc.decline"))}</button>
-      </div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 
-  const outgoingHtml = (soc.friendReqOut || []).map((r) => `
-    <div class="soc-row">
-      <div class="soc-row-main">
-        <b>⏳ ${esc(r.toName || r.toUid)}</b>
-        <small>${esc(t("soc.pendingOut"))}</small>
+  const outgoingHtml = (soc.friendReqOut || []).map((r) => {
+    const targetUid = r.toUid || r.uid || "";
+    const targetName = r.toName || r.name || targetUid || "Jogador";
+    return `
+      <div class="soc-row">
+        <div class="soc-row-main">
+          <b>⏳ ${esc(targetName)}</b>
+          <small>${esc(t("soc.pendingOut"))}</small>
+        </div>
+        <div class="soc-row-acts">
+          <button type="button" class="btn alt small" data-fr-cancel="${esc(targetUid)}" ${busy || !targetUid ? "disabled" : ""}>${esc(t("soc.cancel"))}</button>
+        </div>
       </div>
-      <div class="soc-row-acts">
-        <button type="button" class="btn alt small" data-fr-cancel="${esc(r.toUid)}" ${busy ? "disabled" : ""}>${esc(t("soc.cancel"))}</button>
-      </div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 
   const friendsHtml = (soc.friends || []).length === 0
     ? `<p class="soc-empty">${esc(t("soc.friendsEmpty"))}</p>`
@@ -363,6 +385,12 @@ function renderFriendsTab(soc, busy) {
         <input type="text" maxlength="40" placeholder="${esc(t("soc.friendInputPh"))}" autocomplete="off">
         <button type="submit" class="btn gold small" ${busy ? "disabled" : ""}>+ ${esc(t("soc.addFriend"))}</button>
       </form>
+      ${showNotifPrompt ? `
+        <div class="soc-card" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:rgba(245,197,24,0.08);border:1px solid rgba(245,197,24,0.3);font-size:12px;">
+          <span class="soc-muted" style="line-height:1.3;">${esc(t("notif.friendHint"))}</span>
+          <button id="soc-friend-notif-btn" type="button" class="btn alt small">${esc(t("notif.enableBtn"))}</button>
+        </div>
+      ` : ""}
       ${incomingHtml ? `<div class="soc-card"><h4>📩 ${esc(t("soc.pendingRequests"))} (${soc.friendReqIn.length})</h4>${incomingHtml}</div>` : ""}
       ${outgoingHtml ? `<div class="soc-card"><h4>📤 ${esc(t("soc.sentRequests"))}</h4>${outgoingHtml}</div>` : ""}
       <div class="soc-card">
@@ -467,17 +495,26 @@ function renderGuildTab(soc, { guildList, guildListLoaded, guildSearchQuery, gui
           </div>
         `).join("");
 
+    const silverBal = bal("silver");
+    const canAffordGuild = silverBal >= GUILD_CREATION_COST_SILVER;
+
     return `
       <div class="soc-stack">
         ${invitesHtml ? `<div class="soc-card"><h4>📨 ${esc(t("soc.guildInvites"))}</h4>${invitesHtml}</div>` : ""}
         <form id="soc-guild-create-form" class="soc-card soc-guild-form">
-          <h4>🏰 ${esc(t("soc.createGuild"))}</h4>
+          <div class="soc-card-head">
+            <h4>🏰 ${esc(t("soc.createGuild"))}</h4>
+            <span class="ws-status-tag ${canAffordGuild ? "ready" : "claimed"}">${curIcon("silver")} ${fmtNum(GUILD_CREATION_COST_SILVER)}</span>
+          </div>
           <div class="soc-form-grid">
             <input name="guildName" type="text" maxlength="24" placeholder="${esc(t("soc.guildNamePh"))}" required>
             <input name="tag" type="text" maxlength="5" placeholder="${esc(t("soc.guildTagPh"))}" required>
           </div>
           <input name="description" type="text" maxlength="140" placeholder="${esc(t("soc.guildDescPh"))}">
-          <button type="submit" class="btn gold small" ${busy ? "disabled" : ""}>${esc(t("soc.createGuildBtn"))}</button>
+          <div class="soc-card-head" style="margin-top:2px;">
+            <small class="soc-muted">${esc(t("soc.createGuildCostHint", { n: GUILD_CREATION_COST_SILVER, bal: fmtNum(silverBal) }))}</small>
+            <button type="submit" class="btn gold small" ${busy || !canAffordGuild ? "disabled" : ""}>${esc(t("soc.createGuildBtn", { n: GUILD_CREATION_COST_SILVER }))}</button>
+          </div>
         </form>
         <div class="soc-card">
           <h4>🔎 ${esc(t("soc.browseGuilds"))}</h4>

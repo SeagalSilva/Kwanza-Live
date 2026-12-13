@@ -175,6 +175,12 @@ function renderDungeonModal(body, { me, exitEditFn }) {
 
 async function launchRun(phaseId, startFloor, { me, exitEditFn }) {
   try {
+    const curEnergy = energy().current;
+    if (curEnergy < 30) {
+      toast(t("dun.notEnoughEnergy"), "bad");
+      return;
+    }
+
     const swordSpec = getToolSpec(equippedTool("sword"), "sword");
     const armorSpec = getToolSpec(equippedTool("armor"), "armor");
     const skills = getPlayerSkillSummary();
@@ -182,6 +188,7 @@ async function launchRun(phaseId, startFloor, { me, exitEditFn }) {
       uid: S.uid,
       name: S.profile?.username || "Jogador",
       phaseId,
+      energyCurrent: curEnergy,
       gearBonus: {
         swordPower: swordSpec?.power || 0,
         armorPower: armorSpec?.power || 0,

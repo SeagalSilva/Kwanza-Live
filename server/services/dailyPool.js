@@ -6,6 +6,47 @@ const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PENDING_LOCK_MS = 60 * 1000;
 const STALE_PENDING_RECORD_MS = 30 * 60 * 1000;
 
+export function isValidPlayerName(name) {
+  if (!name || typeof name !== "string") return false;
+  const trimmed = name.trim().toLowerCase();
+  if (!trimmed) return false;
+  const invalids = new Set([
+    "farmer",
+    "jogador",
+    "player",
+    "anon",
+    "visitor",
+    "visitante",
+    "unknown",
+    "user",
+    "anonymous",
+    "guest"
+  ]);
+  if (invalids.has(trimmed)) return false;
+  return true;
+}
+
+export function scrubInvalidPoolEntries() {
+  if (dbState.workstationUsers && typeof dbState.workstationUsers === "object") {
+    for (const [uid, u] of Object.entries(dbState.workstationUsers)) {
+      if (u && !isValidPlayerName(u.name)) {
+        u.depositedPP = 0;
+      }
+    }
+  }
+  if (dbState.dailyPool?.days && typeof dbState.dailyPool.days === "object") {
+    for (const day of Object.values(dbState.dailyPool.days)) {
+      if (day?.players && typeof day.players === "object") {
+        for (const [uid, p] of Object.entries(day.players)) {
+          if (p && !isValidPlayerName(p.name)) {
+            delete day.players[uid];
+          }
+        }
+      }
+    }
+  }
+}
+
 export function getUtcDateKey(nowMs = Date.now()) {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
@@ -295,7 +336,7 @@ export function calculateDailyPoolDistribution(dayObj) {
       points: Math.max(0, Math.floor(Number(p?.points) || 0)),
       firstEarnedAt: Number(p?.firstEarnedAt) || Number(p?.updatedAt) || 0
     }))
-    .filter((p) => p.points > 0);
+    .filter((p) => p.points > 0 && isValidPlayerName(p.name));
 
   list.sort((a, b) => {
     if (b.points !== a.points) return b.points - a.points;
@@ -560,7 +601,10 @@ export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source 
 
   const prev = normalizeDayPlayerRecord(day.players[uid]);
   const fallbackName = dbState.workstationUsers?.[uid]?.name;
-  const cleanName = String(name || prev.name || fallbackName || "Jogador").slice(0, 32);
+  const cleanName = String(name || prev.name || fallbackName || "").slice(0, 32);
+  if (!isValidPlayerName(cleanName)) {
+    return null;
+  }
 
   let { earnedPoints, unspentEarnedPoints, depositedPoints } = prev;
   if (source === "deposit" || source === "referral") {
