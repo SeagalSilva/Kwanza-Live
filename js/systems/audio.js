@@ -407,3 +407,11 @@ export function playPuzzleNode(mode = "all", active = true, solved = false, rese
   tone(base * 1.5, base * 1.5, 0.14, { type: "triangle", gain: 0.1, delay: 0.055 });
 }
 
+/** Mystical stone slide + chime when uncovering a secret dungeon passage. */
+export function playSecretPassage() {
+  tone(160, 82, 0.24, { type: "triangle", gain: 0.14, delay: 0 });
+  tone(392.0, 523.25, 0.16, { type: "sine", gain: 0.11, delay: 0.06 });
+  tone(587.33, 783.99, 0.18, { type: "sine", gain: 0.12, delay: 0.14 });
+  tone(1046.5, 1174.66, 0.22, { type: "triangle", gain: 0.1, delay: 0.22 });
+}
+

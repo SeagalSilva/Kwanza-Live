@@ -1,14 +1,14 @@
 // Dungeon Entrance Hall modal: multi-phase overview, 5-in-5 shortcut floor selector, and run entry/resume.
-import { S, equippedTool } from "../../state.js";
+import { S, energy, equippedTool } from "../../state.js";
 import { t, getLang } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { getToolSpec } from "../../data/tools.js";
 import { getPlayerSkillSummary } from "../../systems/skills.js";
 import { openModal, closeModal } from "../modal.js";
 import { toast } from "../toast.js";
-import { fetchDungeonState, enterDungeonRoomWithRun } from "../../world/dungeonRoom.js";
+import { fetchDungeonState, enterDungeonRoomWithRun, markDungeonModalClosed } from "../../world/dungeonRoom.js";
 
-let selectedFloorByPhase = { forest_entrance: 1, crystal_caverns: 1, ember_ruins: 1 };
+let selectedFloorByPhase = { forest_entrance: 1, crystal_caverns: 11, ember_ruins: 31 };
 
 function getPhaseIcon(phaseId) {
   if (phaseId === "crystal_caverns") return "💎";
@@ -16,10 +16,12 @@ function getPhaseIcon(phaseId) {
   return "🌲";
 }
 
-function getValidShortcutFloors(maxUnlocked, totalFloors) {
-  const valid = [1];
-  for (let f = 5; f <= Math.min(maxUnlocked, totalFloors); f += 5) {
-    valid.push(f);
+function getValidShortcutFloors(phase, maxUnlocked) {
+  const startF = Math.max(1, Number(phase.startFloor) || 1);
+  const endF = Math.max(startF, Number(phase.endFloor) || (startF + (Number(phase.totalFloors) || 10) - 1));
+  const valid = [startF];
+  for (let f = Math.ceil(startF / 5) * 5; f <= Math.min(maxUnlocked, endF); f += 5) {
+    if (f > startF && f >= 5) valid.push(f);
   }
   return valid;
 }
@@ -32,7 +34,7 @@ export function openDungeonModal({ me, exitEditFn } = {}) {
   const api = openModal({
     title: () => `🌲 ${t("place.dungeon")}`,
     events: ["lang"],
-    onClose: () => { closed = true; },
+    onClose: () => { closed = true; markDungeonModalClosed(me); },
     render(body) {
       if (loading) {
         body.innerHTML = `<div class="dun-loading">${esc(t("loading"))}</div>`;
@@ -63,14 +65,17 @@ function renderDungeonModal(body, { me, exitEditFn }) {
     const phaseName = lang === "en" ? p.nameEn : p.namePt;
     const themeLabel = lang === "en" ? p.themeLabelEn : p.themeLabelPt;
     const desc = lang === "en" ? p.descEn : p.descPt;
+    const startF = Math.max(1, Number(p.startFloor) || 1);
+    const endF = Math.max(startF, Number(p.endFloor) || (startF + (Number(p.totalFloors) || 10) - 1));
 
     if (p.comingSoon || !p.unlocked) {
+      const lockText = p.comingSoon ? t("dun.comingSoon") : t("dun.milestoneLocked", { floor: startF });
       return `
         <section class="dun-phase-card locked" aria-disabled="true">
           <div class="dun-phase-head">
             <div>
-              <h3>${esc(t("dun.phaseTitle", { n: p.number, name: phaseName }))}</h3>
-              <p class="dun-meta">${esc(themeLabel)} · ${p.totalFloors} ${esc(t("dun.floorsWord"))} · ${esc(t("dun.comingSoon"))}</p>
+              <h3>${getPhaseIcon(p.id)} ${esc(t("dun.phaseTitle", { n: p.number, name: phaseName }))}</h3>
+              <p class="dun-meta">${esc(themeLabel)} · ${esc(t("dun.phaseRange", { start: startF, end: endF, count: p.totalFloors }))} · ${esc(lockText)}</p>
             </div>
             <span class="dun-lock-ico" aria-hidden="true">🔒</span>
           </div>
@@ -79,8 +84,8 @@ function renderDungeonModal(body, { me, exitEditFn }) {
       `;
     }
 
-    const maxUnlocked = Math.max(1, Math.min(p.totalFloors, Number(p.highestFloor) || 1));
-    const validShortcuts = getValidShortcutFloors(maxUnlocked, p.totalFloors);
+    const maxUnlocked = Math.max(startF, Math.min(endF, Number(p.highestFloor) || startF));
+    const validShortcuts = getValidShortcutFloors(p, maxUnlocked);
     const prevChoice = Number(selectedFloorByPhase[p.id]);
     const chosenFloor = validShortcuts.includes(prevChoice)
       ? prevChoice
@@ -88,12 +93,12 @@ function renderDungeonModal(body, { me, exitEditFn }) {
     selectedFloorByPhase[p.id] = chosenFloor;
 
     const floorButtons = Array.from({ length: p.totalFloors }, (_, i) => {
-      const f = i + 1;
+      const f = startF + i;
       const unlocked = f <= maxUnlocked;
-      const isShortcut = f === 1 || f % 5 === 0;
+      const isShortcut = f === startF || f % 5 === 0;
       const canSelect = unlocked && isShortcut;
       const isSelected = f === chosenFloor;
-      const isBoss = f === p.totalFloors;
+      const isBoss = f === endF;
       const isFiveShortcut = f % 5 === 0 && f % 10 !== 0;
       const label = isBoss ? `${f} 👑` : isFiveShortcut ? `${f} ⬇️` : `${f}`;
       return `
@@ -115,7 +120,7 @@ function renderDungeonModal(body, { me, exitEditFn }) {
           <div>
             <h3>${getPhaseIcon(p.id)} ${esc(t("dun.phaseTitle", { n: p.number, name: phaseName }))}</h3>
             <p class="dun-meta">
-              ${esc(themeLabel)} · ${p.totalFloors} ${esc(t("dun.floorsWord"))} · ${esc(t("dun.maxUnlocked", { n: maxUnlocked, total: p.totalFloors }))} · ${esc(t("dun.clearsCount", { n: p.clears || 0 }))}
+              ${esc(themeLabel)} · ${esc(t("dun.phaseRange", { start: startF, end: endF, count: p.totalFloors }))} · ${esc(t("dun.maxUnlocked", { n: maxUnlocked, total: endF }))} · ${esc(t("dun.clearsCount", { n: p.clears || 0 }))}
             </p>
           </div>
         </div>
@@ -159,7 +164,8 @@ function renderDungeonModal(body, { me, exitEditFn }) {
   body.querySelectorAll(".dun-btn-resume").forEach((btn) => {
     btn.onclick = async () => {
       btn.disabled = true;
-      await launchRun(btn.dataset.phase, undefined, { me, exitEditFn });
+      const entered = await launchRun(btn.dataset.phase, undefined, { me, exitEditFn });
+      if (!entered && btn.isConnected) btn.disabled = false;
     };
   });
 
@@ -167,8 +173,10 @@ function renderDungeonModal(body, { me, exitEditFn }) {
     btn.onclick = async () => {
       btn.disabled = true;
       const pid = btn.dataset.phase;
-      const fl = selectedFloorByPhase[pid] || 1;
-      await launchRun(pid, fl, { me, exitEditFn });
+      const phaseObj = phases.find((x) => x.id === pid);
+      const fl = selectedFloorByPhase[pid] || phaseObj?.startFloor || 1;
+      const entered = await launchRun(pid, fl, { me, exitEditFn });
+      if (!entered && btn.isConnected) btn.disabled = false;
     };
   });
 }
@@ -178,11 +186,13 @@ async function launchRun(phaseId, startFloor, { me, exitEditFn }) {
     const curEnergy = energy().current;
     if (curEnergy < 30) {
       toast(t("dun.notEnoughEnergy"), "bad");
-      return;
+      return false;
     }
 
-    const swordSpec = getToolSpec(equippedTool("sword"), "sword");
-    const armorSpec = getToolSpec(equippedTool("armor"), "armor");
+    const swordId = equippedTool("sword");
+    const armorId = equippedTool("armor");
+    const swordSpec = getToolSpec(swordId, "sword");
+    const armorSpec = getToolSpec(armorId, "armor");
     const skills = getPlayerSkillSummary();
     const payload = {
       uid: S.uid,
@@ -192,6 +202,8 @@ async function launchRun(phaseId, startFloor, { me, exitEditFn }) {
       gearBonus: {
         swordPower: swordSpec?.power || 0,
         armorPower: armorSpec?.power || 0,
+        swordId: swordId || "",
+        armorId: armorId || "",
         maxHpBonus: skills.maxHpBonus || 0,
         attackDmgBonus: skills.attackDmgBonus || 0,
         critChancePct: skills.critChancePct || 0,
@@ -208,14 +220,16 @@ async function launchRun(phaseId, startFloor, { me, exitEditFn }) {
     const data = await res.json();
     if (!res.ok || !data.activeRun) {
       toast(data.error || t("msg.error"), "bad");
-      return;
+      return false;
     }
     S.dungeon.phases = data.phases || S.dungeon.phases;
     S.dungeon.activeRun = data.activeRun;
     S.dungeon.floorDrops = data.floorDrops || [];
     closeModal();
     enterDungeonRoomWithRun(me, data.activeRun, exitEditFn, data.floorDrops || []);
+    return true;
   } catch (_) {
     toast(t("msg.error"), "bad");
+    return false;
   }
 }

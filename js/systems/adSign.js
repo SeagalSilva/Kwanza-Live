@@ -6,6 +6,7 @@ import { S, isAdExempt } from "../state.js";
 import { t } from "../i18n.js";
 import { on } from "../bus.js";
 import { reportRewardActivity } from "./rewards.js";
+import { toast } from "../ui/toast.js";
 
 export const ADSLAB_BANNER_UNIT_ID = "unit-n271qherh";
 export const ADSLAB_BANNER_CONTAINER = "adslab-banner-unit-n271qherh";
@@ -13,11 +14,15 @@ export const ADSLAB_BANNER_SCRIPT_URL = "https://serve.adslab.me/api/banner/js";
 export const ZERADS_SIGN_CONTAINER = "ZerAds300";
 export const ZERADS_SIGN_URL = "https://zerads.com/ad/ad.php?ref=12580&width=300";
 export const ZERADS_SIGN_ADVERTISE_URL = "https://zerads.com/index.php?view=site&id=12580";
+export const BITCOTASKS_SIGN_CONTAINER = "BitcoTasks300";
+export const BITCOTASKS_SIGN_URL = "https://bitcotasks.com/banner.php?key=e5b14e02066f2235fad184dc&size=300x250";
+export const SIGN_PROVIDERS = ["adslab", "zerads", "bitcotasks"];
 export const GAME_SIGN_MIN_INTERVAL_MS = 5 * 60 * 1000;
 export const GAME_SIGN_MAX_INTERVAL_MS = 6 * 60 * 1000;
 export const GAME_SIGN_COUNTDOWN_MS = 10000;
 export const GAME_SIGN_DURATION_MS = 26000;
 export const GAME_SIGN_OSCILLATE_MS = 13000;
+export const GAME_SIGN_MIN_WAIT_MS = 15000; // 15-second minimum wait before closing
 export const TIMER_RING_CIRCUMFERENCE = 2 * Math.PI * 15; // r = 15 in index.html SVG
 
 let signCycleTimer = null;
@@ -40,6 +45,8 @@ let currentSignLabel = null;
 let currentTimerLabelKey = null;
 let currentTimerLabel = null;
 let lastHandledBroadcastId = null;
+let signLockUntil = 0;
+let signLockTimer = null;
 
 function getGameSignEl() {
   return typeof document !== "undefined" ? document.getElementById("game-ad-sign") : null;
@@ -47,6 +54,41 @@ function getGameSignEl() {
 
 function getGameTimerEl() {
   return typeof document !== "undefined" ? document.getElementById("game-ad-timer") : null;
+}
+
+export function isSignLocked() {
+  return Date.now() < signLockUntil;
+}
+
+export function getSignLockSecondsRemaining() {
+  return Math.max(0, Math.ceil((signLockUntil - Date.now()) / 1000));
+}
+
+function updateSignCloseButton() {
+  const closeBtn = typeof document !== "undefined" ? document.getElementById("game-ad-sign-close") : null;
+  if (!closeBtn) return;
+  const remainingMs = signLockUntil - Date.now();
+  if (remainingMs > 0) {
+    const sec = Math.ceil(remainingMs / 1000);
+    closeBtn.classList.add("locked");
+    closeBtn.textContent = `${sec}s`;
+    closeBtn.title = t("ad.signWaitSeconds", { sec });
+    closeBtn.setAttribute("aria-label", t("ad.signWaitSeconds", { sec }));
+  } else {
+    closeBtn.classList.remove("locked");
+    closeBtn.textContent = "✕";
+    closeBtn.title = t("ad.signDismiss");
+    closeBtn.setAttribute("aria-label", t("ad.signDismiss"));
+  }
+}
+
+function clearSignLock() {
+  if (signLockTimer) {
+    clearInterval(signLockTimer);
+    signLockTimer = null;
+  }
+  signLockUntil = 0;
+  updateSignCloseButton();
 }
 
 export function getRandomSignInterval() {
@@ -233,20 +275,33 @@ function ensureZerAds300Loaded() {
 }
 
 export function setActiveSignProvider(provider) {
-  activeSignProvider = provider === "zerads" ? "zerads" : "adslab";
+  if (provider === "bitcotasks") {
+    activeSignProvider = "bitcotasks";
+  } else if (provider === "zerads") {
+    activeSignProvider = "zerads";
+  } else {
+    activeSignProvider = "adslab";
+  }
   if (typeof document === "undefined") return activeSignProvider;
 
   const adslabEl = document.getElementById(ADSLAB_BANNER_CONTAINER);
   const zeradsEl = document.getElementById(ZERADS_SIGN_CONTAINER);
+  const bitcoEl = document.getElementById(BITCOTASKS_SIGN_CONTAINER);
 
-  if (activeSignProvider === "zerads") {
+  if (activeSignProvider === "bitcotasks") {
+    if (adslabEl?.style) adslabEl.style.display = "none";
+    if (zeradsEl?.style) zeradsEl.style.display = "none";
+    if (bitcoEl?.style) bitcoEl.style.display = "inline-block";
+  } else if (activeSignProvider === "zerads") {
     if (adslabEl?.style) adslabEl.style.display = "none";
     if (zeradsEl?.style) zeradsEl.style.display = "inline-block";
+    if (bitcoEl?.style) bitcoEl.style.display = "none";
     ensureZerAds300Loaded();
   } else {
     ensureGameBannerLoaded();
     if (adslabEl?.style) adslabEl.style.display = "flex";
     if (zeradsEl?.style) zeradsEl.style.display = "none";
+    if (bitcoEl?.style) bitcoEl.style.display = "none";
   }
   return activeSignProvider;
 }
@@ -257,6 +312,7 @@ export function getActiveSignProvider() {
 
 export function resetSignOscillation() {
   clearSignOscillateTimer();
+  clearSignLock();
   signProviderIndex = 0;
   activeSignProvider = "adslab";
   zerAds300Loaded = false;
@@ -271,14 +327,11 @@ function applySignTitleAndClose(labelOrKey = null) {
       : (labelOrKey || currentSignLabel || t("ad.signTitle"));
     titleEl.textContent = resolved;
   }
-  const closeEl = typeof document !== "undefined" ? document.getElementById("game-ad-sign-close") : null;
-  if (closeEl) {
-    closeEl.title = t("ad.signDismiss");
-    closeEl.setAttribute("aria-label", t("ad.signDismiss"));
-  }
+  updateSignCloseButton();
 }
 
 function hideSignBannerOnly() {
+  clearSignLock();
   if (signHideTimer) {
     clearTimeout(signHideTimer);
     signHideTimer = null;
@@ -309,7 +362,7 @@ export function showGameAdSign(label = null, { manual = false, labelKey = null, 
   const el = getGameSignEl();
   if (!el) return false;
 
-  const initialProvider = signProviderIndex % 2 === 0 ? "adslab" : "zerads";
+  const initialProvider = SIGN_PROVIDERS[signProviderIndex % SIGN_PROVIDERS.length];
   signProviderIndex += 1;
   setActiveSignProvider(initialProvider);
 
@@ -321,12 +374,28 @@ export function showGameAdSign(label = null, { manual = false, labelKey = null, 
       clearSignOscillateTimer();
       return;
     }
-    setActiveSignProvider(activeSignProvider === "adslab" ? "zerads" : "adslab");
+    const curIdx = SIGN_PROVIDERS.indexOf(activeSignProvider);
+    const nextIdx = (curIdx >= 0 ? curIdx + 1 : 0) % SIGN_PROVIDERS.length;
+    setActiveSignProvider(SIGN_PROVIDERS[nextIdx]);
   }, safeOscillateMs);
 
   currentSignLabelKey = labelKey || null;
   currentSignLabel = label || null;
+
+  // Initialize 15s wait lock
+  signLockUntil = Date.now() + GAME_SIGN_MIN_WAIT_MS;
   applySignTitleAndClose(label);
+
+  if (signLockTimer) clearInterval(signLockTimer);
+  signLockTimer = setInterval(() => {
+    updateSignCloseButton();
+    if (Date.now() >= signLockUntil) {
+      if (signLockTimer) {
+        clearInterval(signLockTimer);
+        signLockTimer = null;
+      }
+    }
+  }, 250);
 
   // Reset .visible so the slow CSS reveal transition plays smoothly every time
   el.classList.remove("visible");
@@ -349,7 +418,7 @@ export function showGameAdSign(label = null, { manual = false, labelKey = null, 
   if (signHideTimer) clearTimeout(signHideTimer);
   signHideTimer = setTimeout(() => {
     hideGameAdSign();
-  }, GAME_SIGN_DURATION_MS);
+  }, Math.max(GAME_SIGN_DURATION_MS, GAME_SIGN_MIN_WAIT_MS + 2000));
   return true;
 }
 
@@ -434,7 +503,14 @@ export function initGameAdSign(options = {}) {
     const closeBtn = document.getElementById("game-ad-sign-close");
     if (closeBtn && !boundButtons.has(closeBtn) && typeof closeBtn.addEventListener === "function") {
       boundButtons.add(closeBtn);
-      closeBtn.addEventListener("click", () => hideGameAdSign());
+      closeBtn.addEventListener("click", () => {
+        if (isSignLocked()) {
+          const leftSec = getSignLockSecondsRemaining();
+          toast(t("ad.mustWaitNotice", { sec: leftSec }), "warn");
+          return;
+        }
+        hideGameAdSign();
+      });
     }
     const timerCloseBtn = document.getElementById("game-ad-timer-close");
     if (timerCloseBtn && !boundButtons.has(timerCloseBtn) && typeof timerCloseBtn.addEventListener === "function") {
@@ -480,6 +556,7 @@ export function initGameAdSign(options = {}) {
     on("lang", () => {
       applySignTitleAndClose();
       applyTimerLabels();
+      updateSignCloseButton();
     });
     on("tutorial:activeChanged", (onTut) => {
       if (onTut) hideGameAdSign();

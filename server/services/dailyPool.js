@@ -12,6 +12,7 @@ export function isValidPlayerName(name) {
   if (!trimmed) return false;
   const invalids = new Set([
     "farmer",
+    "fazendeiro",
     "jogador",
     "player",
     "anon",
@@ -20,17 +21,25 @@ export function isValidPlayerName(name) {
     "unknown",
     "user",
     "anonymous",
-    "guest"
+    "guest",
+    "sem nome",
+    "semnome",
+    "no name",
+    "noname",
+    "unnamed"
   ]);
   if (invalids.has(trimmed)) return false;
   return true;
 }
 
 export function scrubInvalidPoolEntries() {
+  let dirty = false;
   if (dbState.workstationUsers && typeof dbState.workstationUsers === "object") {
-    for (const [uid, u] of Object.entries(dbState.workstationUsers)) {
-      if (u && !isValidPlayerName(u.name)) {
+    for (const u of Object.values(dbState.workstationUsers)) {
+      if (u && !isValidPlayerName(u.name) && (u.depositedPP || 0) > 0) {
         u.depositedPP = 0;
+        u.firstDepositedAt = 0;
+        dirty = true;
       }
     }
   }
@@ -40,11 +49,14 @@ export function scrubInvalidPoolEntries() {
         for (const [uid, p] of Object.entries(day.players)) {
           if (p && !isValidPlayerName(p.name)) {
             delete day.players[uid];
+            dirty = true;
           }
         }
       }
     }
   }
+  if (dirty) saveDb();
+  return dirty;
 }
 
 export function getUtcDateKey(nowMs = Date.now()) {
@@ -560,7 +572,7 @@ function normalizeDayPlayerRecord(prev) {
 function reconcilePrePatchWorkstationDepositsToday(uid, nowMs = Date.now()) {
   if (!uid) return;
   const wsUser = dbState.workstationUsers?.[uid];
-  if (!wsUser) return;
+  if (!wsUser || !isValidPlayerName(wsUser.name)) return;
 
   const todayUtc = getUtcDateKey(nowMs);
   const day = dbState.dailyPool?.days?.[todayUtc];
@@ -590,21 +602,32 @@ export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source 
   const amt = Math.floor(Number(points) || 0);
   if (!uid || amt <= 0) return null;
 
-  ensureWorkstationUserRecord(String(uid));
-  settlePastDailyPools(nowMs);
+  const uidKey = String(uid);
+  const explicitName = typeof name === "string" ? name.trim().slice(0, 32) : "";
+  if (explicitName && !isValidPlayerName(explicitName)) {
+    return null;
+  }
+
   const todayUtc = getUtcDateKey(nowMs);
+  const existingDayName = dbState.dailyPool?.days?.[todayUtc]?.players?.[uidKey]?.name;
+  const existingWsName = dbState.workstationUsers?.[uidKey]?.name;
+  const cleanName = [explicitName, existingDayName, existingWsName]
+    .map((n) => (typeof n === "string" ? n.trim().slice(0, 32) : ""))
+    .find((n) => isValidPlayerName(n));
+
+  if (!cleanName) {
+    return null;
+  }
+
+  ensureWorkstationUserRecord(uidKey);
+  settlePastDailyPools(nowMs);
   if (!dbState.dailyPool.days[todayUtc]) {
     dbState.dailyPool.days[todayUtc] = { settled: false, players: {} };
   }
   const day = dbState.dailyPool.days[todayUtc];
   if (!day.players) day.players = {};
 
-  const prev = normalizeDayPlayerRecord(day.players[uid]);
-  const fallbackName = dbState.workstationUsers?.[uid]?.name;
-  const cleanName = String(name || prev.name || fallbackName || "").slice(0, 32);
-  if (!isValidPlayerName(cleanName)) {
-    return null;
-  }
+  const prev = normalizeDayPlayerRecord(day.players[uidKey]);
 
   let { earnedPoints, unspentEarnedPoints, depositedPoints } = prev;
   if (source === "deposit" || source === "referral") {
@@ -618,7 +641,7 @@ export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source 
 
   const totalPoints = depositedPoints + unspentEarnedPoints;
 
-  day.players[uid] = {
+  day.players[uidKey] = {
     name: cleanName,
     points: totalPoints,
     earnedPoints,
@@ -627,24 +650,25 @@ export function recordDailyPoints(uid, name, points, nowMs = Date.now(), source 
     firstEarnedAt: prev.firstEarnedAt || nowMs,
     updatedAt: nowMs
   };
-  if (dbState.workstationUsers?.[uid] && cleanName !== "Jogador") {
-    dbState.workstationUsers[uid].name = cleanName;
+  if (dbState.workstationUsers?.[uidKey]) {
+    dbState.workstationUsers[uidKey].name = cleanName;
   }
 
   saveDb();
 
   if (source !== "referral" && !options?.skipReferralBonus) {
-    const bonus = consumeReferralPoolBonus(String(uid), "daily", amt, nowMs, source);
+    const bonus = consumeReferralPoolBonus(uidKey, "daily", amt, nowMs, source);
     if (bonus && bonus.integerBonus > 0 && bonus.referrerUid) {
       recordDailyPoints(bonus.referrerUid, bonus.referrerName, bonus.integerBonus, nowMs, "referral", { skipReferralBonus: true });
     }
   }
 
-  return day.players[uid];
+  return day.players[uidKey];
 }
 
 export function getDailyPoolView(uid, nowMs = Date.now(), knownClaimedDates = null) {
   settlePastDailyPools(nowMs);
+  scrubInvalidPoolEntries();
   if (uid && knownClaimedDates) {
     reconcileClientClaimedDailyDates(uid, knownClaimedDates);
   }

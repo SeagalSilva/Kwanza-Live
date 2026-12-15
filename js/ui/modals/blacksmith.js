@@ -19,6 +19,7 @@ import {
   countOwnedBaseItem,
   listOwnedPartVariants,
   listOwnedToolVariants,
+  getToolMaxDurability,
   parsePartId
 } from "../../data/tools.js";
 import {
@@ -342,9 +343,9 @@ export function openBlacksmithAssembleModal(opts = {}) {
   openModal({
     icon: () => svgUiIcon("anvil"),
     title: () => t("smith.stationAssemble"),
-    events: ["save", "lang", "marketConfig"],
+    events: ["save", "lang", "marketConfig", "durability"],
     shouldRepaint: (evt) => {
-      if (evt === "save") cachedDurabilityMap = null;
+      if (evt === "save" || evt === "durability") cachedDurabilityMap = null;
       return evt === "lang" || mode === "list" || mode === "repair";
     },
     async render(body, api) {
@@ -503,9 +504,10 @@ export function openBlacksmithAssembleModal(opts = {}) {
 
       if (mode === "repair") {
         const seq = ++repairRenderSeq;
+        const ownedTools = listOwnedToolVariants(invMap);
         if (cachedDurabilityMap === null) {
           if (!durabilityPromise) {
-            durabilityPromise = fetchToolDurabilityMap()
+            durabilityPromise = fetchToolDurabilityMap(ownedTools.map((o) => o.itemId))
               .catch(() => ({}))
               .then((fetched) => {
                 cachedDurabilityMap = fetched || {};
@@ -518,7 +520,6 @@ export function openBlacksmithAssembleModal(opts = {}) {
         }
 
         const durMap = cachedDurabilityMap || {};
-        const ownedTools = listOwnedToolVariants(invMap);
 
         body.innerHTML = `
           <div class="balance" style="justify-content:space-between; flex-wrap:wrap;">
@@ -539,9 +540,10 @@ export function openBlacksmithAssembleModal(opts = {}) {
             ? `<p class="muted" style="padding:14px 4px; text-align:center;">${esc(t("smith.repairNoTools"))}</p>`
             : ownedTools.map(({ itemId, qty, spec }) => {
                 const rar = RARITIES[spec.rarity] || RARITIES.common;
-                const cls = TOOL_CLASSES[spec.itemClass] || TOOL_CLASSES.C;
-                const dur = durMap[itemId] || { current: 100, max: 100, broken: false };
-                const pct = Math.max(0, Math.min(100, Math.round((dur.current / (dur.max || 100)) * 100)));
+                const cls = TOOL_CLASSES[spec.itemClass] || TOOL_CLASSES.F;
+                const maxDur = getToolMaxDurability(itemId);
+                const dur = durMap[itemId] || { current: maxDur, max: maxDur, broken: false };
+                const pct = Math.max(0, Math.min(100, Math.round((dur.current / (dur.max || maxDur)) * 100)));
                 const isFull = dur.current >= dur.max;
                 const barColor = dur.broken ? "#ef4444" : pct < 30 ? "#f59e0b" : "#22c55e";
                 const calc = calcToolRepairCost(itemId);
@@ -731,7 +733,7 @@ export function openBlacksmithAssembleModal(opts = {}) {
             </div>
           </div>`;
 
-        const cursorEl = body.querySelector("#mg-cursor");
+        let cursorEl = body.querySelector("#mg-cursor");
         const roundEl = body.querySelector("#mg-round");
         const trackEl = body.querySelector("#mg-track");
         const strikeBtn = body.querySelector("#mg-strike");
@@ -774,6 +776,7 @@ export function openBlacksmithAssembleModal(opts = {}) {
             if (trackEl) {
               const nextTarget = targets[hits.length];
               trackEl.innerHTML = `${renderTrackZone(nextTarget)}<div class="mg-cursor" id="mg-cursor" style="left:${cursor}%;"></div>`;
+              cursorEl = body.querySelector("#mg-cursor");
             }
             return;
           }
@@ -792,7 +795,7 @@ export function openBlacksmithAssembleModal(opts = {}) {
           if (res?.ok) {
             lastResult = res;
             equippedImmediate = false;
-            mode = "result";
+            mode = "assembly_anim";
           } else {
             mode = "list";
           }
@@ -821,26 +824,64 @@ export function openBlacksmithAssembleModal(opts = {}) {
         return;
       }
 
+      if (mode === "assembly_anim" && lastResult) {
+        const spec = lastResult.spec;
+        body.innerHTML = `
+          <div class="mg-card assemble-theme" style="text-align:center; padding:24px 16px;">
+            <div style="font-size:52px; animation: cas-reel-land .6s ease infinite alternate; margin-bottom:10px;">⚒️🔥✨</div>
+            <h3 style="color:var(--gold); font-size:18px; margin-bottom:6px;">A montar ${esc(t(spec.i18nKey))}...</h3>
+            <p class="muted" style="font-size:13px; margin-bottom:16px;">O Mestre Ferreiro está a alinhar as peças, fundir juntas e temperar o fio no calor da forja...</p>
+            <div class="ad-progress-bar" style="margin-bottom:16px; height:8px;">
+              <div class="ad-progress-fill" id="assembly-progress" style="width:100%; transition: width 2s linear;"></div>
+            </div>
+            <button class="btn gold big" id="skip-anim" type="button" style="width:100%;">✨ Ver Representação Interativa do Resultado</button>
+          </div>`;
+
+        setTimeout(() => {
+          if (mode === "assembly_anim" && body.isConnected) {
+            mode = "result";
+            api.repaint();
+          }
+        }, 2000);
+
+        body.onclick = (e) => {
+          if (e.target.closest("#skip-anim")) {
+            mode = "result";
+            api.repaint();
+          }
+        };
+        return;
+      }
+
       if (mode === "result" && lastResult) {
         const rar = RARITIES[lastResult.rarity] || RARITIES.common;
-        const cls = TOOL_CLASSES[lastResult.itemClass] || TOOL_CLASSES.C;
+        const cls = TOOL_CLASSES[lastResult.itemClass] || TOOL_CLASSES.F;
         const spec = lastResult.spec;
         const alreadyEq = equippedImmediate || equippedTool(spec.category) === lastResult.variantId;
         body.innerHTML = `
           <div class="mg-result-card" style="border-color:${rar.border}; background:${rar.bg};">
-            <span class="ico-lg">${itemIcon(lastResult.variantId)}</span>
-            <h3 style="color:${rar.color};">${esc(itemName(lastResult.variantId))}</h3>
-            <div class="mg-result-meta">
-              <span>✨ ${esc(t("smith.rarityLabel"))}: <b style="color:${rar.color};">${esc(t(rar.i18nKey))}</b></span>
-              <span>🏅 ${esc(t("smith.classLabel"))}: <b style="color:${cls.color};">${esc(lastResult.itemClass)} (${esc(t(cls.i18nKey))})</b></span>
+            <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+              <span class="ico-lg" style="font-size:38px;">${itemIcon(lastResult.variantId)}</span>
+              <div style="text-align:left; flex:1;">
+                <h3 style="color:${rar.color}; margin:0; font-size:16px;">${esc(itemName(lastResult.variantId))}</h3>
+                <small style="color:var(--mut);">ID: ${esc(lastResult.variantId)}</small>
+              </div>
             </div>
-            <div class="mg-result-meta" style="font-size:12px;">
-              <span>🎯 ${esc(t("smith.mgPrecisionLabel"))}: <b>${lastResult.classRoll.minigameScore}%</b></span>
-              <span>🍀 +${lastResult.classRoll.luckBonus}</span>
-              <span>⚒️ +${lastResult.classRoll.skillBonus}</span>
-              <span>⭐ +${lastResult.gainedXp} XP</span>
+            <div class="mg-result-meta" style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-bottom:10px;">
+              <span style="background:rgba(0,0,0,0.3); padding:6px 8px; border-radius:8px;">✨ ${esc(t("smith.rarityLabel"))}: <b style="color:${rar.color};">${esc(t(rar.i18nKey))}</b></span>
+              <span style="background:rgba(0,0,0,0.3); padding:6px 8px; border-radius:8px;">🏅 ${esc(t("smith.classLabel"))}: <b style="color:${cls.color};">${esc(lastResult.itemClass)} (${esc(t(cls.i18nKey))})</b></span>
+              <span style="background:rgba(0,0,0,0.3); padding:6px 8px; border-radius:8px;">🎯 ${esc(t("smith.mgPrecisionLabel"))}: <b>${lastResult.classRoll.minigameScore}%</b></span>
+              <span style="background:rgba(0,0,0,0.3); padding:6px 8px; border-radius:8px;">⭐ +${lastResult.gainedXp} XP</span>
             </div>
-            <p class="mg-result-stats">${esc(t("smith.statsLine", { power: spec.power, save: spec.energySave, bonus: spec.lootBonusPct }))}</p>
+            <div class="mg-result-stats" style="background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:12px; font-size:13px; text-align:left;">
+              <div style="font-weight:700; color:var(--gold); margin-bottom:4px;">📊 Atributos e Desempenho:</div>
+              <div>${esc(t("smith.statsLine", { power: spec.power, save: spec.energySave, bonus: spec.lootBonusPct }))}</div>
+              <div style="color:var(--mut); font-size:11.5px; margin-top:2px;">Durabilidade Máxima: ${getToolMaxDurability(lastResult.variantId)} pontos</div>
+            </div>
+            <div style="margin-bottom:12px;">
+              <button class="btn alt small" id="res-test" type="button" style="width:100%;">🔍 Inspecionar & Testar Qualidade</button>
+              <div id="test-feedback" style="display:none; margin-top:6px; padding:8px; background:rgba(89,209,122,0.12); border:1px solid var(--ok); border-radius:8px; font-size:12px; color:var(--ok); text-align:center;"></div>
+            </div>
             <div class="mg-actions">
               <button class="btn alt" id="res-back" type="button">${esc(t("smith.backToList"))}</button>
               <button class="btn gold big grow" id="res-equip" type="button" ${alreadyEq ? "disabled" : ""}>
@@ -851,12 +892,22 @@ export function openBlacksmithAssembleModal(opts = {}) {
 
         body.onclick = async (e) => {
           if (e.target.closest("#res-back")) { mode = "list"; api.repaint(); return; }
+          if (e.target.closest("#res-test")) {
+            const feed = body.querySelector("#test-feedback");
+            if (feed) {
+              feed.style.display = "block";
+              feed.textContent = `✨ Teste de dureza concluído! O item atingiu classe ${lastResult.itemClass} com estabilidade estrutural perfeita.`;
+              playAnvilForge();
+            }
+            return;
+          }
           const eqBtn = e.target.closest("#res-equip");
           if (eqBtn && !eqBtn.disabled) {
             eqBtn.disabled = true;
             const ok = await equipTool(lastResult.variantId);
             if (ok) {
               equippedImmediate = true;
+              toast(t("smith.equippedSuccess", { tool: t(spec.i18nKey) }), "good");
               api.repaint();
             } else if (eqBtn.isConnected) {
               eqBtn.disabled = false;
@@ -916,6 +967,7 @@ export function openBlacksmithAssembleModal(opts = {}) {
               <span class="ico-lg">${itemIcon(id)}</span>
               <div class="grow">
                 <b>${esc(t(spec.i18nKey))}</b>
+                <span class="qty" style="margin-left:6px; color:${RARITIES.common.color};">${esc(t("rarity.common"))} · ${esc(t("smith.classShort", { cls: "F" }))}</span>
                 <small>${esc(t("smith.statsLine", { power: spec.power, save: spec.energySave, bonus: spec.lootBonusPct }))}</small>
               </div>
               <div class="btns">

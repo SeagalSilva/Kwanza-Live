@@ -2,9 +2,12 @@ import { Router } from "express";
 import { dbState, saveDb } from "../db.js";
 import { recordDailyPoints } from "../services/dailyPool.js";
 import { resolveOptionalFirebaseUid, persistUserPoolToFirebase } from "../services/firebasePoolSync.js";
+import { atomicAdjustUserCurrency } from "../services/firebaseWallet.js";
 import {
+  TOTAL_DUNGEON_FLOORS,
   DUNGEON_PHASES,
   getPhaseConfig,
+  getPhaseForGlobalFloor,
   getFloorTemplate,
   getFloorLayout,
   getFloorPuzzleState,
@@ -14,6 +17,7 @@ import {
   isValidStartShortcutFloor,
   rollEnemyDrop,
   rollChestLoot,
+  rollSecretChestLoot,
   createEmptyBag,
   addLootToBag,
   hasBagLoot,
@@ -21,6 +25,7 @@ import {
 } from "../dungeonData.js";
 import { getToolDurability, consumeToolDurability } from "../services/durability.js";
 import { recordMissionProgress } from "../services/missionsService.js";
+import { getConsumableSpec } from "../../js/data/consumables.js";
 
 const router = Router();
 const DROP_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
@@ -40,6 +45,21 @@ function parseGearBonus(raw) {
   };
 }
 
+function getEffectiveGearForDurability(uid, gear) {
+  const out = { ...gear };
+  let swordDur = null;
+  let armorDur = null;
+  if (out.swordId) {
+    swordDur = getToolDurability(uid, out.swordId);
+    if (swordDur.broken) out.swordPower = 0;
+  }
+  if (out.armorId) {
+    armorDur = getToolDurability(uid, out.armorId);
+    if (armorDur.broken) out.armorPower = 0;
+  }
+  return { gear: out, swordDur, armorDur };
+}
+
 function pruneDrops(now = Date.now()) {
   if (!Array.isArray(dbState.dungeonDrops)) dbState.dungeonDrops = [];
   const before = dbState.dungeonDrops.length;
@@ -51,9 +71,52 @@ function pruneDrops(now = Date.now()) {
 
 function getDropsForFloor(phaseId, floor, now = Date.now()) {
   pruneDrops(now);
+  const fNum = Number(floor);
   return dbState.dungeonDrops.filter(
-    (d) => d.phaseId === phaseId && Number(d.floor) === Number(floor)
+    (d) => Number(d.floor) === fNum && (!phaseId || d.phaseId === phaseId || getPhaseForGlobalFloor(fNum).id === d.phaseId)
   );
+}
+
+function syncLegacyPhaseProgress(user) {
+  const globalHigh = Math.max(1, Math.min(TOTAL_DUNGEON_FLOORS, Math.floor(Number(user.highestFloor) || 1)));
+  user.highestFloor = globalHigh;
+
+  const set = new Set();
+  for (const f of user.completedFloors || []) {
+    const n = Math.floor(Number(f));
+    if (Number.isFinite(n) && n >= 1 && n <= TOTAL_DUNGEON_FLOORS) set.add(n);
+  }
+  for (const arr of Object.values(user.completedFloorsByPhase || {})) {
+    if (!Array.isArray(arr)) continue;
+    for (const f of arr) {
+      const n = Math.floor(Number(f));
+      if (Number.isFinite(n) && n >= 1 && n <= TOTAL_DUNGEON_FLOORS) set.add(n);
+    }
+  }
+  user.completedFloors = [...set].sort((a, b) => a - b);
+
+  if (!user.highestFloorByPhase || typeof user.highestFloorByPhase !== "object") {
+    user.highestFloorByPhase = {};
+  }
+  if (!user.completedFloorsByPhase || typeof user.completedFloorsByPhase !== "object") {
+    user.completedFloorsByPhase = {};
+  }
+  if (!user.clearsByPhase || typeof user.clearsByPhase !== "object") {
+    user.clearsByPhase = {};
+  }
+
+  for (const p of DUNGEON_PHASES) {
+    if (typeof user.clearsByPhase[p.id] !== "number") user.clearsByPhase[p.id] = 0;
+    const prevPhase = p.number > 1 ? DUNGEON_PHASES.find((x) => x.number === p.number - 1) : null;
+    const unlocked = p.number === 1 || globalHigh >= p.startFloor || (prevPhase && (user.clearsByPhase[prevPhase.id] || 0) >= 1);
+    if (unlocked) {
+      const phaseHigh = Math.max(p.startFloor, Math.min(p.endFloor, globalHigh));
+      user.highestFloorByPhase[p.id] = Math.max(phaseHigh, Number(user.highestFloorByPhase[p.id]) || p.startFloor);
+    } else {
+      user.highestFloorByPhase[p.id] = 0;
+    }
+    user.completedFloorsByPhase[p.id] = user.completedFloors.filter((f) => f >= p.startFloor && f <= p.endFloor);
+  }
 }
 
 function getOrCreateUser(uid, name = "Jogador") {
@@ -61,14 +124,16 @@ function getOrCreateUser(uid, name = "Jogador") {
     dbState.dungeonUsers = {};
   }
   const key = String(uid);
-  const unlockedIds = DUNGEON_PHASES.filter((p) => p.unlockedByDefault && !p.comingSoon).map((p) => p.id);
   if (!dbState.dungeonUsers[key]) {
     dbState.dungeonUsers[key] = {
       uid: key,
       name: String(name || "Jogador"),
-      highestFloorByPhase: {},
-      clearsByPhase: {},
-      completedFloorsByPhase: {},
+      highestFloor: 1,
+      completedFloors: [],
+      highestFloorByPhase: { forest_entrance: 1 },
+      clearsByPhase: { forest_entrance: 0, crystal_caverns: 0, ember_ruins: 0 },
+      completedFloorsByPhase: { forest_entrance: [], crystal_caverns: [], ember_ruins: [] },
+      claimedSecrets: { floor20_silver: false },
       totalKills: 0,
       totalChests: 0,
       totalDeaths: 0,
@@ -86,65 +151,136 @@ function getOrCreateUser(uid, name = "Jogador") {
   if (!u.completedFloorsByPhase || typeof u.completedFloorsByPhase !== "object") {
     u.completedFloorsByPhase = {};
   }
-  for (const pid of unlockedIds) {
-    if (!u.highestFloorByPhase[pid]) u.highestFloorByPhase[pid] = 1;
-    if (typeof u.clearsByPhase[pid] !== "number") u.clearsByPhase[pid] = 0;
-    if (!Array.isArray(u.completedFloorsByPhase[pid])) u.completedFloorsByPhase[pid] = [];
+  if (!u.claimedSecrets || typeof u.claimedSecrets !== "object") {
+    u.claimedSecrets = { floor20_silver: false };
   }
+  if (typeof u.claimedSecrets.floor20_silver !== "boolean") {
+    u.claimedSecrets.floor20_silver = false;
+  }
+
+  // Migrate legacy highestFloorByPhase -> global highestFloor if needed
+  const legacyMax = Math.max(
+    1,
+    Number(u.highestFloor) || 1,
+    Number(u.highestFloorByPhase.forest_entrance) || 1,
+    Number(u.highestFloorByPhase.crystal_caverns) || 0,
+    Number(u.highestFloorByPhase.ember_ruins) || 0,
+    (u.clearsByPhase.forest_entrance || 0) >= 1 ? 11 : 1,
+    (u.clearsByPhase.crystal_caverns || 0) >= 1 ? 31 : 1
+  );
+  u.highestFloor = Math.min(TOTAL_DUNGEON_FLOORS, legacyMax);
+  if (!Array.isArray(u.completedFloors)) {
+    u.completedFloors = [];
+  }
+  syncLegacyPhaseProgress(u);
+
   if (name && typeof name === "string" && name.trim()) {
     u.name = name.trim();
   }
   return u;
 }
 
-function markFloorCompleted(user, phaseId, floorNum) {
-  if (!user.completedFloorsByPhase || typeof user.completedFloorsByPhase !== "object") {
-    user.completedFloorsByPhase = {};
-  }
-  const arr = Array.isArray(user.completedFloorsByPhase[phaseId])
-    ? user.completedFloorsByPhase[phaseId]
-    : [];
-  const f = Math.floor(Number(floorNum));
-  if (Number.isFinite(f) && f >= 1 && !arr.includes(f)) {
-    arr.push(f);
-    arr.sort((a, b) => a - b);
-  }
-  user.completedFloorsByPhase[phaseId] = arr;
+function getEffectiveHighestFloor(user) {
+  let maxF = Math.max(
+    1,
+    Number(user?.highestFloor) || 1,
+    Number(user?.highestFloorByPhase?.forest_entrance) || 1,
+    Number(user?.highestFloorByPhase?.crystal_caverns) || 0,
+    Number(user?.highestFloorByPhase?.ember_ruins) || 0
+  );
+  if ((user?.clearsByPhase?.forest_entrance || 0) >= 1) maxF = Math.max(maxF, 11);
+  if ((user?.clearsByPhase?.crystal_caverns || 0) >= 1) maxF = Math.max(maxF, 31);
+  if ((user?.clearsByPhase?.ember_ruins || 0) >= 1) maxF = TOTAL_DUNGEON_FLOORS;
+  return Math.min(TOTAL_DUNGEON_FLOORS, maxF);
 }
 
-export function canUseUpwardTenShortcut(user, phaseId, floorNum) {
+function isPhaseUnlocked(user, phase) {
+  if (!phase || phase.comingSoon) return false;
+  if (phase.number === 1) return true;
+  const high = getEffectiveHighestFloor(user);
+  if (high >= phase.startFloor) return true;
+  const prevPhase = DUNGEON_PHASES.find((p) => p.number === phase.number - 1);
+  return Boolean(prevPhase && (user?.clearsByPhase?.[prevPhase.id] || 0) >= 1);
+}
+
+function markFloorCompleted(user, floorNum) {
+  if (!Array.isArray(user.completedFloors)) user.completedFloors = [];
   const f = Math.floor(Number(floorNum));
-  if (!Number.isFinite(f) || f < 10 || f % 10 !== 0) return false;
-  const clears = Number(user?.clearsByPhase?.[phaseId]) || 0;
+  if (Number.isFinite(f) && f >= 1 && f <= TOTAL_DUNGEON_FLOORS && !user.completedFloors.includes(f)) {
+    user.completedFloors.push(f);
+    user.completedFloors.sort((a, b) => a - b);
+  }
+  syncLegacyPhaseProgress(user);
+}
+
+export function canUseUpwardTenShortcut(user, phaseIdOrFloor, maybeFloorNum = undefined) {
+  const raw = maybeFloorNum !== undefined ? maybeFloorNum : phaseIdOrFloor;
+  const f = Math.floor(Number(raw));
+  if (!Number.isFinite(f) || f < 10 || f % 10 !== 0 || f > TOTAL_DUNGEON_FLOORS) return false;
+
+  const phase = getPhaseForGlobalFloor(f);
+  const clears = Number(user?.clearsByPhase?.[phase?.id]) || 0;
   if (clears >= 1) return true;
-  const completed = new Set(user?.completedFloorsByPhase?.[phaseId] || []);
+  if (getEffectiveHighestFloor(user) > f) return true;
+
+  const completed = new Set([
+    ...(user?.completedFloors || []),
+    ...(user?.completedFloorsByPhase?.[phase?.id] || [])
+  ]);
   for (let i = Math.max(1, f - 9); i <= f; i++) {
     if (!completed.has(i)) return false;
   }
   return true;
 }
 
-export function canUseDownwardFiveShortcut(user, phaseId, floorNum) {
-  const f = Math.floor(Number(floorNum));
+export function canUseDownwardFiveShortcut(user, phaseIdOrFloor, maybeFloorNum = undefined) {
+  const raw = maybeFloorNum !== undefined ? maybeFloorNum : phaseIdOrFloor;
+  const f = Math.floor(Number(raw));
   if (!Number.isFinite(f) || f < 5 || f % 5 !== 0 || f % 10 === 0) return false;
-  const phase = getPhaseConfig(phaseId);
-  const totalFloors = phase ? phase.totalFloors : 10;
-  if (f + 5 > totalFloors) return false;
-  const maxUnlocked = Math.max(1, Number(user?.highestFloorByPhase?.[phaseId]) || 1);
+  if (f + 5 > TOTAL_DUNGEON_FLOORS) return false;
+  const maxUnlocked = getEffectiveHighestFloor(user);
   return maxUnlocked >= f + 5;
 }
 
 function decorateRunShortcutFlags(user, run) {
   if (!run) return null;
+  const f = Math.max(1, Math.min(TOTAL_DUNGEON_FLOORS, Math.floor(Number(run.floor) || 1)));
+  const phase = getPhaseForGlobalFloor(f);
+  run.phaseId = phase.id;
+  run.phaseNumber = phase.number;
+  run.phaseNamePt = phase.namePt;
+  run.phaseNameEn = phase.nameEn;
+  run.phaseStartFloor = phase.startFloor;
+  run.phaseEndFloor = phase.endFloor;
+  run.phaseTotalFloors = phase.totalFloors;
+  run.nextPhaseId = phase.nextPhaseId || null;
+  run.totalFloors = TOTAL_DUNGEON_FLOORS;
+  run.isBossFloor = f === phase.endFloor;
+  run.isFinalDungeonFloor = f === TOTAL_DUNGEON_FLOORS;
+
   if (!run.layout) {
-    run.layout = getFloorLayout(run.phaseId, run.floor);
+    run.layout = getFloorLayout(phase.id, f);
   }
   if (run.puzzle === undefined) {
-    run.puzzle = getFloorPuzzleState(run.phaseId, run.floor);
+    run.puzzle = getFloorPuzzleState(phase.id, f);
   }
   run.puzzleSolved = run.puzzle ? Boolean(run.puzzle.solved) : true;
+  if (run.secret === undefined) {
+    const tpl = getFloorTemplate(phase.id, f);
+    run.secret = tpl?.secret
+      ? {
+          wall: { ...tpl.secret.wall },
+          chest: { ...tpl.secret.chest },
+          roomTiles: (tpl.secret.roomTiles || []).map((rt) => ({ ...rt })),
+          isFloor20Silver: Boolean(tpl.secret.isFloor20Silver),
+          opened: false,
+          chestOpened: false,
+          loot: null
+        }
+      : null;
+  }
   if (!run.difficultyType) {
-    const tpl = getFloorTemplate(run.phaseId, run.floor);
+    const tpl = getFloorTemplate(phase.id, f);
     run.difficultyType = tpl?.difficultyType || run.layout?.difficultyType || "standard";
   }
   if (!run.floorStates || typeof run.floorStates !== "object") {
@@ -163,34 +299,36 @@ function decorateRunShortcutFlags(user, run) {
     if (e.attackWidth == null && spec.attackWidth != null) e.attackWidth = spec.attackWidth;
     if (e.attackArcDeg == null && spec.attackArcDeg != null) e.attackArcDeg = spec.attackArcDeg;
   }
-  const f = Number(run.floor) || 1;
+
   run.shortcut = null;
-  if (f % 5 === 0 && f % 10 !== 0) {
+  if (f % 5 === 0 && f % 10 !== 0 && f + 5 <= TOTAL_DUNGEON_FLOORS) {
     run.shortcut = {
       direction: "down",
       targetFloor: f + 5,
-      unlocked: canUseDownwardFiveShortcut(user, run.phaseId, f)
+      unlocked: canUseDownwardFiveShortcut(user, phase.id, f)
     };
   } else if (f % 10 === 0) {
     const targetFloor = Math.max(0, f - 10);
     run.shortcut = {
       direction: "up",
       targetFloor,
-      unlocked: canUseUpwardTenShortcut(user, run.phaseId, f)
+      unlocked: canUseUpwardTenShortcut(user, phase.id, f)
     };
   }
   return run;
 }
 
 function serializePhases(user) {
+  const high = user ? getEffectiveHighestFloor(user) : 1;
+  const completedAll = new Set(user?.completedFloors || []);
   return DUNGEON_PHASES.map((p) => {
-    const unlocked = !!p.unlockedByDefault && !p.comingSoon;
+    const unlocked = user ? isPhaseUnlocked(user, p) : p.number === 1;
     const highestFloor = unlocked
-      ? Math.max(1, Math.min(p.totalFloors, Number(user?.highestFloorByPhase?.[p.id]) || 1))
+      ? Math.max(p.startFloor, Math.min(p.endFloor, high))
       : 0;
     const clears = Number(user?.clearsByPhase?.[p.id]) || 0;
     const completedFloors = unlocked
-      ? [...(user?.completedFloorsByPhase?.[p.id] || [])]
+      ? [...completedAll].filter((f) => f >= p.startFloor && f <= p.endFloor).sort((a, b) => a - b)
       : [];
     return {
       ...p,
@@ -213,36 +351,46 @@ function saveCurrentFloorSnapshot(run) {
     cleared: !!run.cleared || (Array.isArray(run.enemies) && run.enemies.every((e) => e.hp <= 0)),
     chest: run.chest ? JSON.parse(JSON.stringify(run.chest)) : null,
     springUsed: !!run.springUsed,
-    puzzle: run.puzzle ? JSON.parse(JSON.stringify(run.puzzle)) : null
+    puzzle: run.puzzle ? JSON.parse(JSON.stringify(run.puzzle)) : null,
+    secret: run.secret ? JSON.parse(JSON.stringify(run.secret)) : null
   };
 }
 
 function transitionRunToFloor(user, run, targetFloor, { healOnAdvance = 0, now = Date.now() } = {}) {
   saveCurrentFloorSnapshot(run);
   const floorStates = run.floorStates || {};
-  const phase = getPhaseConfig(run.phaseId);
-  const maxFloors = phase ? phase.totalFloors : 10;
-  const clampedTarget = Math.max(1, Math.min(maxFloors, Math.floor(Number(targetFloor) || 1)));
-  const template = getFloorTemplate(run.phaseId, clampedTarget);
-  const gear = parseGearBonus(run.gearBonus);
+  const clampedTarget = Math.max(1, Math.min(TOTAL_DUNGEON_FLOORS, Math.floor(Number(targetFloor) || 1)));
+  const targetPhase = getPhaseForGlobalFloor(clampedTarget);
+  const template = getFloorTemplate(targetPhase.id, clampedTarget);
+  const { gear } = getEffectiveGearForDurability(user.uid, parseGearBonus(run.gearBonus));
 
   const saved = floorStates[String(clampedTarget)];
   let nextEnemies;
   let nextCleared = false;
   let nextChest;
   let nextSpringUsed = false;
-  let nextPuzzle = getFloorPuzzleState(run.phaseId, clampedTarget);
+  let nextPuzzle = getFloorPuzzleState(targetPhase.id, clampedTarget);
+  let nextSecret = template.secret
+    ? {
+        wall: { ...template.secret.wall },
+        chest: { ...template.secret.chest },
+        roomTiles: (template.secret.roomTiles || []).map((rt) => ({ ...rt })),
+        isFloor20Silver: Boolean(template.secret.isFloor20Silver),
+        opened: false,
+        chestOpened: false,
+        loot: null
+      }
+    : null;
   let respawned = false;
 
   if (saved) {
     const allDead = !!saved.cleared || (Array.isArray(saved.enemies) && saved.enemies.length > 0 && saved.enemies.every((e) => e.hp <= 0));
     if (allDead) {
-      // Returning to an annihilated floor respawns monsters
-      nextEnemies = buildFloorEnemies(run.phaseId, clampedTarget);
+      nextEnemies = buildFloorEnemies(targetPhase.id, clampedTarget);
       nextCleared = false;
       respawned = true;
     } else {
-      nextEnemies = JSON.parse(JSON.stringify(saved.enemies || buildFloorEnemies(run.phaseId, clampedTarget)));
+      nextEnemies = JSON.parse(JSON.stringify(saved.enemies || buildFloorEnemies(targetPhase.id, clampedTarget)));
       nextCleared = false;
     }
     const chestPos = template.chest || { x: 14, y: 3.4 };
@@ -253,13 +401,17 @@ function transitionRunToFloor(user, run, targetFloor, { healOnAdvance = 0, now =
     if (saved.puzzle) {
       nextPuzzle = JSON.parse(JSON.stringify(saved.puzzle));
     }
+    if (saved.secret) {
+      nextSecret = JSON.parse(JSON.stringify(saved.secret));
+    }
   } else {
-    const fresh = buildFloorRunState(run.phaseId, clampedTarget, run.bag);
+    const fresh = buildFloorRunState(targetPhase.id, clampedTarget, run.bag);
     nextEnemies = fresh.enemies;
     nextChest = fresh.chest;
     nextSpringUsed = false;
     nextCleared = false;
     nextPuzzle = fresh.puzzle;
+    nextSecret = fresh.secret;
   }
 
   const baseMaxHp = 120 + gear.maxHpBonus + gear.armorPower * 8;
@@ -268,20 +420,26 @@ function transitionRunToFloor(user, run, targetFloor, { healOnAdvance = 0, now =
     : Math.min(baseMaxHp, run.hp || baseMaxHp);
 
   const nextRun = {
-    phaseId: run.phaseId,
-    phaseNumber: run.phaseNumber,
-    phaseNamePt: run.phaseNamePt,
-    phaseNameEn: run.phaseNameEn,
-    theme: run.theme,
-    totalFloors: maxFloors,
+    phaseId: targetPhase.id,
+    phaseNumber: targetPhase.number,
+    phaseNamePt: targetPhase.namePt,
+    phaseNameEn: targetPhase.nameEn,
+    phaseStartFloor: targetPhase.startFloor,
+    phaseEndFloor: targetPhase.endFloor,
+    phaseTotalFloors: targetPhase.totalFloors,
+    nextPhaseId: targetPhase.nextPhaseId || null,
+    theme: targetPhase.theme,
+    totalFloors: TOTAL_DUNGEON_FLOORS,
     floor: clampedTarget,
     floorNamePt: template.namePt,
     floorNameEn: template.nameEn,
     difficultyType: template.difficultyType || "standard",
-    isBossFloor: clampedTarget === maxFloors,
-    layout: getFloorLayout(run.phaseId, clampedTarget),
+    isBossFloor: clampedTarget === targetPhase.endFloor,
+    isFinalDungeonFloor: clampedTarget === TOTAL_DUNGEON_FLOORS,
+    layout: getFloorLayout(targetPhase.id, clampedTarget),
     puzzle: nextPuzzle,
     puzzleSolved: nextPuzzle ? Boolean(nextPuzzle.solved) : true,
+    secret: nextSecret,
     hp: nextHp,
     maxHp: baseMaxHp,
     atkMin: 16 + gear.swordPower * 3 + gear.attackDmgBonus,
@@ -347,12 +505,16 @@ router.get("/state", (req, res) => {
   const floorDrops = getDropsForFloor(phaseId, floor, now);
 
   res.json({
+    totalFloors: TOTAL_DUNGEON_FLOORS,
     phases: serializePhases(user),
     progress: user
       ? {
+          highestFloor: user.highestFloor,
+          completedFloors: user.completedFloors,
           highestFloorByPhase: user.highestFloorByPhase,
           clearsByPhase: user.clearsByPhase,
           completedFloorsByPhase: user.completedFloorsByPhase,
+          claimedSecrets: user.claimedSecrets,
           totalKills: user.totalKills || 0,
           totalChests: user.totalChests || 0,
           totalDeaths: user.totalDeaths || 0
@@ -387,22 +549,22 @@ router.post("/start", (req, res) => {
 
   const phase = getPhaseConfig(phaseId);
   if (!phase) return res.status(404).json({ error: "Phase not found" });
-  if (phase.comingSoon || !phase.unlockedByDefault) {
-    return res.status(403).json({ error: "Phase is locked" });
-  }
 
   const now = Date.now();
   const user = getOrCreateUser(uid, name);
-  const gear = parseGearBonus(gearBonus);
-  const maxUnlocked = Math.max(1, Math.min(phase.totalFloors, Number(user.highestFloorByPhase[phase.id]) || 1));
+  if (!isPhaseUnlocked(user, phase)) {
+    return res.status(403).json({ error: "Fase bloqueada! Conclua a fase anterior para desbloquear este marco." });
+  }
+
+  const { gear } = getEffectiveGearForDurability(uid, parseGearBonus(gearBonus));
+  const maxUnlocked = Math.max(phase.startFloor, Math.min(phase.endFloor, getEffectiveHighestFloor(user)));
 
   // Resume active run if already live
   if (
     startFloor === undefined &&
     user.activeRun &&
-    user.activeRun.phaseId === phase.id &&
     user.activeRun.hp > 0 &&
-    !user.activeRun.phaseCompleted
+    !(Number(user.activeRun.floor) >= TOTAL_DUNGEON_FLOORS && user.activeRun.cleared && user.activeRun.phaseCompleted)
   ) {
     if (!user.activeRun.bag) user.activeRun.bag = createEmptyBag();
     user.activeRun.gearBonus = gear;
@@ -416,12 +578,12 @@ router.post("/start", (req, res) => {
     });
   }
 
-  let targetFloor = 1;
+  let targetFloor = phase.startFloor;
   if (startFloor !== undefined) {
     const reqFloor = Math.floor(Number(startFloor));
-    if (!isValidStartShortcutFloor(reqFloor, maxUnlocked, phase.totalFloors)) {
+    if (!isValidStartShortcutFloor(reqFloor, maxUnlocked, phase.id)) {
       return res.status(400).json({
-        error: "Atalho inválido. Apenas o Andar 1 ou atalhos de 5 em 5 andares desbloqueados."
+        error: "Atalho inválido. Apenas o andar inicial do marco ou atalhos de 5 em 5 andares desbloqueados."
       });
     }
     targetFloor = reqFloor;
@@ -473,26 +635,28 @@ router.post("/attack", (req, res) => {
     return res.status(400).json({ allowed: false, error: "Insufficient energy", energyCost });
   }
 
-  const gear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
+  const rawGear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
+  const { gear, swordDur, armorDur } = getEffectiveGearForDurability(uid, rawGear);
   run.gearBonus = gear;
 
-  if (gear.swordId) {
-    const dur = getToolDurability(uid, gear.swordId);
-    if (dur.broken) {
-      return res.status(400).json({ allowed: false, error: "Sua espada quebrou! Repare-a no ferreiro.", swordBroken: true });
-    }
+  if (gear.swordId && swordDur?.broken) {
+    return res.status(400).json({ allowed: false, error: "Sua espada quebrou! Repare-a no ferreiro.", swordBroken: true, toolBroken: true });
   }
 
   const critProb = Math.min(0.65, 0.24 + gear.critChancePct / 100);
   const isCrit = Math.random() < critProb;
-  const minAtk = Math.max(run.atkMin || 16, 16 + gear.swordPower * 3 + gear.attackDmgBonus);
-  const maxAtk = Math.max(run.atkMax || 24, 24 + gear.swordPower * 4 + gear.attackDmgBonus);
+  const minAtk = 16 + gear.swordPower * 3 + gear.attackDmgBonus;
+  const maxAtk = 24 + gear.swordPower * 4 + gear.attackDmgBonus;
+  run.atkMin = minAtk;
+  run.atkMax = maxAtk;
   const baseDmg = randomInt(minAtk, maxAtk);
   const playerDmg = isCrit ? Math.round(baseDmg * 1.6) : baseDmg;
 
   enemy.hp = Math.max(0, enemy.hp - playerDmg);
+  let swordDurAfter = swordDur;
+  let armorDurAfter = armorDur;
   if (gear.swordId) {
-    consumeToolDurability(uid, gear.swordId, 1);
+    swordDurAfter = consumeToolDurability(uid, gear.swordId, 1);
   }
 
   let enemyKilled = false;
@@ -511,13 +675,13 @@ router.post("/attack", (req, res) => {
     healOnKill = (enemy.isMiniBoss ? 22 : enemy.isBoss ? 30 : 10) + cookExtra;
     run.hp = Math.min(run.maxHp, run.hp + healOnKill);
   } else {
-    const armorRed = Math.min(0.55, gear.armorPower * 0.045);
+    const armorRed = armorDur?.broken ? 0 : Math.min(0.55, gear.armorPower * 0.045);
     const rawDmg = Math.max(1, enemy.atk + randomInt(-2, 2));
     enemyDmg = Math.max(1, Math.round(rawDmg * (1 - armorRed)));
     run.hp = Math.max(0, run.hp - enemyDmg);
     enemy.lastHitAt = now;
-    if (gear.armorId && enemyDmg > 0) {
-      consumeToolDurability(uid, gear.armorId, 1);
+    if (gear.armorId && !armorDur?.broken && enemyDmg > 0) {
+      armorDurAfter = consumeToolDurability(uid, gear.armorId, 1);
     }
   }
 
@@ -528,18 +692,16 @@ router.post("/attack", (req, res) => {
     if (!wasAlreadyCleared) {
       recordMissionProgress(uid, "dungeon_floors", 1, now);
     }
-    markFloorCompleted(user, run.phaseId, run.floor);
-    const phase = getPhaseConfig(run.phaseId);
-    const maxFloor = phase ? phase.totalFloors : 10;
-    const prevHigh = Number(user.highestFloorByPhase[run.phaseId]) || 1;
-    if (run.floor < maxFloor && run.floor + 1 > prevHigh) {
-      user.highestFloorByPhase[run.phaseId] = run.floor + 1;
+    const phase = getPhaseForGlobalFloor(run.floor);
+    const prevHigh = getEffectiveHighestFloor(user);
+    if (run.floor < TOTAL_DUNGEON_FLOORS && run.floor + 1 > prevHigh) {
+      user.highestFloor = run.floor + 1;
     }
-    if (run.floor >= maxFloor && !run.phaseCompleted) {
+    if (run.floor === phase.endFloor && !run.phaseCompleted) {
       run.phaseCompleted = true;
-      user.highestFloorByPhase[run.phaseId] = maxFloor;
-      user.clearsByPhase[run.phaseId] = (user.clearsByPhase[run.phaseId] || 0) + 1;
+      user.clearsByPhase[phase.id] = (user.clearsByPhase[phase.id] || 0) + 1;
     }
+    markFloorCompleted(user, run.floor);
     decorateRunShortcutFlags(user, run);
   }
 
@@ -570,6 +732,12 @@ router.post("/attack", (req, res) => {
       healOnKill,
       floorCleared: allDead,
       defeated
+    },
+    toolDurability: {
+      swordId: gear.swordId || null,
+      sword: swordDurAfter,
+      armorId: gear.armorId || null,
+      armor: armorDurAfter
     },
     drop,
     lostBag,
@@ -603,12 +771,18 @@ router.post("/enemy-hit", (req, res) => {
     return res.json({ hit: false, reason: "cooldown", activeRun: run });
   }
 
-  const gear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
-  const armorRed = Math.min(0.55, gear.armorPower * 0.045);
+  const rawGear = gearBonus ? parseGearBonus(gearBonus) : parseGearBonus(run.gearBonus);
+  const { gear, armorDur } = getEffectiveGearForDurability(uid, rawGear);
+  const armorRed = armorDur?.broken ? 0 : Math.min(0.55, gear.armorPower * 0.045);
   enemy.lastHitAt = now;
   const rawDmg = Math.max(1, enemy.atk + randomInt(-2, 2));
   const enemyDmg = Math.max(1, Math.round(rawDmg * (1 - armorRed)));
   run.hp = Math.max(0, run.hp - enemyDmg);
+
+  let armorDurAfter = armorDur;
+  if (gear.armorId && !armorDur?.broken && enemyDmg > 0) {
+    armorDurAfter = consumeToolDurability(uid, gear.armorId, 1);
+  }
 
   let defeated = false;
   let lostBag = null;
@@ -632,6 +806,10 @@ router.post("/enemy-hit", (req, res) => {
     defeated,
     lostBag,
     dropCreated,
+    toolDurability: {
+      armorId: gear.armorId || null,
+      armor: armorDurAfter
+    },
     phases: serializePhases(user),
     activeRun: user.activeRun
   });
@@ -662,6 +840,40 @@ router.post("/heal", (req, res) => {
   res.json({
     ok: true,
     healed: run.hp - before,
+    activeRun: user.activeRun
+  });
+});
+
+router.post("/consume-food", (req, res) => {
+  const { uid, name, itemId, cookBonus } = req.body || {};
+  if (!uid || !itemId) return res.status(400).json({ allowed: false, error: "Missing uid or itemId" });
+
+  const spec = getConsumableSpec(itemId);
+  if (!spec) {
+    return res.status(400).json({ allowed: false, error: "Item is not edible" });
+  }
+
+  const user = getOrCreateUser(uid, name);
+  const run = user.activeRun;
+  if (!run || run.hp <= 0) {
+    return res.status(400).json({ allowed: false, error: "No active dungeon run" });
+  }
+
+  const bonus = spec.kind === "dish" ? Math.max(0, Math.min(80, Math.round(Number(cookBonus) || 0))) : 0;
+  const totalHpGain = Math.max(0, (Number(spec.hpGain) || 0) + bonus);
+  const before = run.hp;
+  run.hp = Math.min(run.maxHp, run.hp + totalHpGain);
+  const hpGained = Math.max(0, run.hp - before);
+
+  run.lastActionAt = Date.now();
+  user.updatedAt = Date.now();
+  saveDb();
+
+  res.json({
+    ok: true,
+    allowed: true,
+    itemId,
+    hpGained,
     activeRun: user.activeRun
   });
 });
@@ -747,7 +959,6 @@ router.post("/puzzle", (req, res) => {
       solvedNow = true;
     }
   } else {
-    // "all" pressure plates mode
     node.active = true;
     activated = true;
     if (puzzle.nodes.every((n) => n.active)) {
@@ -774,6 +985,109 @@ router.post("/puzzle", (req, res) => {
     toggledIds,
     solvedNow,
     sequenceReset,
+    activeRun: user.activeRun
+  });
+});
+
+router.post("/secret-open", (req, res) => {
+  const { uid, name } = req.body || {};
+  if (!uid) return res.status(400).json({ error: "Missing uid" });
+
+  const now = Date.now();
+  const user = getOrCreateUser(uid, name);
+  const run = user.activeRun;
+  if (!run || run.hp <= 0) {
+    return res.status(400).json({ error: "No active run" });
+  }
+  if (!run.secret) {
+    return res.status(400).json({ error: "No secret passage on this floor" });
+  }
+  if (run.secret.opened) {
+    return res.json({ ok: true, alreadyOpened: true, secret: run.secret, activeRun: user.activeRun });
+  }
+
+  run.secret.opened = true;
+  run.lastActionAt = now;
+  user.updatedAt = now;
+  saveDb();
+
+  res.json({
+    ok: true,
+    alreadyOpened: false,
+    secret: run.secret,
+    activeRun: user.activeRun
+  });
+});
+
+router.post("/secret-chest", async (req, res) => {
+  const { uid: rawUid, name } = req.body || {};
+  if (!rawUid) return res.status(400).json({ error: "Missing uid" });
+
+  const auth = await resolveOptionalFirebaseUid(req, rawUid);
+  const uid = auth.verified ? auth.uid : String(rawUid);
+
+  const now = Date.now();
+  const user = getOrCreateUser(uid, name);
+  const run = user.activeRun;
+  if (!run || run.hp <= 0) {
+    return res.status(400).json({ error: "No active run" });
+  }
+  if (!run.secret) {
+    return res.status(400).json({ error: "No secret chamber on this floor" });
+  }
+  if (!run.secret.opened) {
+    return res.status(400).json({ error: "Open the cracked secret wall first" });
+  }
+  if (run.secret.chestOpened) {
+    return res.status(400).json({ error: "Secret chest already opened on this floor" });
+  }
+  if (!run.bag) run.bag = createEmptyBag();
+  if (!user.claimedSecrets || typeof user.claimedSecrets !== "object") {
+    user.claimedSecrets = { floor20_silver: false };
+  }
+
+  const alreadyClaimedFloor20Silver = Boolean(user.claimedSecrets.floor20_silver);
+  const loot = rollSecretChestLoot(run.floor, run.phaseNumber || 1, { alreadyClaimedFloor20Silver });
+
+  run.secret.chestOpened = true;
+  run.secret.loot = loot;
+  user.totalChests = (user.totalChests || 0) + 1;
+
+  const silverClaimed = Math.max(0, Number(loot.silver) || 0);
+  let creditedServerSide = false;
+  let newSilver = null;
+
+  if (silverClaimed > 0) {
+    user.claimedSecrets.floor20_silver = true;
+    if (auth.verified && auth.idToken) {
+      const walletRes = await atomicAdjustUserCurrency(uid, auth.idToken, "silver", silverClaimed);
+      if (walletRes.ok) {
+        creditedServerSide = true;
+        newSilver = walletRes.current;
+      }
+    }
+  }
+
+  // Add only non-silver loot to the carry bag so silver is never double-credited
+  addLootToBag(run.bag, {
+    pp: loot.pp || 0,
+    silver: 0,
+    seeds: loot.seeds || {},
+    items: loot.items || {}
+  });
+
+  run.lastActionAt = now;
+  user.updatedAt = now;
+  saveDb();
+
+  res.json({
+    ok: true,
+    loot,
+    silverClaimed,
+    silverAlreadyClaimed: Boolean(loot.silverAlreadyClaimed),
+    newSilver,
+    creditedServerSide,
+    phases: serializePhases(user),
     activeRun: user.activeRun
   });
 });
@@ -878,10 +1192,7 @@ router.post("/next-floor", async (req, res) => {
     return res.status(400).json({ error: "Solve the floor rune puzzle to open the gate first", puzzleLocked: true });
   }
 
-  const phase = getPhaseConfig(run.phaseId);
-  const maxFloors = phase ? phase.totalFloors : 10;
-
-  if (run.floor >= maxFloors) {
+  if (run.floor >= TOTAL_DUNGEON_FLOORS) {
     const bankedLoot = run.bag ? JSON.parse(JSON.stringify(run.bag)) : createEmptyBag();
     let dailyPoints = null;
     if ((bankedLoot.pp || 0) > 0) {
@@ -898,6 +1209,7 @@ router.post("/next-floor", async (req, res) => {
     return res.json({
       ok: true,
       completedPhase: true,
+      completedDungeon: true,
       bankedLoot,
       dailyPoints,
       phases: serializePhases(user),
@@ -905,10 +1217,29 @@ router.post("/next-floor", async (req, res) => {
     });
   }
 
+  const prevPhaseId = run.phaseId;
+  const prevPhaseNumber = run.phaseNumber;
   const { nextRun, respawned } = transitionRunToFloor(user, run, run.floor + 1, {
     healOnAdvance: 35,
     now
   });
+
+  if (nextRun.floor > getEffectiveHighestFloor(user)) {
+    user.highestFloor = nextRun.floor;
+  }
+  syncLegacyPhaseProgress(user);
+
+  const crossedMilestone = prevPhaseId !== nextRun.phaseId;
+  const phaseTransition = crossedMilestone
+    ? {
+        fromPhaseId: prevPhaseId,
+        fromPhaseNumber: prevPhaseNumber,
+        toPhaseId: nextRun.phaseId,
+        toPhaseNumber: nextRun.phaseNumber,
+        toPhaseNamePt: nextRun.phaseNamePt,
+        toPhaseNameEn: nextRun.phaseNameEn
+      }
+    : null;
 
   user.activeRun = nextRun;
   user.updatedAt = now;
@@ -916,7 +1247,9 @@ router.post("/next-floor", async (req, res) => {
 
   res.json({
     ok: true,
-    completedPhase: false,
+    completedPhase: Boolean(phaseTransition),
+    completedDungeon: false,
+    phaseTransition,
     respawned,
     phases: serializePhases(user),
     activeRun: user.activeRun,
@@ -924,7 +1257,7 @@ router.post("/next-floor", async (req, res) => {
   });
 });
 
-// Return floor-by-floor (floor -> floor - 1) toward dungeon exit
+// Return floor-by-floor (floor -> floor - 1) toward dungeon exit (works seamlessly across phase boundaries)
 router.post("/prev-floor", (req, res) => {
   const { uid, name, pursued } = req.body || {};
   if (!uid) return res.status(400).json({ error: "Missing uid" });
@@ -960,7 +1293,7 @@ router.post("/prev-floor", (req, res) => {
   });
 });
 
-// 5-floor downward-only shortcut (Floor 5, 15...) & 10-floor upward shortcut (Floor 10, 20...)
+// 5-floor downward-only shortcut (Floor 5, 15, 25, 35, 45, 55) & 10-floor upward shortcut (Floor 10, 20, 30, 40, 50, 60)
 router.post("/shortcut", async (req, res) => {
   const { uid: rawUid, name, direction, pursued } = req.body || {};
   if (!rawUid) return res.status(400).json({ error: "Missing uid" });
@@ -982,9 +1315,8 @@ router.post("/shortcut", async (req, res) => {
   const dir = direction === "up" ? "up" : direction === "down" ? "down" : "";
   if (!dir) return res.status(400).json({ error: "Invalid shortcut direction" });
 
-  // Every 5th floor (5, 15, ...) can ONLY take you downward
   if (dir === "down") {
-    if (f % 5 !== 0 || f % 10 === 0) {
+    if (f % 5 !== 0 || f % 10 === 0 || f + 5 > TOTAL_DUNGEON_FLOORS) {
       return res.status(400).json({ error: "Downward shortcut is only available on floor 5 intervals" });
     }
     if (!canUseDownwardFiveShortcut(user, run.phaseId, f)) {
@@ -1005,7 +1337,6 @@ router.post("/shortcut", async (req, res) => {
     });
   }
 
-  // Every 10th floor (10, 20, ...) allows ascending 10 floors if upper floors completed
   if (f % 10 !== 0) {
     return res.status(400).json({ error: "Upward 10-floor shortcut is only available every 10 floors" });
   }

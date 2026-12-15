@@ -261,14 +261,6 @@ export async function spinSlotMachine(machineId, bet) {
     return null;
   }
 
-  if (valData.cost > 0) {
-    const paid = await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(-valData.cost) });
-    if (!paid) {
-      endCasinoMutation();
-      return null;
-    }
-  }
-
   try {
     const spinRes = await casinoFetchImpl("/api/casino/slot/spin", {
       method: "POST",
@@ -287,14 +279,6 @@ export async function spinSlotMachine(machineId, bet) {
         S.casino.slotSession = result.session || { machineId, freeSpins: 0, lockedBet: 0, mode: null };
         if (result.payout > 0) {
           S._casinoHudSuppressUntil = Date.now() + 2500;
-          const wonOk = await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(result.payout) });
-          if (wonOk && result.payoutId) {
-            casinoFetchImpl("/api/casino/payout-confirm", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ uid: S.uid, payoutId: result.payoutId })
-            }).catch(() => {});
-          }
         }
       } finally {
         casinoAnimDepth = Math.max(0, casinoAnimDepth - 1);
@@ -304,9 +288,6 @@ export async function spinSlotMachine(machineId, bet) {
     };
     return result;
   } catch (_) {
-    if (valData.cost > 0) {
-      await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(valData.cost) });
-    }
     endCasinoMutation();
     toast(t("msg.error"), "bad");
     return null;
@@ -343,14 +324,6 @@ export async function spinRoulette(bet) {
     return null;
   }
 
-  if (valData.cost > 0) {
-    const paid = await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(-valData.cost) });
-    if (!paid) {
-      endCasinoMutation();
-      return null;
-    }
-  }
-
   try {
     const spinRes = await casinoFetchImpl("/api/casino/roulette/spin", {
       method: "POST",
@@ -369,14 +342,6 @@ export async function spinRoulette(bet) {
         S.casino.roulette = result.session || { freeSpins: 0, lockedBet: 0 };
         if (result.payout > 0) {
           S._casinoHudSuppressUntil = Date.now() + 2500;
-          const wonOk = await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(result.payout) });
-          if (wonOk && result.payoutId) {
-            casinoFetchImpl("/api/casino/payout-confirm", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ uid: S.uid, payoutId: result.payoutId })
-            }).catch(() => {});
-          }
         }
       } finally {
         casinoAnimDepth = Math.max(0, casinoAnimDepth - 1);
@@ -386,9 +351,6 @@ export async function spinRoulette(bet) {
     };
     return result;
   } catch (_) {
-    if (valData.cost > 0) {
-      await casinoCommitImpl({ [savePath(S.uid, "wallet/bronze")]: increment(valData.cost) });
-    }
     endCasinoMutation();
     toast(t("msg.error"), "bad");
     return null;

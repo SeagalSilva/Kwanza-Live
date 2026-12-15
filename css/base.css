@@ -141,18 +141,20 @@ input:focus, select:focus { outline: 2px solid var(--gold); outline-offset: 1px;
 
 /* Toasts */
 #toast-root {
-  position: fixed; left: 50%; top: calc(64px + var(--safe-t)); transform: translateX(-50%);
-  z-index: 120; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none;
-  width: min(92vw, 460px);
+  position: fixed; left: 16px; top: calc(12px + var(--safe-t));
+  z-index: 120; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none;
+  width: min(92vw, 360px);
 }
 .toast {
-  background: rgba(10, 18, 14, .95); border: 1px solid var(--line); border-radius: 12px;
-  padding: 10px 14px; font-size: 14px; text-align: center; animation: pop .2s ease-out;
+  background: rgba(12, 22, 16, 0.95); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 12px; font-size: 13px; text-align: left; animation: popToast .18s ease-out;
+  pointer-events: auto; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  display: flex; align-items: center; gap: 8px; max-width: 100%;
 }
-.toast.good { border-color: var(--ok); }
-.toast.bad { border-color: var(--bad); }
-.toast.out { opacity: 0; transition: opacity .3s; }
-@keyframes pop { from { transform: translateY(-8px); opacity: 0; } }
+.toast.good { border-color: var(--ok); background: rgba(14, 34, 20, 0.96); }
+.toast.bad { border-color: var(--bad); background: rgba(34, 14, 16, 0.96); }
+.toast.out { opacity: 0; transition: opacity .25s ease-out; transform: translateY(-6px); }
+@keyframes popToast { from { transform: translateY(-10px); opacity: 0; } }
 
 /* Separated interactive Publicidade boxes */
 .ad-boxes-stack {

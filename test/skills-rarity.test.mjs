@@ -41,7 +41,7 @@ import { performBlacksmithAction } from "../js/world/blacksmithRoom.js";
 
 test("rarity and class variants parse cleanly and apply combat/gathering bonuses", () => {
   assert.deepEqual(RARITY_ORDER, ["common", "uncommon", "rare", "epic", "legendary"]);
-  assert.deepEqual(CLASS_ORDER, ["D", "C", "B", "A", "S", "SS"]);
+  assert.deepEqual(CLASS_ORDER, ["F", "D", "C", "B", "A", "S", "SS"]);
 
   const partVar = makePartVariantId("part_iron_ingot", "epic");
   assert.equal(partVar, "part_iron_ingot--epic");
@@ -61,7 +61,7 @@ test("rarity and class variants parse cleanly and apply combat/gathering bonuses
   const baseSpec = getToolSpec("tool_pickaxe_iron");
   const maxSpec = getToolSpec(toolVar);
   assert.equal(baseSpec.rarity, "common");
-  assert.equal(baseSpec.itemClass, "C");
+  assert.equal(baseSpec.itemClass, "F");
   assert.equal(maxSpec.power, baseSpec.power + RARITIES.legendary.powerBonus + TOOL_CLASSES.SS.powerBonus);
   assert.equal(maxSpec.lootBonusPct, baseSpec.lootBonusPct + RARITIES.legendary.lootBonusPct + TOOL_CLASSES.SS.lootBonusPct);
 
@@ -133,7 +133,7 @@ test("tool rarity depends strictly on consumed part rarities, while class depend
   // Assembly tool class scales with assembly minigame score, luck, and craft skill
   const lowClass = computeAssembledToolClass({ minigameScore: 15, luckPct: 5, craftSkillRank: 0, rng: () => 0 });
   const highClass = computeAssembledToolClass({ minigameScore: 98, luckPct: 45, craftSkillRank: 6, rng: () => 0.95 });
-  assert.equal(lowClass.itemClass, "D");
+  assert.equal(lowClass.itemClass, "F");
   assert.equal(highClass.itemClass, "SS");
   assert.ok(highClass.classScore > lowClass.classScore);
 });

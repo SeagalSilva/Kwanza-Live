@@ -215,14 +215,15 @@ export async function buyTool(toolId) {
     } else {
       S.save.wallet.bronze = Math.max(0, bal("bronze") - spec.buyBronze);
     }
+    const grantedId = data.toolId || makeToolVariantId(spec.baseId, "common", "F");
     if (Number.isFinite(Number(data.newQty))) {
-      S.save.inv[spec.baseId] = Number(data.newQty);
+      S.save.inv[grantedId] = Number(data.newQty);
     } else {
-      S.save.inv[spec.baseId] = inv(spec.baseId) + 1;
+      S.save.inv[grantedId] = inv(grantedId) + 1;
     }
     emit("save");
     playCoin();
-    toast(t("smith.boughtSuccess", { tool: t(spec.i18nKey) }), "good");
+    toast(t("smith.boughtSuccess", { tool: itemName(grantedId) }), "good");
     return true;
   } catch (_) {
     toast(t("msg.error"), "bad");
@@ -289,14 +290,70 @@ export async function unequipTool(category) {
   return ok;
 }
 
-export async function fetchToolDurabilityMap() {
+const durabilityCache = new Map();
+
+export function updateLocalToolDurability(toolId, dur) {
+  if (!toolId || !dur || typeof dur !== "object") return;
+  durabilityCache.set(toolId, {
+    current: Math.max(0, Number(dur.current) || 0),
+    max: Math.max(1, Number(dur.max) || 60),
+    broken: Boolean(dur.broken || (Number(dur.current) || 0) <= 0)
+  });
+  emit("durability", { toolId, durability: durabilityCache.get(toolId) });
+}
+
+export function getCachedToolDurability(toolId) {
+  return toolId ? (durabilityCache.get(toolId) || null) : null;
+}
+
+export async function fetchToolDurabilityMap(toolIds = []) {
   if (!S.uid) return {};
   try {
-    const res = await fetch(`/api/durability/status?uid=${encodeURIComponent(S.uid)}`);
+    const cleanIds = Array.isArray(toolIds) ? [...new Set(toolIds.filter(Boolean))] : [];
+    const qs = new URLSearchParams({ uid: S.uid });
+    if (cleanIds.length > 0) qs.set("tools", cleanIds.join(","));
+    const res = await fetch(`/api/durability/status?${qs.toString()}`);
     const data = await res.json();
-    return data.durability || {};
+    const map = data.durability || {};
+    for (const [tid, dur] of Object.entries(map)) {
+      if (dur && typeof dur === "object") {
+        durabilityCache.set(tid, dur);
+      }
+    }
+    return map;
   } catch (_) {
     return {};
+  }
+}
+
+export async function consumeToolDurabilityClient(toolId, amount = 1) {
+  if (!S.uid || !toolId) return { allowed: true, durability: null };
+  try {
+    const headers = await getAuthHeaders(true);
+    const res = await fetch("/api/durability/consume", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ uid: S.uid, toolId, amount })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data?.durability) {
+      updateLocalToolDurability(toolId, data.durability);
+    }
+    if (!res.ok || !data.allowed) {
+      return {
+        allowed: false,
+        toolBroken: Boolean(data?.toolBroken),
+        durability: data?.durability || null,
+        error: data?.error || null
+      };
+    }
+    return {
+      allowed: true,
+      toolBroken: false,
+      durability: data.durability || null
+    };
+  } catch (_) {
+    return { allowed: true, durability: null };
   }
 }
 
@@ -324,6 +381,9 @@ export async function repairToolAction(toolId) {
       S.save.wallet.bronze = Number(data.newBronze);
     } else if (Number.isFinite(Number(data.wallet?.bronze))) {
       S.save.wallet.bronze = Number(data.wallet.bronze);
+    }
+    if (data.durability) {
+      updateLocalToolDurability(toolId, data.durability);
     }
     playAnvilForge();
     toast(t("smith.repairSuccess", { tool: itemName(toolId), cost: data.repairCost ?? 0 }), "good");

@@ -2,6 +2,7 @@ import { Router } from "express";
 import crypto from "crypto";
 import { dbState, saveDb } from "../db.js";
 import { SLOT_MACHINES, evaluateSlotSpin } from "../slotEngine.js";
+import { adjustWalletServerAuthoritative } from "../services/firebaseWallet.js";
 
 export { SLOT_MACHINES };
 
@@ -68,7 +69,7 @@ function ensureCasinoState() {
   return c;
 }
 
-function pruneStale(nowMs = Date.now()) {
+async function pruneStale(nowMs = Date.now()) {
   const c = ensureCasinoState();
   let dirty = false;
   for (const m of SLOT_MACHINES) {
@@ -79,13 +80,20 @@ function pruneStale(nowMs = Date.now()) {
     }
   }
   const spinCutoff = nowMs - 5 * 60 * 1000;
+  const refunds = [];
   for (const [id, sp] of Object.entries(c.pendingSpins)) {
     if ((sp?.createdAt || 0) < spinCutoff) {
+      // A charged bet whose /spin call never arrived (dropped connection, closed tab) is
+      // refunded here instead of being silently kept by the house.
+      if (sp.costCharged > 0) refunds.push({ uid: sp.uid, amount: sp.costCharged });
       delete c.pendingSpins[id];
       dirty = true;
     }
   }
   if (dirty) saveDb();
+  for (const r of refunds) {
+    await adjustWalletServerAuthoritative(r.uid, "bronze", r.amount);
+  }
 }
 
 function releaseUserMachines(uid) {
@@ -202,7 +210,7 @@ router.post("/slot/release", (req, res) => {
 });
 
 // ── 3-Set Slot Machine Spin ──────────────────────────────────
-router.post("/slot/validate-spin", (req, res) => {
+router.post("/slot/validate-spin", async (req, res) => {
   const { uid, machineId, bet, bronzeBalance } = req.body || {};
   const m = SLOT_MACHINES.find((x) => x.id === machineId);
   if (!uid || !m) {
@@ -230,6 +238,18 @@ router.post("/slot/validate-spin", (req, res) => {
     return res.status(400).json({ allowed: false, error: "Insufficient bronze coins" });
   }
 
+  // Charge the bet now, server-side, with the server's own credential — never the client's
+  // reported balance. A client cannot skip or shrink this because it never sees the money.
+  if (cost > 0) {
+    const charge = await adjustWalletServerAuthoritative(uidStr, "bronze", -cost);
+    if (!charge.ok) {
+      return res.status(charge.errorCode === "INSUFFICIENT_FUNDS" ? 400 : 503).json({
+        allowed: false,
+        error: charge.errorCode === "INSUFFICIENT_FUNDS" ? "Insufficient bronze coins" : charge.error
+      });
+    }
+  }
+
   // Ensure exclusive lock on this machine
   if (!occ) {
     c.machines[m.id] = { uid: uidStr, name: "Jogador", occupiedAt: Date.now() };
@@ -244,6 +264,7 @@ router.post("/slot/validate-spin", (req, res) => {
     machineId: m.id,
     bet: effectiveBet,
     cost,
+    costCharged: cost,
     isFreeSpin,
     mode: isFreeSpin ? slotSession.mode : null,
     createdAt: Date.now()
@@ -261,7 +282,7 @@ router.post("/slot/validate-spin", (req, res) => {
   });
 });
 
-router.post("/slot/spin", (req, res) => {
+router.post("/slot/spin", async (req, res) => {
   const { uid, name, txId } = req.body || {};
   const c = ensureCasinoState();
   const uidStr = String(uid || "");
@@ -272,10 +293,14 @@ router.post("/slot/spin", (req, res) => {
   delete c.pendingSpins[txId];
 
   const m = SLOT_MACHINES.find((x) => x.id === tx.machineId);
-  if (!m) return res.status(400).json({ success: false, error: "Unknown machine" });
+  if (!m) {
+    if (tx.costCharged > 0) await adjustWalletServerAuthoritative(uidStr, "bronze", tx.costCharged);
+    return res.status(400).json({ success: false, error: "Unknown machine" });
+  }
 
   // Double-check machine is not occupied by someone else
   if (c.machines[m.id] && c.machines[m.id].uid !== uidStr) {
+    if (tx.costCharged > 0) await adjustWalletServerAuthoritative(uidStr, "bronze", tx.costCharged);
     return res.status(409).json({ success: false, error: "Machine occupied by another player" });
   }
   if (c.machines[m.id]?.uid === uidStr) {
@@ -303,14 +328,18 @@ router.post("/slot/spin", (req, res) => {
 
   let payoutId = null;
   if (evalRes.payout > 0) {
-    payoutId = crypto.randomUUID();
-    c.pendingPayouts[payoutId] = { uid: uidStr, amount: evalRes.payout, at: Date.now() };
-    pushWinLog({
-      uid: uidStr,
-      name: String(name || c.machines[m.id]?.name || "Jogador"),
-      game: m.name,
-      payout: evalRes.payout
-    });
+    // Credit the win now, with the server's own credential: the client never gets a chance
+    // to report a different amount than what evaluateSlotSpin (run here, server-side) decided.
+    const credit = await adjustWalletServerAuthoritative(uidStr, "bronze", evalRes.payout);
+    if (credit.ok) {
+      payoutId = crypto.randomUUID();
+      pushWinLog({
+        uid: uidStr,
+        name: String(name || c.machines[m.id]?.name || "Jogador"),
+        game: m.name,
+        payout: evalRes.payout
+      });
+    }
   }
   saveDb();
 
@@ -335,10 +364,11 @@ router.post("/slot/spin", (req, res) => {
 });
 
 // ── Roulette (12 main slices + 4 positive side bonus wheel) ─
-router.post("/roulette/validate-spin", (req, res) => {
+router.post("/roulette/validate-spin", async (req, res) => {
   const { uid, bet, bronzeBalance } = req.body || {};
   if (!uid) return res.status(400).json({ allowed: false, error: "UID required" });
 
+  await pruneStale();
   const c = ensureCasinoState();
   const uidStr = String(uid);
   const session = c.rouletteSessions[uidStr] || { freeSpins: 0, lockedBet: 0 };
@@ -356,12 +386,23 @@ router.post("/roulette/validate-spin", (req, res) => {
     return res.status(400).json({ allowed: false, error: "Insufficient bronze coins" });
   }
 
+  if (cost > 0) {
+    const charge = await adjustWalletServerAuthoritative(uidStr, "bronze", -cost);
+    if (!charge.ok) {
+      return res.status(charge.errorCode === "INSUFFICIENT_FUNDS" ? 400 : 503).json({
+        allowed: false,
+        error: charge.errorCode === "INSUFFICIENT_FUNDS" ? "Insufficient bronze coins" : charge.error
+      });
+    }
+  }
+
   const txId = crypto.randomUUID();
   c.pendingSpins[txId] = {
     kind: "roulette",
     uid: uidStr,
     bet: effectiveBet,
     cost,
+    costCharged: cost,
     isFreeSpin,
     createdAt: Date.now()
   };
@@ -378,7 +419,7 @@ router.post("/roulette/validate-spin", (req, res) => {
   });
 });
 
-router.post("/roulette/spin", (req, res) => {
+router.post("/roulette/spin", async (req, res) => {
   const { uid, name, txId } = req.body || {};
   const c = ensureCasinoState();
   const uidStr = String(uid || "");
@@ -443,15 +484,17 @@ router.post("/roulette/spin", (req, res) => {
 
   let payoutId = null;
   if (payout > 0) {
-    payoutId = crypto.randomUUID();
-    c.pendingPayouts[payoutId] = { uid: uidStr, amount: payout, at: Date.now() };
-    if (payout >= tx.bet * 2) {
-      pushWinLog({
-        uid: uidStr,
-        name: String(name || "Jogador"),
-        game: "Roleta",
-        payout
-      });
+    const credit = await adjustWalletServerAuthoritative(uidStr, "bronze", payout);
+    if (credit.ok) {
+      payoutId = crypto.randomUUID();
+      if (payout >= tx.bet * 2) {
+        pushWinLog({
+          uid: uidStr,
+          name: String(name || "Jogador"),
+          game: "Roleta",
+          payout
+        });
+      }
     }
   }
   saveDb();
@@ -504,4 +547,14 @@ router.post("/payout-rollback", (req, res) => {
   res.json({ success: true });
 });
 
+// Expose underlying route handlers for unit testing without spinning up HTTP
+router._routes = {
+  "POST /slot/validate-spin": router.stack.find((l) => l.route?.path === "/slot/validate-spin")?.route?.stack?.[0]?.handle,
+  "POST /slot/spin": router.stack.find((l) => l.route?.path === "/slot/spin")?.route?.stack?.[0]?.handle,
+  "POST /roulette/validate-spin": router.stack.find((l) => l.route?.path === "/roulette/validate-spin")?.route?.stack?.[0]?.handle,
+  "POST /roulette/spin": router.stack.find((l) => l.route?.path === "/roulette/spin")?.route?.stack?.[0]?.handle,
+  "GET /state": router.stack.find((l) => l.route?.path === "/state")?.route?.stack?.[0]?.handle
+};
+
+export { pruneStale };
 export default router;

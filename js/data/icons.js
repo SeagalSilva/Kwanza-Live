@@ -544,6 +544,19 @@ export function svgDishIcon(dishId) {
   return DISH_SVGS[dishId] || "";
 }
 
+const FOOD_SVGS = {
+  food_bread: wrapSvg("0 0 32 32", `
+    <path d="M5 18.5C5 12 9.8 7.5 16 7.5s11 4.5 11 11c0 3.2-2.2 5.5-5.5 5.5h-11C7.2 24 5 21.7 5 18.5Z" fill="#d98b38" stroke="#5e2e0a" stroke-width="1.7"/>
+    <path d="M8.5 13.5c2.2-2.6 5.2-3.5 7.5-3.5s5.3.9 7.5 3.5" stroke="#ffe0a3" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M11 12.5l2.5 3.5M15.8 11.8l2 3.8M20.2 12.6l1.8 3.2" stroke="#854210" stroke-width="1.6" stroke-linecap="round"/>
+    <ellipse cx="16" cy="21.5" rx="8.5" ry="1.8" fill="#a85e1e" fill-opacity="0.55"/>
+  `)
+};
+
+export function svgFoodIcon(foodId) {
+  return FOOD_SVGS[foodId] || "";
+}
+
 export const FALLBACK_BOX_SVG = wrapSvg("0 0 32 32", `
   <path d="M5 10l11-5 11 5v12l-11 5-11-5V10Z" fill="#b57a44" stroke="#472811" stroke-width="1.7" stroke-linejoin="round"/>
   <path d="M5 10l11 5 11-5M16 15v12" stroke="#472811" stroke-width="1.5"/>

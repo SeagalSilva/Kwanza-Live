@@ -292,8 +292,9 @@ router.post("/hit", async (req, res) => {
 
   rock.hp = Math.max(0, rock.hp - toolStats.power);
   rock.updatedAt = now;
+  let durability = null;
   if (toolId) {
-    consumeToolDurability(uid, toolId, 1);
+    durability = consumeToolDurability(uid, toolId, 1);
   }
   let loot = null;
   let dailyPoints = null;
@@ -331,7 +332,8 @@ router.post("/hit", async (req, res) => {
     rock,
     broken: rock.hp <= 0,
     loot,
-    dailyPoints
+    dailyPoints,
+    durability
   });
 });
 

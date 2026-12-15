@@ -21,6 +21,7 @@ import dropsRoutes from "./server/routes/drops.js";
 import worldSyncRoutes from "./server/routes/worldSync.js";
 import socialRoutes from "./server/routes/social.js";
 import missionsRoutes from "./server/routes/missions.js";
+import marketRoutes from "./server/routes/market.js";
 import { requireMatchingIdentity } from "./server/middleware/auth.js";
 import { settleAllExpiredWorkstationShifts } from "./server/services/workstationShift.js";
 import { settlePastDailyPools } from "./server/services/dailyPool.js";
@@ -56,6 +57,7 @@ app.use("/api/rewards", rewardsRoutes);
 app.use("/api/drops", dropsRoutes);
 app.use("/api/social", socialRoutes);
 app.use("/api/missions", missionsRoutes);
+app.use("/api/market", marketRoutes);
 app.use("/api", worldSyncRoutes);
 
 // Lightweight AdsLab captcha return page (avoids reloading full game)

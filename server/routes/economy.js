@@ -42,7 +42,7 @@ import {
   readUserProfileFromRtdb
 } from "../services/firebaseWallet.js";
 import { getBackpackSpec } from "../../js/data/weight.js";
-import { TOOLS, isBlacksmithBuyableTool } from "../../js/data/tools.js";
+import { TOOLS, isBlacksmithBuyableTool, makeToolVariantId } from "../../js/data/tools.js";
 
 const inFlightWithdraws = new Set();
 
@@ -595,7 +595,8 @@ router.post("/buy-tool", async (req, res) => {
     });
   }
 
-  const invCredit = await adjustInventory(uid, auth.idToken, baseId, 1);
+  const grantedToolId = makeToolVariantId(baseId, "common", "F");
+  const invCredit = await adjustInventory(uid, auth.idToken, grantedToolId, 1);
   if (!invCredit.ok) {
     await adjustCurrency(uid, auth.idToken, "bronze", priceBronze).catch(() => {});
     return res.status(502).json({
@@ -608,7 +609,10 @@ router.post("/buy-tool", async (req, res) => {
   return res.json({
     success: true,
     allowed: true,
-    toolId: baseId,
+    toolId: grantedToolId,
+    baseId,
+    rarity: "common",
+    itemClass: "F",
     priceBronze,
     newBronze: debit.current,
     newQty: invCredit.current

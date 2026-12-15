@@ -286,8 +286,9 @@ router.post("/chop", async (req, res) => {
 
   tree.hp = Math.max(0, tree.hp - toolStats.power);
   tree.updatedAt = now;
+  let durability = null;
   if (toolId) {
-    consumeToolDurability(uid, toolId, 1);
+    durability = consumeToolDurability(uid, toolId, 1);
   }
   let loot = null;
   let dailyPoints = null;
@@ -325,7 +326,8 @@ router.post("/chop", async (req, res) => {
     tree,
     felled: tree.hp <= 0,
     loot,
-    dailyPoints
+    dailyPoints,
+    durability
   });
 });
 

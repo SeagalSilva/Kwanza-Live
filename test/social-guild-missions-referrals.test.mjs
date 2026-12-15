@@ -11,8 +11,9 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 const DB_PATH = path.join(ROOT_DIR, "data", "server-db.json");
 
 const { dbState } = await import("../server/db.js");
-const { addShiftPoolPoints } = await import("../server/services/workstationShift.js");
-const { recordDailyPoints, getUtcDateKey } = await import("../server/services/dailyPool.js");
+const { addShiftPoolPoints, getShiftPoolView, CYCLE_DURATION_MS } = await import("../server/services/workstationShift.js");
+const { recordDailyPoints, getDailyPoolView, getUtcDateKey } = await import("../server/services/dailyPool.js");
+const { buildPublicPoolBoardEnvelope, mergeUserPoolLedgerIntoDb, signLedger } = await import("../server/services/firebasePoolSync.js");
 const {
   ensureReferralProfile,
   bindReferrer,
@@ -398,14 +399,90 @@ test("Missions track daily/career progress, prevent duplicate claims, and reset 
 });
 
 test("Players without valid names (farmer, Jogador, etc.) cannot participate in shift or daily pools", () => {
-  const uid = `__test_anon_${Date.now()}`;
+  const now = Date.now();
+  const cycleId = Math.floor(now / CYCLE_DURATION_MS);
+  const todayUtc = getUtcDateKey(now);
+  const uid = `__test_anon_${now}`;
+  const uidFarmer = `__test_farmer_${now}`;
   try {
-    const resShift = addShiftPoolPoints(uid, "farmer", 50);
+    const resShift = addShiftPoolPoints(uid, "farmer", 50, now);
     assert.equal(resShift, null, "farmer name must not be allowed to add shift pool points");
+    assert.equal(dbState.workstationUsers?.[uid], undefined, "invalid name must not create workstation user record");
 
-    const resDaily = recordDailyPoints(uid, "Jogador", 50);
+    const resDaily = recordDailyPoints(uid, "Jogador", 50, now);
     assert.equal(resDaily, null, "Jogador name must not be allowed to record daily points");
+
+    // Legacy / Firebase RTDB entries with placeholder names must be scrubbed and excluded from pools
+    dbState.workstationUsers[uidFarmer] = {
+      cycleId,
+      name: "Farmer",
+      depositedPP: 120,
+      firstDepositedAt: now - 1000,
+      updatedAt: now,
+      readyToClaimBronze: 0,
+      history: [],
+      claimedShiftCycles: {},
+      pendingTx: {},
+      pendingClaim: null,
+      pendingShiftClaims: {},
+      dailyReadyToClaimBronze: 0,
+      pendingDailyClaim: null,
+      pendingDailyClaims: {},
+      claimedDailyDates: {},
+      dailyHistory: []
+    };
+    if (!dbState.dailyPool.days[todayUtc]) {
+      dbState.dailyPool.days[todayUtc] = { settled: false, players: {} };
+    }
+    dbState.dailyPool.days[todayUtc].players[uidFarmer] = {
+      name: "Jogador",
+      points: 200,
+      earnedPoints: 200,
+      unspentEarnedPoints: 200,
+      depositedPoints: 0,
+      firstEarnedAt: now - 1000,
+      updatedAt: now
+    };
+
+    assert.equal(buildPublicPoolBoardEnvelope(uidFarmer, now), null, "Invalid player name must not build public pool board envelope");
+
+    const shiftView = getShiftPoolView(uidFarmer, now);
+    assert.equal(shiftView.leaderboard.some((r) => r.uid === uidFarmer), false, "Farmer must be excluded from shift leaderboard");
+    assert.equal(dbState.workstationUsers[uidFarmer].depositedPP, 0, "Legacy invalid shift deposit must be scrubbed");
+
+    const dailyView = getDailyPoolView(uidFarmer, now);
+    assert.equal(dailyView.leaderboard.some((r) => r.uid === uidFarmer), false, "Jogador must be excluded from daily leaderboard");
+    assert.equal(dbState.dailyPool.days[todayUtc].players[uidFarmer], undefined, "Legacy invalid daily entry must be deleted");
+
+    // Merging a signed RTDB payload for Farmer/Jogador must not inject them back into pools
+    const fakePayload = {
+      v: 1,
+      uid: uidFarmer,
+      name: "Farmer",
+      cycleId,
+      depositedPP: 300,
+      firstDepositedAt: now - 500,
+      todayDaily: {
+        date: todayUtc,
+        name: "Farmer",
+        points: 300,
+        earnedPoints: 300,
+        unspentEarnedPoints: 300,
+        depositedPoints: 0,
+        firstEarnedAt: now - 500,
+        updatedAt: now
+      },
+      updatedAt: now
+    };
+    const { sig, bootId } = signLedger(uidFarmer, fakePayload);
+    mergeUserPoolLedgerIntoDb(uidFarmer, { payload: fakePayload, sig, bootId }, now + 50);
+    assert.equal(dbState.workstationUsers[uidFarmer].depositedPP, 0, "Firebase sync must not restore invalid-name shift points");
+    assert.equal(dbState.dailyPool.days[todayUtc].players[uidFarmer], undefined, "Firebase sync must not restore invalid-name daily points");
   } finally {
     delete dbState.workstationUsers?.[uid];
+    delete dbState.workstationUsers?.[uidFarmer];
+    if (dbState.dailyPool?.days?.[todayUtc]?.players) {
+      delete dbState.dailyPool.days[todayUtc].players[uidFarmer];
+    }
   }
 });

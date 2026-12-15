@@ -1069,6 +1069,96 @@ export function spawnDungeonPortalFx({ room = "dungeon", x, y, color = "#59d17a"
   }
 }
 
+/** Spawn stone debris & golden shimmer when breaking open a secret dungeon wall. */
+export function spawnSecretPassageFx({ room = "dungeon", x, y, nowMs = Date.now() } = {}) {
+  const cx = (Number(x) + 0.5) * TILE;
+  const cy = (Number(y) + 0.5) * TILE;
+  pushEffect(room, {
+    kind: "impactFlash",
+    startedAt: nowMs,
+    durationMs: 360,
+    x: cx,
+    y: cy - 4,
+    radius: 22,
+    color: "#7dd3fc"
+  });
+  pushEffect(room, {
+    kind: "ring",
+    startedAt: nowMs,
+    durationMs: 560,
+    x: cx,
+    y: cy + 2,
+    rx0: 6,
+    ry0: 4,
+    rx1: 30,
+    ry1: 18,
+    color: "#fde047",
+    lineWidth: 2.5
+  });
+  for (let i = 0; i < 10; i++) {
+    const a = (Math.PI * 2 * i) / 10;
+    pushEffect(room, {
+      kind: "shard",
+      startedAt: nowMs + i * 18,
+      durationMs: 520,
+      x: cx,
+      y: cy - 2,
+      vx: Math.cos(a) * 24,
+      vy: -24 - (i % 3) * 6,
+      gravity: 95,
+      size: 2.6,
+      rot: i * 0.6,
+      vrot: 9,
+      color: i % 2 === 0 ? "#94a3b8" : "#67e8f9"
+    });
+  }
+}
+
+/** Spawn celebratory milestone shockwave when advancing seamlessly into the next dungeon phase. */
+export function spawnPhaseTransitionFx({ room = "dungeon", x, y, color = "#f5c518", nowMs = Date.now() } = {}) {
+  const cx = Number(x) * TILE;
+  const cy = Number(y) * TILE;
+  for (let r = 0; r < 3; r++) {
+    pushEffect(room, {
+      kind: "ring",
+      startedAt: nowMs + r * 80,
+      durationMs: 680,
+      x: cx,
+      y: cy,
+      rx0: 8,
+      ry0: 4,
+      rx1: 42 + r * 12,
+      ry1: 20 + r * 6,
+      color: r === 1 ? "#ffffff" : color,
+      lineWidth: 2.8
+    });
+  }
+  pushEffect(room, {
+    kind: "pillar",
+    startedAt: nowMs,
+    durationMs: 740,
+    x: cx,
+    y: cy + 10,
+    width: 30,
+    height: 82,
+    color: "#ffffff",
+    glowColor: color
+  });
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * 2 * i) / 8;
+    pushEffect(room, {
+      kind: "sparkle",
+      startedAt: nowMs + i * 35,
+      durationMs: 720,
+      x: cx + Math.cos(a) * 18,
+      y: cy - 6 + Math.sin(a) * 8,
+      vy: -32,
+      size: 6,
+      color: i % 2 ? "#ffffff" : color
+    });
+  }
+}
+
 /** Draw all live world-space action effects for the active room. */
 export function drawActionEffects(ctx, room = "world", nowMs = Date.now()) {
   const list = EFFECTS_BY_ROOM.get(room);

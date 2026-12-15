@@ -18,11 +18,18 @@ import {
   getToolSpec,
   getBestOwnedTool,
   getEffectiveActionStats,
-  canCraftTool
+  canCraftTool,
+  getToolMaxDurability
 } from "../js/data/tools.js";
 import express from "express";
 import { createEconomyRouter } from "../server/routes/economy.js";
 import { createDurabilityRouter } from "../server/routes/durabilityRoutes.js";
+import dungeonRouter from "../server/routes/dungeon.js";
+import {
+  getToolDurability,
+  consumeToolDurability,
+  repairToolDurability
+} from "../server/services/durability.js";
 import { dbState } from "../server/db.js";
 import { parseItem, itemIcon, itemEmoji, ALL_ITEM_IDS, seedId, cropItemId } from "../js/data/items.js";
 import { RESOURCES, RESOURCE_IDS } from "../js/data/resources.js";
@@ -320,7 +327,7 @@ test("Blacksmith server endpoints enforce 5-item shop allowlist, Admin prices, a
     assert.equal(badBuy.status, 400);
     assert.equal((await badBuy.json()).errorCode, "TOOL_NOT_BUYABLE");
 
-    // 2. Allowed tool bought at Admin price (245 bronze)
+    // 2. Allowed tool bought at Admin price (245 bronze) -> ALWAYS Common + Class F
     const okBuy = await fetch(`${economySrv.url}/buy-tool`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -330,7 +337,8 @@ test("Blacksmith server endpoints enforce 5-item shop allowlist, Admin prices, a
     const okBuyJson = await okBuy.json();
     assert.equal(okBuyJson.priceBronze, 245);
     assert.equal(okBuyJson.newBronze, 755);
-    assert.equal(invMap.tool_sword_improvised_iron, 1);
+    assert.equal(okBuyJson.toolId, "tool_sword_improvised_iron--common--F");
+    assert.equal(invMap["tool_sword_improvised_iron--common--F"], 1);
 
     // 3. Repair outside Blacksmith blocked with 403 BLACKSMITH_ONLY
     const outRepair = await fetch(`${durabilitySrv.url}/repair`, {
@@ -361,3 +369,234 @@ test("Blacksmith server endpoints enforce 5-item shop allowlist, Admin prices, a
     else if (dbState.users) dbState.users[uid] = prevUser;
   }
 });
+
+test("item durability depletes to 0, stays broken without resetting, and restores on repair", async () => {
+  const uid = `u_dur_zero_${Date.now()}`;
+  const prevUser = dbState.users?.[uid];
+  const prevBs = dbState.blacksmithConfig;
+
+  dbState.blacksmithConfig = {
+    parts: {},
+    tools: {
+      tool_rod_wood: { repairFeeBronze: 10 },
+      tool_pickaxe_wood: { repairFeeBronze: 10 }
+    }
+  };
+  if (!dbState.users) dbState.users = {};
+  dbState.users[uid] = {
+    inventory: { tool_rod_wood: 1 },
+    wallet: { bronze: 500, silver: 0, gold: 0 },
+    toolDurability: {}
+  };
+
+  const durabilitySrv = await startTestRouter(
+    createDurabilityRouter({
+      resolveAuth: async (_req, raw) => ({ verified: true, uid: String(raw), idToken: "tok_test" }),
+      adjustCurrency: async (_u, _tok, cur, delta) => {
+        if (cur !== "bronze") return { ok: false, errorCode: "BAD_CURRENCY" };
+        const w = dbState.users[uid].wallet;
+        if (w.bronze + delta < 0) return { ok: false, errorCode: "INSUFFICIENT_FUNDS", current: w.bronze };
+        w.bronze += delta;
+        return { ok: true, current: w.bronze };
+      },
+      hydrateBlacksmith: async () => dbState.blacksmithConfig
+    }),
+    "/api/durability"
+  );
+
+  try {
+    const rodMax = getToolMaxDurability("tool_rod_wood");
+    assert.equal(rodMax, 50);
+    assert.equal(getToolMaxDurability("tool_pickaxe_diamond--epic--S"), 660);
+
+    // Deplete durability via service down to 0
+    const initial = getToolDurability(uid, "tool_rod_wood");
+    assert.equal(initial.current, 50);
+    assert.equal(initial.broken, false);
+
+    const mid = consumeToolDurability(uid, "tool_rod_wood", 49);
+    assert.equal(mid.current, 1);
+    assert.equal(mid.broken, false);
+
+    // Hit 0 via /api/durability/consume
+    const breakRes = await fetch(`${durabilitySrv.url}/consume`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, toolId: "tool_rod_wood", amount: 1 })
+    });
+    assert.equal(breakRes.status, 200);
+    const breakJson = await breakRes.json();
+    assert.equal(breakJson.allowed, true);
+    assert.equal(breakJson.durability.current, 0);
+    assert.equal(breakJson.durability.broken, true);
+
+    // Calling consumeToolDurability again while at 0 must NOT reset to max - 1
+    const afterZero = consumeToolDurability(uid, "tool_rod_wood", 1);
+    assert.equal(afterZero.current, 0);
+    assert.equal(afterZero.broken, true);
+    assert.equal(getToolDurability(uid, "tool_rod_wood").current, 0);
+
+    // POST /api/durability/consume rejects while broken
+    const blockedRes = await fetch(`${durabilitySrv.url}/consume`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, toolId: "tool_rod_wood", amount: 1 })
+    });
+    assert.equal(blockedRes.status, 400);
+    const blockedJson = await blockedRes.json();
+    assert.equal(blockedJson.allowed, false);
+    assert.equal(blockedJson.toolBroken, true);
+    assert.equal(blockedJson.durability.current, 0);
+
+    // GET /api/durability/status includes both persisted 0 and requested un-touched tools
+    const statusRes = await fetch(
+      `${durabilitySrv.url}/status?uid=${encodeURIComponent(uid)}&tools=tool_rod_wood,tool_pickaxe_wood`
+    );
+    assert.equal(statusRes.status, 200);
+    const statusJson = await statusRes.json();
+    assert.equal(statusJson.durability.tool_rod_wood.current, 0);
+    assert.equal(statusJson.durability.tool_rod_wood.broken, true);
+    assert.equal(statusJson.durability.tool_pickaxe_wood.current, 50);
+    assert.equal(statusJson.durability.tool_pickaxe_wood.broken, false);
+
+    // Repair restores durability back to max
+    const repRes = await fetch(`${durabilitySrv.url}/repair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, toolId: "tool_rod_wood", location: "blacksmith" })
+    });
+    assert.equal(repRes.status, 200);
+    const repJson = await repRes.json();
+    assert.equal(repJson.durability.current, 50);
+    assert.equal(repJson.durability.broken, false);
+  } finally {
+    await durabilitySrv.close();
+    dbState.blacksmithConfig = prevBs;
+    if (prevUser === undefined) delete dbState.users[uid];
+    else dbState.users[uid] = prevUser;
+  }
+});
+
+test("dungeon combat consumes sword and armor durability and disables broken gear", async () => {
+  const uid = `u_dun_dur_${Date.now()}`;
+  const prevUser = dbState.users?.[uid];
+  const prevDunUser = dbState.dungeonUsers?.[uid];
+
+  if (!dbState.users) dbState.users = {};
+  dbState.users[uid] = {
+    inventory: { tool_sword_iron: 1, tool_armor_iron: 1 },
+    wallet: { bronze: 100, silver: 0, gold: 0 },
+    toolDurability: {
+      tool_sword_iron: 1,
+      tool_armor_iron: 1
+    }
+  };
+
+  const dunSrv = await startTestRouter(dungeonRouter, "/api/dungeon");
+
+  try {
+    const startRes = await fetch(`${dunSrv.url}/start`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid,
+        name: "Tester",
+        phaseId: "forest_entrance",
+        energyCurrent: 100,
+        gearBonus: {
+          swordId: "tool_sword_iron",
+          swordPower: 3,
+          armorId: "tool_armor_iron",
+          armorPower: 3
+        }
+      })
+    });
+    assert.equal(startRes.status, 200);
+    const startJson = await startRes.json();
+    const enemy = startJson.activeRun.enemies.find((e) => e.hp > 0);
+    assert.ok(enemy);
+
+    // First attack breaks sword (1 -> 0) and if enemy survives, breaks armor (1 -> 0)
+    const atkRes = await fetch(`${dunSrv.url}/attack`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid,
+        name: "Tester",
+        enemyId: enemy.id,
+        energyCurrent: 90,
+        gearBonus: {
+          swordId: "tool_sword_iron",
+          swordPower: 3,
+          armorId: "tool_armor_iron",
+          armorPower: 3
+        }
+      })
+    });
+    assert.equal(atkRes.status, 200);
+    const atkJson = await atkRes.json();
+    assert.equal(atkJson.toolDurability.sword.current, 0);
+    assert.equal(atkJson.toolDurability.sword.broken, true);
+
+    // Second attack with broken sword must be blocked with 400 swordBroken
+    const targetAfter = atkJson.activeRun.enemies.find((e) => e.hp > 0);
+    if (targetAfter) {
+      const blockedAtk = await fetch(`${dunSrv.url}/attack`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uid,
+          name: "Tester",
+          enemyId: targetAfter.id,
+          energyCurrent: 89,
+          gearBonus: {
+            swordId: "tool_sword_iron",
+            swordPower: 3,
+            armorId: "tool_armor_iron",
+            armorPower: 3
+          }
+        })
+      });
+      assert.equal(blockedAtk.status, 400);
+      const blockedJson = await blockedAtk.json();
+      assert.equal(blockedJson.swordBroken, true);
+      assert.equal(blockedJson.toolBroken, true);
+
+      // Force enemy-hit if armor still has 1 durability
+      if (getToolDurability(uid, "tool_armor_iron").current > 0) {
+        targetAfter.lastHitAt = 0;
+        const hitRes = await fetch(`${dunSrv.url}/enemy-hit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uid,
+            name: "Tester",
+            enemyId: targetAfter.id,
+            gearBonus: {
+              swordId: "tool_sword_iron",
+              swordPower: 3,
+              armorId: "tool_armor_iron",
+              armorPower: 3
+            }
+          })
+        });
+        assert.equal(hitRes.status, 200);
+        const hitJson = await hitRes.json();
+        assert.equal(hitJson.toolDurability.armor.current, 0);
+        assert.equal(hitJson.toolDurability.armor.broken, true);
+      }
+    }
+
+    // Repairing sword restores durability and allows attacking again
+    const rep = repairToolDurability(uid, "tool_sword_iron");
+    assert.equal(rep.current, 120);
+    assert.equal(getToolDurability(uid, "tool_sword_iron").broken, false);
+  } finally {
+    await dunSrv.close();
+    if (prevUser === undefined) delete dbState.users[uid];
+    else dbState.users[uid] = prevUser;
+    if (prevDunUser === undefined && dbState.dungeonUsers) delete dbState.dungeonUsers[uid];
+    else if (dbState.dungeonUsers) dbState.dungeonUsers[uid] = prevDunUser;
+  }
+});
+

@@ -61,12 +61,22 @@ export const RARITIES = {
   }
 };
 
-export const CLASS_ORDER = ["D", "C", "B", "A", "S", "SS"];
+export const CLASS_ORDER = ["F", "D", "C", "B", "A", "S", "SS"];
 
 export const TOOL_CLASSES = {
+  F: {
+    id: "F",
+    rank: 0,
+    color: "#8a929a",
+    bg: "rgba(138, 146, 154, 0.12)",
+    powerBonus: 0,
+    energySaveBonus: 0,
+    lootBonusPct: 0,
+    i18nKey: "class.F"
+  },
   D: {
     id: "D",
-    rank: 0,
+    rank: 1,
     color: "#9aa3ad",
     bg: "rgba(154, 163, 173, 0.12)",
     powerBonus: 0,
@@ -76,7 +86,7 @@ export const TOOL_CLASSES = {
   },
   C: {
     id: "C",
-    rank: 1,
+    rank: 2,
     color: "#d4dce6",
     bg: "rgba(212, 220, 230, 0.14)",
     powerBonus: 0,
@@ -86,7 +96,7 @@ export const TOOL_CLASSES = {
   },
   B: {
     id: "B",
-    rank: 2,
+    rank: 3,
     color: "#59d17a",
     bg: "rgba(89, 209, 122, 0.16)",
     powerBonus: 1,
@@ -96,7 +106,7 @@ export const TOOL_CLASSES = {
   },
   A: {
     id: "A",
-    rank: 3,
+    rank: 4,
     color: "#3fa9f5",
     bg: "rgba(63, 169, 245, 0.18)",
     powerBonus: 1,
@@ -106,7 +116,7 @@ export const TOOL_CLASSES = {
   },
   S: {
     id: "S",
-    rank: 4,
+    rank: 5,
     color: "#c56cf0",
     bg: "rgba(197, 108, 240, 0.20)",
     powerBonus: 2,
@@ -116,7 +126,7 @@ export const TOOL_CLASSES = {
   },
   SS: {
     id: "SS",
-    rank: 5,
+    rank: 6,
     color: "#f5c518",
     bg: "rgba(245, 197, 24, 0.24)",
     powerBonus: 3,
@@ -630,12 +640,13 @@ export function computeAssembledToolClass({ minigameScore = 50, luckPct = 5, cra
   const rollVariance = (typeof rng === "function" ? rng() : 0.5) * 14;
   const classScore = clamped * 0.68 + luckBonus + skillBonus + rollVariance;
 
-  let itemClass = "D";
+  let itemClass = "F";
   if (clamped >= 72 && classScore >= 98) itemClass = "SS";
   else if (clamped >= 58 && classScore >= 83) itemClass = "S";
   else if (clamped >= 45 && classScore >= 68) itemClass = "A";
   else if (classScore >= 52) itemClass = "B";
-  else if (classScore >= 35) itemClass = "C";
+  else if (classScore >= 38) itemClass = "C";
+  else if (classScore >= 24) itemClass = "D";
 
   return {
     itemClass,

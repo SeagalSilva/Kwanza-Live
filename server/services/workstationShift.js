@@ -332,8 +332,11 @@ export function getOrUpdateWorkstationUser(uid, name = null, knownClaimedShiftCy
 export function addShiftPoolPoints(uid, name = null, points = 0, now = Date.now(), options = {}) {
   const amt = Math.floor(Number(points) || 0);
   if (!uid || amt <= 0) return null;
-  if (name && !isValidPlayerName(name)) return null;
-  const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(String(uid), name, null, now);
+  const uidKey = String(uid);
+  const explicitName = typeof name === "string" ? name.trim().slice(0, 32) : "";
+  if (explicitName && !isValidPlayerName(explicitName)) return null;
+  if (!explicitName && !isValidPlayerName(dbState.workstationUsers?.[uidKey]?.name)) return null;
+  const { state, currentCycleId, cycleRemainingMs } = getOrUpdateWorkstationUser(uidKey, name, null, now);
   if (!isValidPlayerName(state.name)) return null;
   state.depositedPP += amt;
   if (!state.firstDepositedAt) state.firstDepositedAt = now;

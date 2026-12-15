@@ -10,7 +10,9 @@ import {
   ensureWorkstationUserRecord,
   reconcileClientClaimedDailyDates,
   settlePastDailyPools,
-  syncUserDailyClaimable
+  syncUserDailyClaimable,
+  isValidPlayerName,
+  scrubInvalidPoolEntries
 } from "./dailyPool.js";
 import {
   CYCLE_DURATION_MS,
@@ -171,15 +173,24 @@ export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now(), { def
   const currentCycleId = Math.floor(nowMs / CYCLE_DURATION_MS);
   let dirty = false;
 
-  if (p.name && p.name !== "Jogador" && (!user.name || user.name === "Jogador" || (Number(p.updatedAt) || 0) > (Number(user.updatedAt) || 0))) {
-    user.name = String(p.name).slice(0, 32);
+  const ledgerHasValidName = isValidPlayerName(p.name);
+  const userHasValidName = isValidPlayerName(user.name);
+  if (ledgerHasValidName && (!userHasValidName || (Number(p.updatedAt) || 0) > (Number(user.updatedAt) || 0))) {
+    user.name = String(p.name).trim().slice(0, 32);
     dirty = true;
   }
 
-  // Merge active/past cycle deposit from snapshot
+  const effectiveUserHasValidName = isValidPlayerName(user.name) || ledgerHasValidName;
+  if (!effectiveUserHasValidName && (user.depositedPP || 0) > 0) {
+    user.depositedPP = 0;
+    user.firstDepositedAt = 0;
+    dirty = true;
+  }
+
+  // Merge active/past cycle deposit from snapshot (only allow valid named players into active pool)
   const snapCycleId = Math.floor(Number(p.cycleId) || 0);
   const snapDeposited = Math.max(0, Math.floor(Number(p.depositedPP) || 0));
-  if (snapCycleId > 0 && snapDeposited > 0) {
+  if (effectiveUserHasValidName && snapCycleId > 0 && snapDeposited > 0) {
     if (snapCycleId === currentCycleId && user.cycleId === currentCycleId) {
       const incomingFirst = Number(p.firstDepositedAt) || 0;
       if (incomingFirst > 0 && (!user.firstDepositedAt || incomingFirst < user.firstDepositedAt)) {
@@ -319,15 +330,26 @@ export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now(), { def
     const snapPts = Math.max(0, Math.floor(Number(d.points) || 0));
     const snapUpdated = Number(d.updatedAt) || 0;
     const curUpdated = Number(cur?.updatedAt) || 0;
-    const cleanName = String(d.name || cur?.name || user.name || "Jogador").slice(0, 32);
     const curFirst = Number(cur?.firstEarnedAt) || 0;
     const snapFirst = Number(d.firstEarnedAt) || 0;
     const firstEarnedAt = curFirst && snapFirst ? Math.min(curFirst, snapFirst) : (curFirst || snapFirst || nowMs);
 
+    const resolvedDailyName = [d.name, cur?.name, user.name]
+      .map((n) => (typeof n === "string" ? n.trim().slice(0, 32) : ""))
+      .find((n) => isValidPlayerName(n));
+
+    if (!resolvedDailyName) {
+      if (cur) {
+        delete dayObj.players[uid];
+        dirty = true;
+      }
+      continue;
+    }
+
     if (!dayObj.settled) {
       if (!cur || snapPts > curPts || (snapPts === curPts && snapUpdated > curUpdated)) {
         dayObj.players[uid] = {
-          name: cleanName,
+          name: resolvedDailyName,
           points: snapPts,
           earnedPoints: Math.max(0, Math.floor(Number(d.earnedPoints) || 0), Number(cur?.earnedPoints) || 0),
           unspentEarnedPoints: Math.max(0, Math.floor(Number(d.unspentEarnedPoints) || 0)),
@@ -340,7 +362,7 @@ export function mergeUserPoolLedgerIntoDb(uid, ledger, nowMs = Date.now(), { def
     } else if (dateKey < todayUtc && snapPts > 0 && (!cur || (snapPts > curPts && !user.claimedDailyDates?.[dateKey]))) {
       // Late-arriving or updated player points for an already-settled past day: reconstruct/upgrade their row and ensure earned payout is stored
       dayObj.players[uid] = {
-        name: cleanName,
+        name: resolvedDailyName,
         points: Math.max(curPts, snapPts),
         earnedPoints: Math.max(0, Math.floor(Number(d.earnedPoints) || 0), Number(cur?.earnedPoints) || 0),
         unspentEarnedPoints: Math.max(0, Math.floor(Number(d.unspentEarnedPoints) || 0)),
@@ -443,14 +465,19 @@ export async function hydrateUserPoolFromFirebase(uid, idToken, { force = false,
 export function buildPublicPoolBoardEnvelope(uid, nowMs = Date.now()) {
   const user = dbState.workstationUsers?.[uid];
   const todayUtc = getUtcDateKey(nowMs);
-  const recentDaily = collectRecentDailyEntries(uid, user?.name || "Jogador", nowMs, 8);
+  const recentDaily = collectRecentDailyEntries(uid, user?.name || "", nowMs, 8);
   const todayPlayer = recentDaily[todayUtc] || null;
   if (!user && Object.keys(recentDaily).length === 0) return null;
+
+  const validName = [todayPlayer?.name, user?.name]
+    .map((n) => (typeof n === "string" ? n.trim().slice(0, 32) : ""))
+    .find((n) => isValidPlayerName(n));
+  if (!validName) return null;
 
   const payload = {
     v: 1,
     uid: String(uid),
-    name: String((todayPlayer?.name && todayPlayer.name !== "Jogador" ? todayPlayer.name : user?.name) || "Jogador").slice(0, 32),
+    name: validName,
     cycleId: Number(user?.cycleId) || Math.floor(nowMs / CYCLE_DURATION_MS),
     depositedPP: Math.max(0, Math.floor(Number(user?.depositedPP) || 0)),
     firstDepositedAt: Number(user?.firstDepositedAt) || 0,
@@ -494,6 +521,7 @@ export async function syncAllPlayersPoolFromFirebase(idToken, { force = false, d
         }
       }
     }
+    scrubInvalidPoolEntries();
     if (!deferSettle) {
       settleAllExpiredWorkstationShifts(nowMs);
       settlePastDailyPools(nowMs);

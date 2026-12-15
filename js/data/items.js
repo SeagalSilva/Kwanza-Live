@@ -4,6 +4,7 @@
 import { CROPS, CROP_IDS } from "./crops.js";
 import { RESOURCES, RESOURCE_IDS } from "./resources.js";
 import { DISHES, DISH_IDS } from "./dishes.js";
+import { FOOD_ITEMS, FOOD_ITEM_IDS } from "./consumables.js";
 import { PARTS, PART_IDS, TOOLS, TOOL_IDS, parsePartId, parseToolId } from "./tools.js";
 import { BACKPACKS, BACKPACK_IDS, getBackpackSpec } from "./weight.js";
 import { RARITIES, TOOL_CLASSES } from "./skills.js";
@@ -15,6 +16,7 @@ import {
   svgCropIcon,
   svgSeedIcon,
   svgDishIcon,
+  svgFoodIcon,
   FALLBACK_BOX_SVG
 } from "./icons.js";
 import { t } from "../i18n.js";
@@ -26,6 +28,9 @@ export function parseItem(id) {
   const key = String(id || "");
   if (BACKPACKS[key]) {
     return { kind: "backpack", category: "backpack", backpack: key };
+  }
+  if (FOOD_ITEMS[key]) {
+    return { kind: "food", category: "food", food: key };
   }
   if (DISHES[key]) {
     return { kind: "dish", category: "dish", dish: key };
@@ -66,6 +71,7 @@ export function itemIcon(id) {
   const it = parseItem(id);
   if (!it) return FALLBACK_BOX_SVG;
   if (it.kind === "backpack") return svgBackpackIcon(it.backpack) || FALLBACK_BOX_SVG;
+  if (it.kind === "food") return svgFoodIcon(it.food) || FALLBACK_BOX_SVG;
   if (it.kind === "dish") return svgDishIcon(it.dish) || FALLBACK_BOX_SVG;
   if (it.kind === "resource") return svgResourceIcon(it.resource) || FALLBACK_BOX_SVG;
   if (it.kind === "part") {
@@ -93,6 +99,7 @@ export function itemEmoji(id) {
   const it = parseItem(id);
   if (!it) return "📦";
   if (it.kind === "backpack") return "🎒";
+  if (it.kind === "food") return FOOD_ITEMS[it.food].emoji;
   if (it.kind === "dish") return DISHES[it.dish].emoji;
   if (it.kind === "resource") return RESOURCES[it.resource].emoji;
   if (it.kind === "part") return PARTS[it.part].emoji;
@@ -107,6 +114,7 @@ export function itemName(id) {
     const bp = getBackpackSpec(it.backpack);
     return bp ? t(bp.i18nKey) : id;
   }
+  if (it.kind === "food") return t(FOOD_ITEMS[it.food].i18nKey);
   if (it.kind === "dish") return t(DISHES[it.dish].i18nKey);
   if (it.kind === "resource") return t(RESOURCES[it.resource].i18nKey);
   if (it.kind === "part") {
@@ -120,7 +128,7 @@ export function itemName(id) {
     const baseName = t(TOOLS[it.tool].i18nKey);
     if (it.variantId) {
       const rarLabel = t((RARITIES[it.rarity] || RARITIES.common).i18nKey);
-      const clsLabel = t("smith.classShort", { cls: it.itemClass || "C" });
+      const clsLabel = t("smith.classShort", { cls: it.itemClass || "F" });
       return `${baseName} (${rarLabel} · ${clsLabel})`;
     }
     return baseName;
@@ -132,6 +140,7 @@ export function itemName(id) {
 export const ALL_ITEM_IDS = [
   ...CROP_IDS.flatMap((c) => [seedId(c), cropItemId(c)]),
   ...RESOURCE_IDS,
+  ...FOOD_ITEM_IDS,
   ...DISH_IDS,
   ...PART_IDS,
   ...TOOL_IDS,

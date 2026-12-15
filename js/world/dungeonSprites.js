@@ -1299,3 +1299,108 @@ function drawObsidianOverlord(ctx, time) {
   ctx.fillRect(-4.5, -13, 3.2, 2.4);
   ctx.fillRect(1.3, -13, 3.2, 2.4);
 }
+
+/** Draw cracked stone wall with subtle glowing rune seam (closed) or arched doorway (opened). */
+export function drawDungeonSecretWall(ctx, x, y, opened, time, palette = {}, tileSize = 32) {
+  ctx.save();
+  if (opened) {
+    // Glowing archway threshold on floor
+    ctx.fillStyle = "rgba(103, 232, 249, 0.18)";
+    ctx.fillRect(x + 2, y + 4, tileSize - 4, tileSize - 6);
+    ctx.fillStyle = palette.wallA || "#38473c";
+    ctx.fillRect(x + 1, y + 2, 5, tileSize - 2);
+    ctx.fillRect(x + tileSize - 6, y + 2, 5, tileSize - 2);
+    ctx.fillStyle = "#67e8f9";
+    ctx.globalAlpha = 0.65 + Math.sin(time * 4) * 0.25;
+    ctx.fillRect(x + 2, y + 8, 2, 8);
+    ctx.fillRect(x + tileSize - 4, y + 8, 2, 8);
+    ctx.restore();
+    return;
+  }
+
+  // Closed cracked wall
+  ctx.fillStyle = palette.wallB || "#253028";
+  ctx.fillRect(x + 1, y + 6, tileSize - 2, tileSize - 6);
+  ctx.fillStyle = palette.wallA || "#38473c";
+  ctx.fillRect(x + 1, y + 1, tileSize - 2, tileSize - 9);
+  ctx.fillStyle = palette.wallTop || "#4d5e52";
+  ctx.fillRect(x + 2, y + 1, tileSize - 4, 4);
+
+  // Faintly shimmering crack & secret rune
+  const glow = 0.45 + Math.sin(time * 3.5) * 0.28;
+  ctx.strokeStyle = "#111827";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x + 9, y + 6);
+  ctx.lineTo(x + 16, y + 14);
+  ctx.lineTo(x + 12, y + 22);
+  ctx.lineTo(x + 21, y + 28);
+  ctx.stroke();
+
+  ctx.strokeStyle = `rgba(103, 232, 249, ${glow.toFixed(2)})`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x + 9, y + 6);
+  ctx.lineTo(x + 16, y + 14);
+  ctx.lineTo(x + 12, y + 22);
+  ctx.lineTo(x + 21, y + 28);
+  ctx.stroke();
+
+  ctx.fillStyle = `rgba(253, 224, 71, ${(glow * 0.9).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(x + 16, y + 14, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Draw silver/obsidian secret alcove chest (with special Floor 20 Silver Vault aura). */
+export function draw3DSecretChest(ctx, rx, ry, opened, isSilverVault, nowSec, tileSize = 32) {
+  const cx = rx + tileSize / 2;
+  const cy = ry + tileSize / 2 + 2;
+  ctx.save();
+
+  if (!opened) {
+    const glow = 0.28 + Math.sin(nowSec * 5) * 0.16;
+    ctx.fillStyle = isSilverVault
+      ? `rgba(226, 232, 240, ${glow})`
+      : `rgba(56, 189, 248, ${glow})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 2, 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "rgba(0,0,0,0.38)";
+  ctx.beginPath();
+  ctx.ellipse(cx + 2, cy + 10, 14, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const bodyCol = isSilverVault ? "#475569" : "#312e81";
+  const sideCol = isSilverVault ? "#334155" : "#1e1b4b";
+  const trim = isSilverVault ? "#e2e8f0" : "#67e8f9";
+
+  ctx.fillStyle = bodyCol;
+  ctx.fillRect(cx - 12, cy - 2, 20, 12);
+  ctx.fillStyle = sideCol;
+  ctx.fillRect(cx + 8, cy - 4, 5, 12);
+  ctx.fillStyle = trim;
+  ctx.fillRect(cx - 12, cy - 2, 20, 2.5);
+  ctx.fillRect(cx - 8, cy - 2, 3, 12);
+  ctx.fillRect(cx + 3, cy - 2, 3, 12);
+
+  if (opened) {
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(cx - 10, cy - 5, 16, 4);
+    ctx.fillStyle = sideCol;
+    ctx.fillRect(cx - 12, cy - 13, 21, 7);
+    ctx.fillStyle = trim;
+    ctx.fillRect(cx - 12, cy - 13, 21, 2);
+  } else {
+    ctx.fillStyle = isSilverVault ? "#64748b" : "#4338ca";
+    ctx.fillRect(cx - 12, cy - 9, 20, 7);
+    ctx.fillStyle = sideCol;
+    ctx.fillRect(cx + 8, cy - 11, 5, 7);
+    ctx.fillStyle = isSilverVault ? "#fde047" : "#67e8f9";
+    ctx.fillRect(cx - 3, cy - 4, 4, 5);
+  }
+  ctx.restore();
+}

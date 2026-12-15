@@ -150,23 +150,27 @@ export async function buyListing(id) {
 
   if (!(await consumeCaptchaTokenForBazaar(captchaToken))) return false;
 
-  const fee = calcBazaarFee(fresh.price);
-  const net = Math.max(1, fresh.price - fee);
-  const inboxKey = push(ref(db, `users/${fresh.seller}/inbox`)).key;
-  const ok = await commit({
-    [`market/listings/${id}/soldTo`]: S.uid,
-    [savePath(S.uid, `wallet/${fresh.currency}`)]: increment(-fresh.price),
-    [savePath(S.uid, `inv/${fresh.item}`)]: increment(fresh.qty),
-    [`users/${fresh.seller}/inbox/${inboxKey}`]: {
-      currency: fresh.currency, amount: net, fee, item: fresh.item, qty: fresh.qty,
-      buyerName: S.profile.username, listingId: id, at: serverTimestamp()
+  // The purchase itself (charge, claim the listing, pay the seller, deliver the item) now
+  // happens server-side with the server's own credential — see server/routes/market.js for why.
+  let result;
+  try {
+    const res = await fetch("/api/market/buy-listing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: S.uid, id })
+    });
+    result = await res.json();
+    if (!res.ok || !result.success) {
+      toast(result?.error === "notEnough" ? t("msg.notEnough") : t("msg.listingGone"), "bad");
+      return false;
     }
-  }, "msg.listingGone");
-  if (ok) {
-    toast(t("msg.bought"), "good");
-    reportRewardActivity("bazaar_buy", { source: "buy_listing", item: fresh.item }).catch(() => {});
+  } catch (_) {
+    toast(t("msg.error"), "bad");
+    return false;
   }
-  return ok;
+  toast(t("msg.bought"), "good");
+  reportRewardActivity("bazaar_buy", { source: "buy_listing", item: result.item }).catch(() => {});
+  return true;
 }
 
 export async function createBuyOrder({ item, qty, price, currency }) {

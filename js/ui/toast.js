@@ -5,7 +5,13 @@ export function toast(msg, kind = "info", ms = 2600) {
   const el = document.createElement("div");
   el.className = `toast ${kind}`;
   el.textContent = msg;
+  el.onclick = () => { el.classList.add("out"); setTimeout(() => el.remove(), 250); };
   root.appendChild(el);
-  while (root.children.length > 3) root.firstChild.remove();
-  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, ms);
+  while (root.children.length > 2) root.firstChild.remove();
+  setTimeout(() => {
+    if (el.isConnected && !el.classList.contains("out")) {
+      el.classList.add("out");
+      setTimeout(() => el.remove(), 250);
+    }
+  }, ms);
 }

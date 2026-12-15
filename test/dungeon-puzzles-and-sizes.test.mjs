@@ -72,19 +72,19 @@ function hasWalkablePath(layout, startPos, goalPos, closedGates = []) {
   return false;
 }
 
-test("Dungeon floors have varied dimensions, compact hard arenas, mazes, and rune puzzles", () => {
+test("Dungeon floors have varied dimensions, compact hard arenas, mazes, and rune puzzles across 60 floors", () => {
   const floors = getAllFloorTemplates();
-  assert.equal(floors.length, 10);
+  assert.equal(floors.length, 60);
 
   const sizeSet = new Set();
   const typeSet = new Set();
 
   for (const fl of floors) {
-    const run = buildFloorRunState("forest_entrance", fl.floor);
+    const run = buildFloorRunState(fl.floor);
     const { width, height } = run.layout;
     sizeSet.add(`${width}x${height}`);
     typeSet.add(run.difficultyType);
-    assert.ok(width >= 16 && width <= 28, `Floor ${fl.floor} width out of bounds: ${width}`);
+    assert.ok(width >= 16 && width <= 29, `Floor ${fl.floor} width out of bounds: ${width}`);
     assert.ok(height >= 11 && height <= 18, `Floor ${fl.floor} height out of bounds: ${height}`);
   }
 
@@ -271,26 +271,48 @@ test("Server /api/dungeon/puzzle enforces 'all' plates (F6) and ordered 'sequenc
     // Mission progress for dungeon_puzzles recorded (2 puzzles solved: F6 + F9)
     assert.equal(dbState.missionsUsers?.[uid]?.stats?.dungeon_puzzles, 2);
 
-    // Phase 2 & Phase 3 unlocked and have 10 unique walkable floors each
-    for (const phaseId of ["crystal_caverns", "ember_ruins"]) {
-      const floors = getAllFloorTemplates(phaseId);
-      assert.equal(floors.length, 10, `${phaseId} should have 10 floors`);
-      for (const mazeFloor of [3, 7]) {
-        const mRun = buildFloorRunState(phaseId, mazeFloor);
-        assert.equal(hasWalkablePath(mRun.layout, mRun.layout.anchors.spawn, mRun.layout.anchors.portal), true, `${phaseId} F${mazeFloor} portal path`);
-        assert.equal(hasWalkablePath(mRun.layout, mRun.layout.anchors.spawn, mRun.chest), true, `${phaseId} F${mazeFloor} chest path`);
+    // Phase 2 (20 floors: 11-30) & Phase 3 (30 floors: 31-60) are unlocked and walkable
+    const phaseChecks = [
+      {
+        phaseId: "crystal_caverns",
+        expectedCount: 20,
+        mazes: [13, 17, 23, 28],
+        puzzles: [14, 19, 24, 29],
+        secrets: [12, 20, 27]
+      },
+      {
+        phaseId: "ember_ruins",
+        expectedCount: 30,
+        mazes: [33, 37, 43, 47, 51, 59],
+        puzzles: [34, 36, 39, 44, 49, 54, 58],
+        secrets: [35, 45, 55]
       }
-      for (const puzFloor of [4, 6, 9]) {
-        const pRun = buildFloorRunState(phaseId, puzFloor);
-        if (pRun.puzzle) {
-          assert.equal(hasWalkablePath(pRun.layout, pRun.layout.anchors.spawn, pRun.layout.anchors.portal, pRun.puzzle.gates), false, `${phaseId} F${puzFloor} gate blocks before solved`);
-          assert.equal(hasWalkablePath(pRun.layout, pRun.layout.anchors.spawn, pRun.layout.anchors.portal, []), true, `${phaseId} F${puzFloor} gate opens after solved`);
-        }
+    ];
+    for (const cfg of phaseChecks) {
+      const floors = getAllFloorTemplates(cfg.phaseId);
+      assert.equal(floors.length, cfg.expectedCount, `${cfg.phaseId} should have ${cfg.expectedCount} floors`);
+      for (const mazeFloor of cfg.mazes) {
+        const mRun = buildFloorRunState(cfg.phaseId, mazeFloor);
+        assert.equal(hasWalkablePath(mRun.layout, mRun.layout.anchors.spawn, mRun.layout.anchors.portal), true, `${cfg.phaseId} F${mazeFloor} portal path`);
+        assert.equal(hasWalkablePath(mRun.layout, mRun.layout.anchors.spawn, mRun.chest), true, `${cfg.phaseId} F${mazeFloor} chest path`);
+      }
+      for (const puzFloor of cfg.puzzles) {
+        const pRun = buildFloorRunState(cfg.phaseId, puzFloor);
+        assert.ok(pRun.puzzle, `${cfg.phaseId} F${puzFloor} must have puzzle`);
+        assert.equal(hasWalkablePath(pRun.layout, pRun.layout.anchors.spawn, pRun.layout.anchors.portal, pRun.puzzle.gates), false, `${cfg.phaseId} F${puzFloor} gate blocks before solved`);
+        assert.equal(hasWalkablePath(pRun.layout, pRun.layout.anchors.spawn, pRun.layout.anchors.portal, []), true, `${cfg.phaseId} F${puzFloor} gate opens after solved`);
+      }
+      for (const secFloor of cfg.secrets) {
+        const sRun = buildFloorRunState(cfg.phaseId, secFloor);
+        assert.ok(sRun.secret, `${cfg.phaseId} F${secFloor} must have secret alcove`);
+        const closedBlockers = [...(sRun.secret.enclosureWalls || []), sRun.secret.wall];
+        assert.equal(hasWalkablePath(sRun.layout, sRun.layout.anchors.spawn, sRun.secret.chest, closedBlockers), false, `F${secFloor} secret chest blocked before breaking secret wall`);
+        assert.equal(hasWalkablePath(sRun.layout, sRun.layout.anchors.spawn, sRun.secret.chest, sRun.secret.enclosureWalls || []), true, `F${secFloor} secret chest reachable after breaking secret wall`);
       }
     }
 
-    // Test Phase 2 F4 'toggle' puzzle (c1=false, c2=true, c3=false; c1->c1,c2 | c3->c2,c3)
-    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("crystal_caverns", 4);
+    // Test Phase 2 F14 'toggle' puzzle (c1=false, c2=true, c3=false; c1->c1,c2 | c3->c2,c3)
+    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("crystal_caverns", 14);
     for (const e of dbState.dungeonUsers[uid].activeRun.enemies) e.hp = 0;
     dbState.dungeonUsers[uid].activeRun.cleared = true;
     await fetch(`${base}/puzzle`, {
@@ -308,8 +330,8 @@ test("Server /api/dungeon/puzzle enforces 'all' plates (F6) and ordered 'sequenc
     assert.equal(data.activeRun.puzzle.solved, true);
     assert.ok(data.activeRun.puzzle.gates.every((g) => g.open === true));
 
-    // Test Phase 3 F6 'cycle' puzzle (el_1: 0->1, el_2: 2->0, el_3: 1->2)
-    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("ember_ruins", 6);
+    // Test Phase 3 F36 'cycle' puzzle (el_1: 0->1, el_2: 2->0, el_3: 1->2)
+    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("ember_ruins", 36);
     for (const e of dbState.dungeonUsers[uid].activeRun.enemies) e.hp = 0;
     dbState.dungeonUsers[uid].activeRun.cleared = true;
     for (const nid of ["el_1", "el_2", "el_3"]) {

@@ -1,7 +1,7 @@
 // Blacksmith Forged Parts (Peças) & Assembled Pickaxes/Axes (Ferramentas).
 // Valid RTDB inventory keys:
 //   Parts: "part_<name>" (common) or "part_<name>--<rarity>"
-//   Tools: "tool_<type>_<tier>" (common · C) or "tool_<type>_<tier>--<rarity>--<class>"
+//   Tools: "tool_<type>_<tier>" (common · F) or "tool_<type>_<tier>--<rarity>--<class>"
 import { RARITIES, TOOL_CLASSES } from "./skills.js";
 
 export const PARTS = {
@@ -503,6 +503,7 @@ export const REPAIR_RARITY_PCT = {
 };
 
 export const REPAIR_CLASS_PCT = {
+  F: 0,
   D: 0,
   C: 0,
   B: 5,
@@ -535,17 +536,17 @@ export function calcToolRepairCost(toolId, blacksmithConfig = null) {
   };
 }
 
-export function makeToolVariantId(baseId, rarity = "common", itemClass = "C") {
+export function makeToolVariantId(baseId, rarity = "common", itemClass = "F") {
   if (!TOOLS[baseId]) return baseId;
   const r = RARITIES[rarity] ? rarity : "common";
-  const c = TOOL_CLASSES[itemClass] ? itemClass : "C";
+  const c = TOOL_CLASSES[itemClass] ? itemClass : "F";
   return `${baseId}--${r}--${c}`;
 }
 
 export function parseToolId(toolId) {
   if (!toolId || typeof toolId !== "string") return null;
   if (TOOLS[toolId]) {
-    return { baseId: toolId, rarity: "common", itemClass: "C", isVariant: false };
+    return { baseId: toolId, rarity: "common", itemClass: "F", isVariant: false };
   }
   const [baseId, rarity, itemClass] = toolId.split("--");
   if (!TOOLS[baseId] || !RARITIES[rarity] || !TOOL_CLASSES[itemClass]) return null;
@@ -557,7 +558,7 @@ export function getToolRankScore(toolId) {
   if (!parsed) return 0;
   const base = TOOLS[parsed.baseId];
   const r = RARITIES[parsed.rarity] || RARITIES.common;
-  const c = TOOL_CLASSES[parsed.itemClass] || TOOL_CLASSES.C;
+  const c = TOOL_CLASSES[parsed.itemClass] || TOOL_CLASSES.F;
   return base.rank * 100 + r.rank * 12 + c.rank * 2;
 }
 
@@ -567,7 +568,7 @@ export function getToolSpec(toolId, expectedCategory = null) {
   const base = TOOLS[parsed.baseId];
   if (expectedCategory && base.category !== expectedCategory) return null;
   const rar = RARITIES[parsed.rarity] || RARITIES.common;
-  const cls = TOOL_CLASSES[parsed.itemClass] || TOOL_CLASSES.C;
+  const cls = TOOL_CLASSES[parsed.itemClass] || TOOL_CLASSES.F;
   return {
     ...base,
     id: toolId,
@@ -580,6 +581,30 @@ export function getToolSpec(toolId, expectedCategory = null) {
     lootBonusPct: base.lootBonusPct + rar.lootBonusPct + cls.lootBonusPct,
     scoreRank: getToolRankScore(toolId)
   };
+}
+
+const TIER_BASE_DURABILITY = {
+  wood: 50,
+  improvised_iron: 85,
+  iron: 120,
+  gold: 180,
+  diamond: 300
+};
+
+const DURABILITY_RARITY_MULTIPLIERS = {
+  common: 1.0,
+  uncommon: 1.25,
+  rare: 1.6,
+  epic: 2.2,
+  legendary: 3.2
+};
+
+export function getToolMaxDurability(toolId) {
+  const spec = getToolSpec(toolId);
+  if (!spec) return 60;
+  const base = TIER_BASE_DURABILITY[spec.tier] || 60;
+  const mult = DURABILITY_RARITY_MULTIPLIERS[spec.rarity] || 1.0;
+  return Math.round(base * mult);
 }
 
 export function listOwnedToolVariants(invMap = {}, category = null) {

@@ -10,6 +10,87 @@ const FIREBASE_DB_URL = (
 
 const VALID_CURRENCIES = new Set(["bronze", "silver", "gold", "pp"]);
 
+export function getPrivilegedCredential() {
+  return process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_DATABASE_SECRET || "";
+}
+
+export function isPrivilegedWalletConfigured() {
+  return Boolean(getPrivilegedCredential());
+}
+
+export async function adjustWalletServerAuthoritative(uid, currency, delta, opts = {}) {
+  const secret = getPrivilegedCredential();
+  if (!secret) {
+    return {
+      ok: false,
+      errorCode: "WALLET_NOT_PRIVILEGED",
+      error: "Server wallet credential (FIREBASE_DB_SECRET) is not configured."
+    };
+  }
+  return atomicAdjustUserCurrency(uid, secret, currency, delta, opts);
+}
+
+/** Same idea as adjustWalletServerAuthoritative, but for an inventory item. */
+export async function adjustInventoryServerAuthoritative(uid, itemId, delta, opts = {}) {
+  const secret = getPrivilegedCredential();
+  if (!secret) {
+    return {
+      ok: false,
+      errorCode: "INV_NOT_PRIVILEGED",
+      error: "Server wallet credential (FIREBASE_DB_SECRET) is not configured."
+    };
+  }
+  return atomicAdjustUserInventory(uid, secret, itemId, delta, opts);
+}
+
+/**
+ * Reads an arbitrary Realtime Database path with the server's privileged credential,
+ * returning its value and ETag for an optimistic-concurrency follow-up write.
+ */
+export async function privilegedGet(path, { fetchImpl = globalThis.fetch, dbUrl = FIREBASE_DB_URL } = {}) {
+  const secret = getPrivilegedCredential();
+  if (!secret) return { ok: false, errorCode: "WALLET_NOT_PRIVILEGED", error: "FIREBASE_DB_SECRET is not configured." };
+  try {
+    const res = await fetchImpl(`${dbUrl}/${path}.json?auth=${encodeURIComponent(secret)}`, {
+      method: "GET",
+      headers: { "X-Firebase-ETag": "true" },
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!res.ok) return { ok: false, errorCode: "READ_FAILED", error: "Failed to read " + path };
+    const etag = res.headers?.get?.("etag") || res.headers?.get?.("ETag") || "";
+    const value = await res.json();
+    return { ok: true, value, etag };
+  } catch (_) {
+    return { ok: false, errorCode: "NETWORK_ERROR", error: "Database unreachable" };
+  }
+}
+
+/**
+ * Patches an arbitrary Realtime Database path with the server's privileged credential,
+ * failing with errorCode "CONFLICT" (HTTP 412) if `etag` no longer matches — i.e. someone
+ * else changed that data since it was read. Use this to avoid two buyers winning the same
+ * listing, or any other check-then-act race, without a full transaction API.
+ */
+export async function privilegedConditionalPatch(path, etag, patch, { fetchImpl = globalThis.fetch, dbUrl = FIREBASE_DB_URL } = {}) {
+  const secret = getPrivilegedCredential();
+  if (!secret) return { ok: false, errorCode: "WALLET_NOT_PRIVILEGED", error: "FIREBASE_DB_SECRET is not configured." };
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (etag) headers["If-Match"] = etag;
+    const res = await fetchImpl(`${dbUrl}/${path}.json?auth=${encodeURIComponent(secret)}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(patch),
+      signal: AbortSignal.timeout(6000)
+    });
+    if (res.status === 412) return { ok: false, errorCode: "CONFLICT", error: "Changed since it was read" };
+    if (!res.ok) return { ok: false, errorCode: "WRITE_FAILED", error: "Failed to update " + path };
+    return { ok: true };
+  } catch (_) {
+    return { ok: false, errorCode: "NETWORK_ERROR", error: "Database unreachable" };
+  }
+}
+
 export async function atomicAdjustUserCurrency(
   uid,
   idToken,

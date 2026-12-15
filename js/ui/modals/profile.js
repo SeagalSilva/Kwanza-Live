@@ -3,12 +3,12 @@ import { S, inv, equippedTool, energy, getLocalEquippedGear } from "../../state.
 import { t, fmtNum } from "../../i18n.js";
 import { esc } from "../../utils.js";
 import { sanitizeLook } from "../../data/character.js";
-import { getToolSpec, listOwnedToolVariants } from "../../data/tools.js";
+import { getToolSpec, listOwnedToolVariants, getToolMaxDurability } from "../../data/tools.js";
 import { BACKPACK_IDS, getBackpackSpec, getEncumbranceState, formatWeightKg } from "../../data/weight.js";
 import { RARITIES, TOOL_CLASSES } from "../../data/skills.js";
 import { itemIcon, itemName } from "../../data/items.js";
 import { svgUiIcon } from "../../data/icons.js";
-import { equipTool, unequipTool } from "../../systems/blacksmith.js";
+import { equipTool, unequipTool, fetchToolDurabilityMap } from "../../systems/blacksmith.js";
 import { getPlayerSkillSummary } from "../../systems/skills.js";
 import { drawCharacter } from "../../world/character.js";
 import { openModal } from "../modal.js";
@@ -23,12 +23,42 @@ const EQUIP_SLOTS = [
 ];
 
 export function openProfileModal() {
+  let cachedDurabilityMap = null;
+  let durabilityPromise = null;
+  let renderSeq = 0;
+
   openModal({
     icon: () => svgUiIcon("profile"),
     title: () => t("profile.title"),
-    events: ["save", "lang"],
-    render(body) {
+    events: ["save", "lang", "durability"],
+    shouldRepaint: (evt) => {
+      if (evt === "save" || evt === "durability") {
+        cachedDurabilityMap = null;
+        durabilityPromise = null;
+      }
+      return true;
+    },
+    async render(body) {
       if (!S.profile) return;
+      const seq = ++renderSeq;
+      const eqToolIds = EQUIP_SLOTS
+        .filter((s) => s.cat !== "backpack")
+        .map((s) => equippedTool(s.cat))
+        .filter(Boolean);
+      if (cachedDurabilityMap === null) {
+        if (!durabilityPromise) {
+          durabilityPromise = fetchToolDurabilityMap(eqToolIds)
+            .catch(() => ({}))
+            .then((fetched) => {
+              cachedDurabilityMap = fetched || {};
+              durabilityPromise = null;
+              return cachedDurabilityMap;
+            });
+        }
+        await durabilityPromise;
+        if (seq !== renderSeq || !body.isConnected) return;
+      }
+      const durabilityMap = cachedDurabilityMap || {};
       const invMap = S.save?.inv || {};
       const skills = getPlayerSkillSummary();
       const en = energy();
@@ -73,6 +103,11 @@ export function openProfileModal() {
           if (eqSpec) {
             const rar = RARITIES[eqSpec.rarity] || RARITIES.common;
             const cls = TOOL_CLASSES[eqSpec.itemClass] || TOOL_CLASSES.C;
+            const maxDur = getToolMaxDurability(eqSpec.id);
+            const dur = durabilityMap[eqSpec.id] || { current: maxDur, max: maxDur, broken: false };
+            const durText = dur.broken
+              ? `<span style="color:#ef4444; font-weight:700;">💔 ${esc(t("inv.broken"))}</span>`
+              : `<span style="color:var(--mut);">🔧 ${dur.current}/${dur.max}</span>`;
             curHtml = `
               <div class="prof-slot-eq">
                 <span class="ico-lg">${itemIcon(eqSpec.id)}</span>
@@ -82,7 +117,7 @@ export function openProfileModal() {
                     <span class="inv-tag" style="color:${rar.color}; border-color:${rar.border};">${esc(t(rar.i18nKey))}</span>
                     <span class="inv-tag" style="color:${cls.color}; border-color:${cls.color};">${esc(eqSpec.itemClass)}</span>
                   </div>
-                  <small>${esc(t("smith.statsLine", { power: eqSpec.power, save: eqSpec.energySave, bonus: eqSpec.lootBonusPct }))}</small>
+                  <small>${esc(t("smith.statsLine", { power: eqSpec.power, save: eqSpec.energySave, bonus: eqSpec.lootBonusPct }))} · ${durText}</small>
                 </div>
                 <button class="btn small alt" data-prof-uneq="${cat}" type="button">${esc(t("profile.unequip"))}</button>
               </div>`;

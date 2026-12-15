@@ -23,7 +23,13 @@ import {
   getActiveSignProvider,
   resetSignOscillation,
   renderZerAds300Data,
-  TIMER_RING_CIRCUMFERENCE
+  TIMER_RING_CIRCUMFERENCE,
+  BITCOTASKS_SIGN_CONTAINER,
+  BITCOTASKS_SIGN_URL,
+  SIGN_PROVIDERS,
+  GAME_SIGN_MIN_WAIT_MS,
+  isSignLocked,
+  getSignLockSecondsRemaining
 } from "../js/systems/adSign.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -74,7 +80,8 @@ function createMockDom() {
     "game-ad-timer-clock": createMockElement("game-ad-timer-clock"),
     "game-ad-timer-ring": createMockElement("game-ad-timer-ring"),
     "game-ad-timer-close": createMockElement("game-ad-timer-close"),
-    "adslab-banner-unit-n271qherh": createMockElement("adslab-banner-unit-n271qherh")
+    "adslab-banner-unit-n271qherh": createMockElement("adslab-banner-unit-n271qherh"),
+    "BitcoTasks300": createMockElement("BitcoTasks300")
   };
   return {
     elements,
@@ -482,5 +489,93 @@ test("game ad signboard oscillates between AdsLab unit-n271qherh and ZerAds 300x
     globalThis.fetch = prevFetch;
   }
 });
+
+test("game ad sign rotates with BitcoTasks 300x250 banner and enforces 15-second minimum wait", async () => {
+  const html = fs.readFileSync(path.join(ROOT_DIR, "index.html"), "utf8");
+  const hudCss = fs.readFileSync(path.join(ROOT_DIR, "css/hud.css"), "utf8");
+  const { default: pt } = await import("../js/data/i18n/pt.js");
+  const { default: en } = await import("../js/data/i18n/en.js");
+
+  // HTML has the requested BitcoTasks iframe
+  assert.match(html, /id="BitcoTasks300"/);
+  assert.match(html, /https:\/\/bitcotasks\.com\/banner\.php\?key=e5b14e02066f2235fad184dc&size=300x250/);
+  assert.match(html, /300px/);
+  assert.match(html, /250px/);
+
+  // CSS supports BitcoTasks banner and locked close button
+  assert.match(hudCss, /#BitcoTasks300/);
+  assert.match(hudCss, /\.game-ad-sign-close\.locked/);
+
+  // i18n keys for wait notice exist
+  assert.ok(pt["ad.mustWaitNotice"]);
+  assert.ok(en["ad.mustWaitNotice"]);
+
+  assert.equal(GAME_SIGN_MIN_WAIT_MS, 15000);
+  assert.deepEqual(SIGN_PROVIDERS, ["adslab", "zerads", "bitcotasks"]);
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevUid = S.uid;
+  const prevProfile = S.profile;
+  const { elements, doc } = createMockDom();
+  const zerEl = createMockElement("ZerAds300");
+  zerEl.style.display = "none";
+  elements["ZerAds300"] = zerEl;
+  const bitcoEl = elements["BitcoTasks300"];
+  bitcoEl.style.display = "none";
+
+  globalThis.document = doc;
+  globalThis.window = { adslab_banners: [] };
+  S.uid = "user_bitco";
+  S.profile = { username: "bitcoPlayer" };
+  resetSignOscillation();
+
+  try {
+    initGameAdSign();
+
+    // 1st opening starts on adslab
+    assert.equal(showGameAdSign("Placa Central", { manual: true, oscillateMs: 50 }), true);
+    assert.equal(getActiveSignProvider(), "adslab");
+    assert.equal(isSignLocked(), true);
+    assert.ok(getSignLockSecondsRemaining() > 0 && getSignLockSecondsRemaining() <= 15);
+    assert.equal(elements["game-ad-sign-close"].classList.contains("locked"), true);
+
+    // Clicking close while locked does NOT close the sign
+    elements["game-ad-sign-close"].click();
+    assert.equal(elements["game-ad-sign"].classList.contains("visible"), true);
+
+    // After 60ms, oscillates to zerads
+    await new Promise((r) => setTimeout(r, 65));
+    assert.equal(getActiveSignProvider(), "zerads");
+
+    // After another 60ms, oscillates to bitcotasks
+    await new Promise((r) => setTimeout(r, 65));
+    assert.equal(getActiveSignProvider(), "bitcotasks");
+    assert.equal(elements["adslab-banner-unit-n271qherh"].style.display, "none");
+    assert.equal(zerEl.style.display, "none");
+    assert.equal(bitcoEl.style.display, "inline-block");
+
+    hideGameAdSign();
+
+    // 2nd opening starts on zerads
+    assert.equal(showGameAdSign("Placa", { manual: true, oscillateMs: 200 }), true);
+    assert.equal(getActiveSignProvider(), "zerads");
+
+    hideGameAdSign();
+
+    // 3rd opening starts on bitcotasks
+    assert.equal(showGameAdSign("Placa", { manual: true, oscillateMs: 200 }), true);
+    assert.equal(getActiveSignProvider(), "bitcotasks");
+  } finally {
+    hideGameAdSign();
+    resetSignOscillation();
+    stopGameAdSign();
+    S.uid = prevUid;
+    S.profile = prevProfile;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
 
 

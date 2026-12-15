@@ -12,6 +12,7 @@ import { commit, savePath } from "../systems/db.js";
 import { increment } from "../firebase.js";
 import { itemEmoji, itemName } from "../data/items.js";
 import { getEffectiveActionStats } from "../data/tools.js";
+import { updateLocalToolDurability } from "../systems/blacksmith.js";
 import { getPlayerSkillSummary, grantSkillXp } from "../systems/skills.js";
 import { reportMissionEvent } from "../systems/social.js";
 import { triggerPlayerAction, getActivePlayerAction, spawnMineHitFx, drawActionEffects, clearActionEffects } from "./actionFx.js";
@@ -364,8 +365,20 @@ export async function performMinesAction(f, handleLeaveMines, actor = null) {
         if (data?.rock) {
           applyIncomingRock(data.rock, Date.now(), false);
         }
+        if (data?.toolBroken) {
+          updateLocalToolDurability(pickId, { current: 0, max: 50, broken: true });
+          toast(t("mines.pickaxeBroken"), "bad", 4000);
+          return;
+        }
         toast(data.error === "Insufficient energy" ? t("mines.notEnoughEnergy") : t("msg.error"), "bad");
         return;
+      }
+
+      if (data.durability && pickId) {
+        updateLocalToolDurability(pickId, data.durability);
+        if (data.durability.broken) {
+          toast(t("mines.pickaxeJustBroke"), "bad", 4500);
+        }
       }
 
       remoteRocks[rock.id] = data.rock;

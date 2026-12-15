@@ -1,28 +1,8 @@
-import { getToolSpec } from "../../js/data/tools.js";
+import { getToolMaxDurability } from "../../js/data/tools.js";
 import { dbState, saveDb } from "../db.js";
 
-const TIER_BASE_DURABILITY = {
-  wood: 50,
-  improvised_iron: 85,
-  iron: 120,
-  gold: 180,
-  diamond: 300
-};
-
-const RARITY_MULTIPLIERS = {
-  common: 1.0,
-  uncommon: 1.25,
-  rare: 1.6,
-  epic: 2.2,
-  legendary: 3.2
-};
-
 export function getMaxDurability(toolId) {
-  const spec = getToolSpec(toolId);
-  if (!spec) return 60;
-  const base = TIER_BASE_DURABILITY[spec.tier] || 60;
-  const mult = RARITY_MULTIPLIERS[spec.rarity] || 1.0;
-  return Math.round(base * mult);
+  return getToolMaxDurability(toolId);
 }
 
 export function getUserToolDurabilityMap(uid) {
@@ -45,7 +25,8 @@ export function getToolDurability(uid, toolId) {
   if (durMap[toolId] === undefined || durMap[toolId] === null) {
     durMap[toolId] = max;
   }
-  const current = Math.max(0, Math.min(max, Number(durMap[toolId]) || 0));
+  const raw = Number(durMap[toolId]);
+  const current = Math.max(0, Math.min(max, Number.isFinite(raw) ? raw : max));
   return {
     current,
     max,
@@ -60,7 +41,10 @@ export function consumeToolDurability(uid, toolId, amount = 1) {
   if (durMap[toolId] === undefined || durMap[toolId] === null) {
     durMap[toolId] = max;
   }
-  const current = Math.max(0, (Number(durMap[toolId]) || max) - Math.max(1, Number(amount) || 1));
+  const prevRaw = Number(durMap[toolId]);
+  const prev = Number.isFinite(prevRaw) ? Math.max(0, Math.min(max, prevRaw)) : max;
+  const dec = Math.max(1, Math.floor(Number(amount) || 1));
+  const current = Math.max(0, prev - dec);
   durMap[toolId] = current;
   saveDb();
   return {

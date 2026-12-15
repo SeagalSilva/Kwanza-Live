@@ -9,6 +9,7 @@ import { GRID, T } from "../world/map.js";
 import { triggerPlayerAction, spawnFishFx } from "../world/actionFx.js";
 import { playWaterSplash, playFishCatch, playPreciousGem } from "./audio.js";
 import { commit, savePath } from "./db.js";
+import { consumeToolDurabilityClient } from "./blacksmith.js";
 import { t } from "../i18n.js";
 import { toast } from "../ui/toast.js";
 
@@ -58,6 +59,12 @@ export async function fishAtPond(tx, ty, actor = null) {
     return false;
   }
 
+  const durRes = await consumeToolDurabilityClient(rodId, 1);
+  if (!durRes.allowed) {
+    toast(t("fish.rodBroken"), "bad", 4000);
+    return false;
+  }
+
   if (actor) {
     const dx = tx + 0.5 - actor.x;
     const dy = ty + 0.5 - actor.y;
@@ -91,6 +98,10 @@ export async function fishAtPond(tx, ty, actor = null) {
   else S.save.energy.current = nextEnergy;
   S.save.skills = xpPlan.nextSkills;
   emit("save");
+
+  if (durRes.durability?.broken) {
+    toast(t("fish.rodJustBroke"), "bad", 4500);
+  }
 
   if (catchRes) {
     playFishCatch();

@@ -1,6 +1,7 @@
 // Multi-phase Dungeon definitions & floor generators.
 // Extensible: append new phases to DUNGEON_PHASES as new themes open.
 // Features varied floor dimensions, compact hard arenas, multi-corridor mazes, and interactive rune puzzles.
+import { makeToolVariantId } from "../js/data/tools.js";
 
 export const CROP_IDS = ["corn", "beans", "peanut", "cassava", "banana", "pineapple"];
 export const SEED_MAP = {
@@ -12,6 +13,8 @@ export const SEED_MAP = {
   pineapple: "seed_pineapple"
 };
 
+export const TOTAL_DUNGEON_FLOORS = 60;
+
 export const DUNGEON_PHASES = [
   {
     id: "forest_entrance",
@@ -21,9 +24,12 @@ export const DUNGEON_PHASES = [
     theme: "forest",
     themeLabelPt: "Floresta",
     themeLabelEn: "Forest",
-    descPt: "Uma clareira ancestral tomada por slimes, lobos, labirintos, puzzles de runas e o Guardião Ancião no 10º andar.",
-    descEn: "An ancient woodland clearing with slimes, wolves, labyrinths, rune puzzles, and the Elder Guardian on Floor 10.",
+    descPt: "Marco Inicial (Andares 1–10): clareiras ancestrais, slimes, lobos, puzzles de runas e o Guardião Ancião no 10º andar.",
+    descEn: "Milestone 1 (Floors 1–10): ancient woodland clearings, slimes, wolves, rune puzzles, and the Elder Guardian on Floor 10.",
+    startFloor: 1,
+    endFloor: 10,
     totalFloors: 10,
+    nextPhaseId: "crystal_caverns",
     unlockedByDefault: true,
     comingSoon: false
   },
@@ -35,10 +41,13 @@ export const DUNGEON_PHASES = [
     theme: "cave",
     themeLabelPt: "Cristal",
     themeLabelEn: "Crystal",
-    descPt: "Galerias subterrâneas com cristais ressonantes, labirintos de quartzo, puzzles interligados e o Dragão de Cristal no 10º andar.",
-    descEn: "Subterranean galleries with resonant crystals, quartz mazes, linked toggle puzzles, and the Crystal Dragon on Floor 10.",
-    totalFloors: 10,
-    unlockedByDefault: true,
+    descPt: "Marco Intermediário (Andares 11–30): galerias de quartzo, passagens secretas com prata no 20º andar e o Dragão de Cristal no 30º.",
+    descEn: "Milestone 2 (Floors 11–30): quartz galleries, secret silver chambers on Floor 20, linked puzzles, and the Crystal Dragon on Floor 30.",
+    startFloor: 11,
+    endFloor: 30,
+    totalFloors: 20,
+    nextPhaseId: "ember_ruins",
+    unlockedByDefault: false,
     comingSoon: false
   },
   {
@@ -49,10 +58,13 @@ export const DUNGEON_PHASES = [
     theme: "volcano",
     themeLabelPt: "Vulcão",
     themeLabelEn: "Volcano",
-    descPt: "Templos antigos rodeados por lava com selos elementais, cavaleiros de obsidiana e o Senhor da Obsidiana no 10º andar.",
-    descEn: "Ancient temples surrounded by lava with elemental seals, obsidian knights, and the Obsidian Overlord on Floor 10.",
-    totalFloors: 10,
-    unlockedByDefault: true,
+    descPt: "Marco Final (Andares 31–60): templos vulcânicos com selos elementais, cavaleiros de obsidiana e o Senhor da Obsidiana no 60º andar.",
+    descEn: "Final Milestone (Floors 31–60): volcanic temples with elemental seals, obsidian knights, and the Obsidian Overlord on Floor 60.",
+    startFloor: 31,
+    endFloor: 60,
+    totalFloors: 30,
+    nextPhaseId: null,
+    unlockedByDefault: false,
     comingSoon: false
   }
 ];
@@ -565,13 +577,23 @@ const FOREST_FLOORS = [
     ]
   },
 
-  // FLOOR 5: 24x15 Mini-Boss Arena + Downward 5-Floor Shortcut
+  // FLOOR 5: 24x15 Mini-Boss Arena + Secret Bonus Alcove + Downward 5-Floor Shortcut
   {
     floor: 5,
     namePt: "Teia Sombria (Mini-Chefe)",
     nameEn: "Shadow Web (Mini-Boss)",
     difficultyType: "boss_arena",
-    chest: { x: 16, y: 3.4 },
+    chest: { x: 15.5, y: 3.4 },
+    secret: {
+      wall: { x: 19, y: 3 },
+      chest: { x: 21, y: 3 },
+      roomTiles: [
+        { x: 20, y: 2 }, { x: 21, y: 2 }, { x: 22, y: 2 },
+        { x: 20, y: 3 }, { x: 21, y: 3 }, { x: 22, y: 3 },
+        { x: 20, y: 4 }, { x: 21, y: 4 }, { x: 22, y: 4 }
+      ],
+      isFloor20Silver: false
+    },
     layout: {
       width: 24,
       height: 15,
@@ -598,15 +620,21 @@ const FOREST_FLOORS = [
       },
       obstacles: [
         { x: 5, y: 4, kind: "web_totem" },
-        { x: 18, y: 4, kind: "web_totem" },
+        { x: 17, y: 4, kind: "web_totem" },
         { x: 6, y: 10, kind: "web_totem" },
         { x: 17, y: 10, kind: "web_totem" },
         { x: 8, y: 7, kind: "boulder" },
-        { x: 15, y: 7, kind: "boulder" }
+        { x: 15, y: 7, kind: "boulder" },
+        { x: 19, y: 2, kind: "maze_wall" },
+        { x: 19, y: 4, kind: "maze_wall" },
+        { x: 19, y: 5, kind: "maze_wall" },
+        { x: 20, y: 5, kind: "maze_wall" },
+        { x: 21, y: 5, kind: "maze_wall" },
+        { x: 22, y: 5, kind: "maze_wall" }
       ],
       decorations: [
         { x: 4, y: 5, kind: "web" },
-        { x: 19, y: 5, kind: "web" },
+        { x: 18, y: 6, kind: "web" },
         { x: 10, y: 10, kind: "web" },
         { x: 13, y: 4, kind: "web" }
       ]
@@ -924,7 +952,7 @@ const FOREST_FLOORS = [
   }
 ];
 
-const CRYSTAL_FLOORS = [
+const CRYSTAL_BASE = [
   // FLOOR 1: 20x12 Crystal Grotto
   {
     floor: 1,
@@ -1496,7 +1524,7 @@ const CRYSTAL_FLOORS = [
   }
 ];
 
-const EMBER_FLOORS = [
+const EMBER_BASE = [
   // FLOOR 1: 20x12 Ash Gate
   {
     floor: 1,
@@ -2091,18 +2119,598 @@ const EMBER_FLOORS = [
   }
 ];
 
+function makeSecretAlcove(width, isFloor20Silver = false) {
+  const wallX = width - 5;
+  const chestX = width - 3;
+  const roomTiles = [];
+  for (let y = 2; y <= 4; y++) {
+    for (let x = wallX + 1; x <= width - 2; x++) {
+      roomTiles.push({ x, y });
+    }
+  }
+  const enclosingObstacles = [
+    { x: wallX, y: 2, kind: "maze_wall" },
+    { x: wallX, y: 4, kind: "maze_wall" },
+    { x: wallX, y: 5, kind: "maze_wall" }
+  ];
+  for (let x = wallX + 1; x <= width - 2; x++) {
+    enclosingObstacles.push({ x, y: 5, kind: "maze_wall" });
+  }
+  return {
+    secret: {
+      wall: { x: wallX, y: 3 },
+      chest: { x: chestX, y: 3 },
+      roomTiles,
+      isFloor20Silver: Boolean(isFloor20Silver)
+    },
+    enclosingObstacles
+  };
+}
+
+function makeProceduralCrystalFloor({
+  floor,
+  namePt,
+  nameEn,
+  difficultyType,
+  width,
+  height,
+  theme,
+  pathStyle,
+  groundHexA,
+  groundHexB,
+  accentHex,
+  puzzle = null,
+  hasSecret = false,
+  isFloor20Silver = false,
+  hasMiniBoss = false
+}) {
+  const cx = Math.floor(width / 2);
+  const anchors = computeDefaultAnchors(width, height);
+  const obstacles = [];
+  const decorations = [
+    { x: 4, y: height - 4, kind: "crystal_cluster" },
+    { x: width - 5, y: height - 4, kind: "crystal_cluster" },
+    { x: cx - 2, y: Math.floor(height / 2) + 1, kind: "rune" }
+  ];
+
+  let chest = { x: Math.max(4, cx - 4.5), y: 3.3 };
+  if (puzzle) {
+    obstacles.push(...wallRow(4, 1, cx - 3, "maze_wall"));
+    obstacles.push(...wallRow(4, cx + 2, width - 2, "maze_wall"));
+    obstacles.push({ x: 5, y: height - 4, kind: "crystal_pillar" });
+    obstacles.push({ x: width - 6, y: height - 4, kind: "crystal_pillar" });
+    chest = { x: Math.min(width - 3.5, cx + 3.5), y: 2.6 };
+  } else if (difficultyType === "maze") {
+    anchors.spring = { x: 2.5, y: height - 3.2 };
+    obstacles.push(...wallRow(height - 5, 4, cx - 2, "maze_wall"));
+    obstacles.push(...wallRow(height - 5, cx + 2, width - 5, "maze_wall"));
+    obstacles.push(...wallRow(6, 3, cx - 3, "maze_wall"));
+    obstacles.push(...wallRow(6, cx + 3, width - 4, "maze_wall"));
+    obstacles.push({ x: 4, y: 3, kind: "crystal_pillar" });
+  } else {
+    obstacles.push({ x: 5, y: 4, kind: "crystal_pillar" });
+    obstacles.push({ x: width - 6, y: Math.max(6, height - 4), kind: "quartz_cluster" });
+    obstacles.push({ x: 5, y: height - 4, kind: "quartz_cluster" });
+  }
+
+  let secret = null;
+  if (hasSecret) {
+    const alc = makeSecretAlcove(width, isFloor20Silver);
+    secret = alc.secret;
+    obstacles.push(...alc.enclosingObstacles);
+    chest = { x: Math.min(secret.wall.x - 3.5, cx + 3.5), y: 3.4 };
+  }
+
+  const tierIdx = floor - 10;
+  const baseHp = Math.round(78 + tierIdx * 6.5);
+  const baseAtk = Math.round(17 + tierIdx * 0.45);
+  const enemies = [
+    { kind: "crystal_spider", namePt: "Aranha Cristalina", nameEn: "Crystal Spider", hp: baseHp, atk: baseAtk, speed: 2.08, x: Math.max(4, cx - 5), y: Math.min(height - 4, Math.floor(height * 0.6)) },
+    { kind: "prism_elemental", namePt: "Elemental Prismático", nameEn: "Prism Elemental", hp: baseHp + 10, atk: baseAtk + 1, speed: 2.12, x: Math.min(width - 6, cx + 4), y: Math.min(height - 4, Math.floor(height * 0.6)) },
+    hasMiniBoss
+      ? {
+          kind: "crystal_sentinel",
+          namePt: isFloor20Silver ? "Guardião do Cofre de Prata" : "Sentinela de Cristal",
+          nameEn: isFloor20Silver ? "Silver Vault Sentinel" : "Crystal Sentinel",
+          hp: Math.round(baseHp * 1.45),
+          atk: baseAtk + 3,
+          speed: 1.9,
+          x: cx - 0.5,
+          y: 5.5,
+          isMiniBoss: true
+        }
+      : {
+          kind: "quartz_golem",
+          namePt: "Golem de Quartzo",
+          nameEn: "Quartz Golem",
+          hp: baseHp + 20,
+          atk: baseAtk + 2,
+          speed: 1.75,
+          x: cx - 0.5,
+          y: 6.2
+        }
+  ];
+
+  return {
+    floor,
+    namePt,
+    nameEn,
+    difficultyType,
+    chest,
+    ...(puzzle ? { puzzle } : {}),
+    ...(secret ? { secret } : {}),
+    layout: {
+      width,
+      height,
+      difficultyType,
+      theme,
+      pathStyle,
+      anchors,
+      palette: {
+        groundA: groundHexA,
+        groundB: groundHexB,
+        pathA: "#3f5375",
+        pathB: "#344563",
+        borderBg: "#09111f",
+        canopyA: "#162645",
+        canopyB: "#203663",
+        canopyHi: "#34579e",
+        wallTop: "#586d94",
+        wallA: "#3c4c6b",
+        wallB: "#242e42",
+        moss: accentHex,
+        torchColor: accentHex,
+        accent: accentHex,
+        particleColor: "rgba(125, 211, 252,"
+      },
+      obstacles,
+      decorations
+    },
+    enemies
+  };
+}
+
+function makeProceduralEmberFloor({
+  floor,
+  namePt,
+  nameEn,
+  difficultyType,
+  width,
+  height,
+  theme,
+  pathStyle,
+  groundHexA,
+  groundHexB,
+  accentHex,
+  puzzle = null,
+  hasSecret = false,
+  hasMiniBoss = false
+}) {
+  const cx = Math.floor(width / 2);
+  const anchors = computeDefaultAnchors(width, height);
+  const obstacles = [];
+  const decorations = [
+    { x: 4, y: height - 4, kind: "lava_crack" },
+    { x: width - 5, y: height - 4, kind: "lava_crack" },
+    { x: cx - 2, y: Math.floor(height / 2) + 1, kind: "rune" }
+  ];
+
+  let chest = { x: Math.max(4, cx - 4.5), y: 3.3 };
+  if (puzzle) {
+    obstacles.push(...wallRow(4, 1, cx - 3, "maze_wall"));
+    obstacles.push(...wallRow(4, cx + 2, width - 2, "maze_wall"));
+    obstacles.push({ x: 5, y: height - 4, kind: "obsidian_pillar" });
+    obstacles.push({ x: width - 6, y: height - 4, kind: "obsidian_pillar" });
+    chest = { x: Math.min(width - 3.5, cx + 3.5), y: 2.6 };
+  } else if (difficultyType === "maze") {
+    anchors.spring = { x: 2.5, y: height - 3.2 };
+    obstacles.push(...wallRow(height - 5, 4, cx - 2, "maze_wall"));
+    obstacles.push(...wallRow(height - 5, cx + 2, width - 5, "maze_wall"));
+    obstacles.push(...wallRow(6, 3, cx - 3, "maze_wall"));
+    obstacles.push(...wallRow(6, cx + 3, width - 4, "maze_wall"));
+    obstacles.push({ x: 4, y: 3, kind: "lava_brazier" });
+  } else {
+    obstacles.push({ x: 5, y: 4, kind: "obsidian_pillar" });
+    obstacles.push({ x: width - 6, y: Math.max(6, height - 4), kind: "lava_brazier" });
+    obstacles.push({ x: 5, y: height - 4, kind: "lava_brazier" });
+  }
+
+  let secret = null;
+  if (hasSecret) {
+    const alc = makeSecretAlcove(width, false);
+    secret = alc.secret;
+    obstacles.push(...alc.enclosingObstacles);
+    chest = { x: Math.min(secret.wall.x - 3.5, cx + 3.5), y: 3.4 };
+  }
+
+  const tierIdx = floor - 30;
+  const baseHp = Math.round(145 + tierIdx * 6.0);
+  const baseAtk = Math.round(24 + tierIdx * 0.42);
+  const enemies = [
+    { kind: "obsidian_knight", namePt: "Cavaleiro de Obsidiana", nameEn: "Obsidian Knight", hp: baseHp + 16, atk: baseAtk + 1, speed: 1.95, x: Math.max(4, cx - 5), y: Math.min(height - 4, Math.floor(height * 0.6)) },
+    { kind: "lava_elemental", namePt: "Elemental de Lava", nameEn: "Lava Elemental", hp: baseHp, atk: baseAtk, speed: 2.15, x: Math.min(width - 6, cx + 4), y: Math.min(height - 4, Math.floor(height * 0.6)) },
+    hasMiniBoss
+      ? {
+          kind: "inferno_golem",
+          namePt: "Golem Infernal",
+          nameEn: "Inferno Golem",
+          hp: Math.round(baseHp * 1.45),
+          atk: baseAtk + 3,
+          speed: 1.85,
+          x: cx - 0.5,
+          y: 5.5,
+          isMiniBoss: true
+        }
+      : {
+          kind: "ash_hound",
+          namePt: "Cão das Cinzas",
+          nameEn: "Ash Hound",
+          hp: baseHp - 8,
+          atk: baseAtk,
+          speed: 2.38,
+          x: cx - 0.5,
+          y: 6.2
+        }
+  ];
+
+  return {
+    floor,
+    namePt,
+    nameEn,
+    difficultyType,
+    chest,
+    ...(puzzle ? { puzzle } : {}),
+    ...(secret ? { secret } : {}),
+    layout: {
+      width,
+      height,
+      difficultyType,
+      theme,
+      pathStyle,
+      anchors,
+      palette: {
+        groundA: groundHexA,
+        groundB: groundHexB,
+        pathA: "#593b37",
+        pathB: "#4a312d",
+        borderBg: "#170908",
+        canopyA: "#361613",
+        canopyB: "#4f201b",
+        canopyHi: "#7d332b",
+        wallTop: "#754f48",
+        wallA: "#523631",
+        wallB: "#33201d",
+        moss: accentHex,
+        torchColor: accentHex,
+        accent: accentHex,
+        particleColor: "rgba(251, 146, 60,"
+      },
+      obstacles,
+      decorations
+    },
+    enemies
+  };
+}
+
+function buildTogglePuzzle(width, height, hintPt, hintEn) {
+  const cx = Math.floor(width / 2);
+  return {
+    mode: "toggle",
+    hintPt,
+    hintEn,
+    nodes: [
+      { id: "tg_1", order: 1, x: 4, y: height - 4, initialActive: true, toggles: ["tg_1", "tg_2"], labelPt: "Runa I", labelEn: "Rune I" },
+      { id: "tg_2", order: 2, x: width - 5, y: height - 4, initialActive: false, toggles: ["tg_2", "tg_3"], labelPt: "Runa II", labelEn: "Rune II" },
+      { id: "tg_3", order: 3, x: width - 5, y: 6.5, initialActive: true, toggles: ["tg_3", "tg_4"], labelPt: "Runa III", labelEn: "Rune III" },
+      { id: "tg_4", order: 4, x: 4, y: 6.5, initialActive: false, toggles: ["tg_4", "tg_1"], labelPt: "Runa IV", labelEn: "Rune IV" }
+    ],
+    gates: [
+      { x: cx - 2, y: 4 },
+      { x: cx - 1, y: 4 },
+      { x: cx, y: 4 },
+      { x: cx + 1, y: 4 }
+    ]
+  };
+}
+
+function buildSequencePuzzle(width, height, hintPt, hintEn) {
+  const cx = Math.floor(width / 2);
+  return {
+    mode: "sequence",
+    hintPt,
+    hintEn,
+    nodes: [
+      { id: "seq_1", order: 1, x: 4, y: height - 4, labelPt: "Selo I", labelEn: "Seal I" },
+      { id: "seq_2", order: 2, x: width - 5, y: height - 4, labelPt: "Selo II", labelEn: "Seal II" },
+      { id: "seq_3", order: 3, x: 5, y: 7, labelPt: "Selo III", labelEn: "Seal III" },
+      { id: "seq_4", order: 4, x: width - 6, y: 7, labelPt: "Selo IV", labelEn: "Seal IV" }
+    ],
+    gates: [
+      { x: cx - 2, y: 4 },
+      { x: cx - 1, y: 4 },
+      { x: cx, y: 4 },
+      { x: cx + 1, y: 4 }
+    ]
+  };
+}
+
+function buildAllPuzzle(width, height, hintPt, hintEn) {
+  const cx = Math.floor(width / 2);
+  return {
+    mode: "all",
+    hintPt,
+    hintEn,
+    nodes: [
+      { id: "al_1", order: 1, x: 4, y: height - 4, labelPt: "Placa Oeste", labelEn: "West Plate" },
+      { id: "al_2", order: 2, x: cx, y: Math.floor(height * 0.65), labelPt: "Placa Central", labelEn: "Center Plate" },
+      { id: "al_3", order: 3, x: width - 5, y: height - 4, labelPt: "Placa Leste", labelEn: "East Plate" }
+    ],
+    gates: [
+      { x: cx - 2, y: 4 },
+      { x: cx - 1, y: 4 },
+      { x: cx, y: 4 },
+      { x: cx + 1, y: 4 }
+    ]
+  };
+}
+
+function buildCyclePuzzle(width, height, hintPt, hintEn) {
+  const cx = Math.floor(width / 2);
+  return {
+    mode: "cycle",
+    cycleCount: 3,
+    cycleIcons: ["🔥", "💎", "🌿"],
+    cycleLabelsPt: ["Brasa", "Cristal", "Raiz"],
+    cycleLabelsEn: ["Ember", "Crystal", "Root"],
+    hintPt,
+    hintEn,
+    nodes: [
+      { id: "cy_1", order: 1, x: 5, y: height - 4.5, state: 0, targetState: 1, initialActive: false, labelPt: "Selo I", labelEn: "Seal I" },
+      { id: "cy_2", order: 2, x: cx, y: height - 3.5, state: 2, targetState: 0, initialActive: false, labelPt: "Selo II", labelEn: "Seal II" },
+      { id: "cy_3", order: 3, x: width - 6, y: height - 4.5, state: 1, targetState: 2, initialActive: false, labelPt: "Selo III", labelEn: "Seal III" }
+    ],
+    gates: [
+      { x: cx - 2, y: 4 },
+      { x: cx - 1, y: 4 },
+      { x: cx, y: 4 },
+      { x: cx + 1, y: 4 }
+    ]
+  };
+}
+
+function cloneAndScaleHandcraftedFloor(base, globalFloor, hpScale, atkBonus, secretCfg = null) {
+  const f = JSON.parse(JSON.stringify(base));
+  f.floor = globalFloor;
+  f.enemies = (f.enemies || []).map((e) => ({
+    ...e,
+    hp: Math.round(e.hp * hpScale),
+    atk: Math.round(e.atk + atkBonus)
+  }));
+  if (secretCfg) {
+    f.secret = secretCfg.secret;
+    f.layout.obstacles = [...(f.layout.obstacles || []), ...secretCfg.enclosingObstacles];
+  }
+  return f;
+}
+
+function buildPhase2CrystalFloors() {
+  const out = [];
+  // Floors 11..19 from CRYSTAL_BASE[0..8], scaled strictly above Phase 1
+  for (let i = 0; i < 9; i++) {
+    const globalFloor = 11 + i;
+    const hpScale = 1.95 + i * 0.06;
+    const atkBonus = 5 + Math.floor(i * 0.4);
+    const sec = globalFloor === 12 ? makeSecretAlcove(CRYSTAL_BASE[i].layout.width, false) : null;
+    out.push(cloneAndScaleHandcraftedFloor(CRYSTAL_BASE[i], globalFloor, hpScale, atkBonus, sec));
+  }
+
+  // Floor 20: Secret Silver Vault Chamber (once-per-account 2 Silver inside secret chest!)
+  out.push(
+    makeProceduralCrystalFloor({
+      floor: 20,
+      namePt: "Cofre Secreto da Prata (Mini-Chefe)",
+      nameEn: "Secret Silver Vault (Mini-Boss)",
+      difficultyType: "boss_arena",
+      width: 25,
+      height: 15,
+      theme: "silver_vault_f20",
+      pathStyle: "diamond",
+      groundHexA: "#162646",
+      groundHexB: "#111e38",
+      accentHex: "#7dd3fc",
+      hasSecret: true,
+      isFloor20Silver: true,
+      hasMiniBoss: true
+    })
+  );
+
+  // Floors 21..29
+  const specs21to29 = [
+    { f: 21, pt: "Salão do Berilo", en: "Beryl Hall", type: "standard", w: 22, h: 14, style: "plaza", cA: "#152b3b", cB: "#10222f", acc: "#38bdf8" },
+    { f: 22, pt: "Fissura Turquesa (Difícil)", en: "Turquoise Rift (Hard)", type: "compact_hard", w: 17, h: 12, style: "zig", cA: "#142e38", cB: "#0f242c", acc: "#2dd4bf" },
+    { f: 23, pt: "Labirinto de Topázio", en: "Topaz Labyrinth", type: "maze", w: 26, h: 16, style: "twin", cA: "#1f2442", cB: "#181d36", acc: "#818cf8" },
+    {
+      f: 24, pt: "Câmara dos Reflexos (Puzzle)", en: "Mirror Chamber (Puzzle)", type: "puzzle", w: 22, h: 14, style: "ruin_cross", cA: "#172b45", cB: "#122238", acc: "#60a5fa",
+      puzzle: buildTogglePuzzle(22, 14, "Alterne os 4 Cristais Espelhados até ficarem todos acesos!", "Toggle all 4 Mirror Crystals until every rune glows!")
+    },
+    { f: 25, pt: "Bastião Prismático (Mini-Chefe)", en: "Prism Bastion (Mini-Boss)", type: "boss_arena", w: 24, h: 15, style: "altar_ring", cA: "#1b2447", cB: "#151c38", acc: "#a78bfa", hasMiniBoss: true },
+    { f: 26, pt: "Corredor de Cobalto (Difícil)", en: "Cobalt Gauntlet (Hard)", type: "compact_hard", w: 18, h: 12, style: "split_bridge", cA: "#15263d", cB: "#101e30", acc: "#38bdf8" },
+    { f: 27, pt: "Galeria Escondida", en: "Hidden Gallery", type: "standard", w: 24, h: 14, style: "sanctuary_hall", cA: "#1c2a40", cB: "#162133", acc: "#67e8f9", hasSecret: true },
+    { f: 28, pt: "Labirinto Astral", en: "Astral Labyrinth", type: "maze", w: 27, h: 17, style: "maze_corridor", cA: "#211d45", cB: "#191636", acc: "#c084fc" },
+    {
+      f: 29, pt: "Antecâmara do Dragão (Puzzle)", en: "Dragon Antechamber (Puzzle)", type: "puzzle", w: 25, h: 16, style: "royal_carpet", cA: "#152140", cB: "#101933", acc: "#7dd3fc",
+      puzzle: buildSequencePuzzle(25, 16, "Ative os 4 Selos Profundos na ordem exata (I → II → III → IV)!", "Activate the 4 Deep Seals in exact order (I → II → III → IV)!")
+    }
+  ];
+  for (const s of specs21to29) {
+    out.push(
+      makeProceduralCrystalFloor({
+        floor: s.f,
+        namePt: s.pt,
+        nameEn: s.en,
+        difficultyType: s.type,
+        width: s.w,
+        height: s.h,
+        theme: `crystal_f${s.f}`,
+        pathStyle: s.style,
+        groundHexA: s.cA,
+        groundHexB: s.cB,
+        accentHex: s.acc,
+        puzzle: s.puzzle || null,
+        hasSecret: !!s.hasSecret,
+        hasMiniBoss: !!s.hasMiniBoss
+      })
+    );
+  }
+
+  // Floor 30: Crystal Dragon Milestone Boss
+  out.push(cloneAndScaleHandcraftedFloor(CRYSTAL_BASE[9], 30, 1.55, 5));
+  return out;
+}
+
+function buildPhase3EmberFloors() {
+  const out = [];
+  // Floors 31..39 from EMBER_BASE[0..8], scaled strictly above Phase 2
+  for (let i = 0; i < 9; i++) {
+    const globalFloor = 31 + i;
+    const hpScale = 2.65 + i * 0.08;
+    const atkBonus = 8 + Math.floor(i * 0.45);
+    // Add secret alcove cleanly on Floor 35 (boss_arena 24x15)
+    const sec = globalFloor === 35 ? makeSecretAlcove(EMBER_BASE[i].layout.width, false) : null;
+    out.push(cloneAndScaleHandcraftedFloor(EMBER_BASE[i], globalFloor, hpScale, atkBonus, sec));
+  }
+
+  // Floors 40..59 (20 varied escalating volcanic chambers)
+  const pathCycle = ["plaza", "zig", "twin", "ruin_cross", "diamond", "split_bridge", "altar_ring", "sanctuary_hall", "royal_carpet", "boss_ring"];
+  for (let f = 40; f <= 59; f++) {
+    const idx = f - 40;
+    let type = "standard";
+    let w = 22 + (idx % 4);
+    let h = 14 + (idx % 3);
+    let puzzle = null;
+    let hasMiniBoss = false;
+    let hasSecret = false;
+
+    if (f % 5 === 0) {
+      type = "boss_arena";
+      w = 24;
+      h = 15;
+      hasMiniBoss = true;
+      if (f === 45 || f === 55) hasSecret = true;
+    } else if (f === 44) {
+      type = "puzzle";
+      w = 22;
+      h = 14;
+      puzzle = buildAllPuzzle(w, h, "Pise nas 3 Placas Vulcânicas para abrir o portão!", "Step on all 3 Volcanic Plates to unlock the gate!");
+    } else if (f === 49) {
+      type = "puzzle";
+      w = 22;
+      h = 14;
+      puzzle = buildTogglePuzzle(w, h, "Acenda os 4 Braseiros Encadeados até brilharem verdes!", "Light all 4 Linked Braziers until every seal turns green!");
+    } else if (f === 54) {
+      type = "puzzle";
+      w = 23;
+      h = 15;
+      puzzle = buildCyclePuzzle(w, h, "Alinhe os 3 Selos Elementais com o símbolo alvo indicado!", "Align the 3 Elemental Seals with their target emblem!");
+    } else if (f === 58) {
+      type = "puzzle";
+      w = 26;
+      h = 16;
+      puzzle = buildSequencePuzzle(w, h, "Ative os 4 Selos da Obsidiana na ordem (I → II → III → IV)!", "Activate the 4 Obsidian Seals in order (I → II → III → IV)!");
+    } else if (f % 4 === 3) {
+      type = "maze";
+      w = 26 + (idx % 3);
+      h = 16 + (idx % 2);
+    } else if (f % 4 === 2) {
+      type = "compact_hard";
+      w = 17 + (idx % 2);
+      h = 11 + (idx % 2);
+    }
+
+    const r = 42 + ((idx * 7) % 24);
+    const g = 22 + ((idx * 5) % 16);
+    const b = 22 + ((idx * 3) % 18);
+    const hex = (n) => Math.max(10, Math.min(240, n)).toString(16).padStart(2, "0");
+    const groundHexA = `#${hex(r)}${hex(g)}${hex(b)}`;
+    const groundHexB = `#${hex(r - 6)}${hex(g - 4)}${hex(b - 4)}`;
+
+    out.push(
+      makeProceduralEmberFloor({
+        floor: f,
+        namePt: hasMiniBoss
+          ? `Cidadela da Brasa ${f} (Mini-Chefe)`
+          : puzzle
+            ? `Santuário Ígneo ${f} (Puzzle)`
+            : type === "maze"
+              ? `Labirinto Vulcânico ${f}`
+              : type === "compact_hard"
+                ? `Arena Ardente ${f} (Difícil)`
+                : `Galeria das Cinzas ${f}`,
+        nameEn: hasMiniBoss
+          ? `Ember Citadel ${f} (Mini-Boss)`
+          : puzzle
+            ? `Fiery Sanctuary ${f} (Puzzle)`
+            : type === "maze"
+              ? `Volcanic Maze ${f}`
+              : type === "compact_hard"
+                ? `Blazing Gauntlet ${f} (Hard)`
+                : `Ashen Gallery ${f}`,
+        difficultyType: type,
+        width: w,
+        height: h,
+        theme: `ember_f${f}`,
+        pathStyle: pathCycle[idx % pathCycle.length],
+        groundHexA,
+        groundHexB,
+        accentHex: f % 2 === 0 ? "#fb923c" : "#fb7185",
+        puzzle,
+        hasSecret,
+        hasMiniBoss
+      })
+    );
+  }
+
+  // Floor 60: Obsidian Overlord Final Boss
+  out.push(cloneAndScaleHandcraftedFloor(EMBER_BASE[9], 60, 1.95, 11));
+  return out;
+}
+
+const CRYSTAL_FLOORS = buildPhase2CrystalFloors();
+const EMBER_FLOORS = buildPhase3EmberFloors();
+const ALL_FLOORS = [...FOREST_FLOORS, ...CRYSTAL_FLOORS, ...EMBER_FLOORS];
+
 const FLOORS_BY_PHASE = {
   forest_entrance: FOREST_FLOORS,
   crystal_caverns: CRYSTAL_FLOORS,
   ember_ruins: EMBER_FLOORS
 };
 
-export function getFloorTemplate(phaseId, floorNum) {
-  const phase = getPhaseConfig(phaseId);
-  const total = phase ? phase.totalFloors : 10;
-  const floorIdx = Math.max(1, Math.min(total, Math.floor(Number(floorNum) || 1)));
-  const pool = FLOORS_BY_PHASE[phaseId] || FOREST_FLOORS;
-  return pool[floorIdx - 1] || pool[0];
+export function getPhaseConfig(phaseId) {
+  return DUNGEON_PHASES.find((p) => p.id === phaseId) || null;
+}
+
+export function getPhaseForGlobalFloor(floorNum) {
+  const f = Math.max(1, Math.min(TOTAL_DUNGEON_FLOORS, Math.floor(Number(floorNum) || 1)));
+  return DUNGEON_PHASES.find((p) => f >= p.startFloor && f <= p.endFloor) || DUNGEON_PHASES[0];
+}
+
+export function getFloorTemplate(phaseIdOrFloor, floorNum = null) {
+  if (typeof phaseIdOrFloor === "number" && floorNum === null) {
+    const gf = Math.max(1, Math.min(TOTAL_DUNGEON_FLOORS, Math.floor(phaseIdOrFloor)));
+    return ALL_FLOORS[gf - 1] || ALL_FLOORS[0];
+  }
+  const f = Math.floor(Number(floorNum) || 0);
+  if (f >= 1 && f <= TOTAL_DUNGEON_FLOORS) {
+    const exactGlobal = ALL_FLOORS[f - 1];
+    if (exactGlobal && (!phaseIdOrFloor || getPhaseForGlobalFloor(f).id === phaseIdOrFloor)) {
+      return exactGlobal;
+    }
+  }
+  const phase = getPhaseConfig(phaseIdOrFloor);
+  if (!phase) return ALL_FLOORS[0];
+  const pool = FLOORS_BY_PHASE[phase.id] || FOREST_FLOORS;
+  const localIdx = Math.max(1, Math.min(phase.totalFloors, f || 1));
+  return pool[localIdx - 1] || pool[0];
 }
 
 export function getFloorLayout(phaseId, floorNum) {
@@ -2141,27 +2749,45 @@ export function getFloorPuzzleState(phaseId, floorNum) {
 
 export function getAllFloorTemplates(phaseId = null) {
   if (phaseId) return FLOORS_BY_PHASE[phaseId] || [];
-  return FOREST_FLOORS;
+  return ALL_FLOORS;
 }
 
-export function isValidStartShortcutFloor(floorNum, maxUnlocked, totalFloors = 10) {
+export function isValidStartShortcutFloor(floorNum, maxUnlocked, totalOrPhase = TOTAL_DUNGEON_FLOORS, minFloorArg = 1) {
   const f = Math.floor(Number(floorNum));
-  if (!Number.isFinite(f) || f < 1 || f > totalFloors) return false;
+  let minFloor = minFloorArg;
+  let maxFloor = TOTAL_DUNGEON_FLOORS;
+  if (typeof totalOrPhase === "string") {
+    const phase = getPhaseConfig(totalOrPhase);
+    if (phase) {
+      minFloor = phase.startFloor;
+      maxFloor = phase.endFloor;
+    }
+  } else if (Number.isFinite(Number(totalOrPhase))) {
+    maxFloor = Math.max(minFloor, Number(totalOrPhase));
+  }
+  if (!Number.isFinite(f) || f < minFloor || f > maxFloor) return false;
   if (f > maxUnlocked) return false;
-  return f === 1 || f % 5 === 0;
+  return f === minFloor || f === 1 || f % 5 === 0;
 }
 
 export function createEmptyBag() {
-  return { pp: 0, seeds: {} };
+  return { pp: 0, silver: 0, seeds: {}, items: {} };
 }
 
 export function addLootToBag(bag, loot) {
   if (!bag || !loot) return bag;
   if (loot.pp > 0) bag.pp = (bag.pp || 0) + Number(loot.pp);
+  if (loot.silver > 0) bag.silver = (bag.silver || 0) + Number(loot.silver);
   if (loot.seeds && typeof loot.seeds === "object") {
     if (!bag.seeds || typeof bag.seeds !== "object") bag.seeds = {};
     for (const [sid, qty] of Object.entries(loot.seeds)) {
       if (qty > 0) bag.seeds[sid] = (bag.seeds[sid] || 0) + Number(qty);
+    }
+  }
+  if (loot.items && typeof loot.items === "object") {
+    if (!bag.items || typeof bag.items !== "object") bag.items = {};
+    for (const [itemId, qty] of Object.entries(loot.items)) {
+      if (qty > 0) bag.items[itemId] = (bag.items[itemId] || 0) + Number(qty);
     }
   }
   return bag;
@@ -2170,20 +2796,34 @@ export function addLootToBag(bag, loot) {
 export function hasBagLoot(bag) {
   if (!bag) return false;
   if ((bag.pp || 0) > 0) return true;
+  if ((bag.silver || 0) > 0) return true;
   if (bag.seeds && typeof bag.seeds === "object") {
     for (const qty of Object.values(bag.seeds)) {
+      if (qty > 0) return true;
+    }
+  }
+  if (bag.items && typeof bag.items === "object") {
+    for (const qty of Object.values(bag.items)) {
       if (qty > 0) return true;
     }
   }
   return false;
 }
 
-export function getPhaseConfig(phaseId) {
-  return DUNGEON_PHASES.find((p) => p.id === phaseId) || null;
-}
-
 export function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+export function rollImprovisedSwordDrop(rng = Math.random) {
+  const r = Number(rng());
+  const rarity = r < 0.50
+    ? "common"
+    : r < 0.78
+      ? "uncommon"
+      : r < 0.93
+        ? "rare"
+        : "epic";
+  return makeToolVariantId("tool_sword_improvised_iron", rarity, "F");
 }
 
 export function buildFloorEnemies(phaseId, floorNum) {
@@ -2218,34 +2858,59 @@ export function buildFloorEnemies(phaseId, floorNum) {
   });
 }
 
-export function buildFloorRunState(phaseId, floorNum, carryBag = null) {
-  const phase = getPhaseConfig(phaseId);
+export function buildFloorRunState(phaseIdOrFloor, floorNum = null, carryBag = null) {
+  let globalFloor = floorNum !== null
+    ? Math.max(1, Math.min(TOTAL_DUNGEON_FLOORS, Math.floor(Number(floorNum) || 1)))
+    : Math.max(1, Math.min(TOTAL_DUNGEON_FLOORS, Math.floor(Number(phaseIdOrFloor) || 1)));
+
+  let phase = typeof phaseIdOrFloor === "string" ? getPhaseConfig(phaseIdOrFloor) : getPhaseForGlobalFloor(globalFloor);
+  if (phase && (globalFloor < phase.startFloor || globalFloor > phase.endFloor)) {
+    phase = getPhaseForGlobalFloor(globalFloor);
+  }
   if (!phase || phase.comingSoon) return null;
 
-  const floorIdx = Math.max(1, Math.min(phase.totalFloors, Math.floor(Number(floorNum) || 1)));
-  const template = getFloorTemplate(phase.id, floorIdx);
-  const enemies = buildFloorEnemies(phase.id, floorIdx);
+  const template = getFloorTemplate(phase.id, globalFloor);
+  const resolvedFloor = template.floor;
+  const resolvedPhase = getPhaseForGlobalFloor(resolvedFloor);
+  const enemies = buildFloorEnemies(resolvedPhase.id, resolvedFloor);
   const chestPos = template.chest || { x: 14, y: 3.4 };
-  const puzzle = getFloorPuzzleState(phase.id, floorIdx);
+  const puzzle = getFloorPuzzleState(resolvedPhase.id, resolvedFloor);
+  const secretTpl = template.secret || null;
 
   const bag = createEmptyBag();
   if (carryBag) addLootToBag(bag, carryBag);
 
   return {
-    phaseId: phase.id,
-    phaseNumber: phase.number,
-    phaseNamePt: phase.namePt,
-    phaseNameEn: phase.nameEn,
-    theme: phase.theme,
-    totalFloors: phase.totalFloors,
-    floor: floorIdx,
+    phaseId: resolvedPhase.id,
+    phaseNumber: resolvedPhase.number,
+    phaseNamePt: resolvedPhase.namePt,
+    phaseNameEn: resolvedPhase.nameEn,
+    phaseStartFloor: resolvedPhase.startFloor,
+    phaseEndFloor: resolvedPhase.endFloor,
+    phaseTotalFloors: resolvedPhase.totalFloors,
+    nextPhaseId: resolvedPhase.nextPhaseId || null,
+    theme: resolvedPhase.theme,
+    totalFloors: TOTAL_DUNGEON_FLOORS,
+    floor: resolvedFloor,
     floorNamePt: template.namePt,
     floorNameEn: template.nameEn,
     difficultyType: template.difficultyType || "standard",
-    isBossFloor: floorIdx === phase.totalFloors,
-    layout: getFloorLayout(phase.id, floorIdx),
+    isBossFloor: resolvedFloor === resolvedPhase.endFloor,
+    isFinalDungeonFloor: resolvedFloor === TOTAL_DUNGEON_FLOORS,
+    layout: getFloorLayout(resolvedPhase.id, resolvedFloor),
     puzzle,
     puzzleSolved: puzzle ? false : true,
+    secret: secretTpl
+      ? {
+          wall: { ...secretTpl.wall },
+          chest: { ...secretTpl.chest },
+          roomTiles: (secretTpl.roomTiles || []).map((rt) => ({ ...rt })),
+          isFloor20Silver: Boolean(secretTpl.isFloor20Silver),
+          opened: false,
+          chestOpened: false,
+          loot: null
+        }
+      : null,
     hp: 120,
     maxHp: 120,
     atkMin: 16,
@@ -2277,7 +2942,7 @@ function addRandomSeeds(loot, count = 1) {
 export function rollEnemyDrop(floorNum, enemy, phaseNumber = 1) {
   const f = Math.max(1, Number(floorNum) || 1);
   const phaseMult = 1 + Math.max(0, (Number(phaseNumber) || 1) - 1) * 0.25;
-  const loot = { pp: 0, seeds: {} };
+  const loot = { pp: 0, silver: 0, seeds: {}, items: {} };
   if (enemy.isBoss) {
     loot.pp = Math.round(randomInt(140, 220) * phaseMult);
     addRandomSeeds(loot, Math.random() < 0.5 ? 2 : 1);
@@ -2304,15 +2969,25 @@ export function rollChestLoot(floorNum, phaseNumber = 1) {
   const phaseMult = 1 + Math.max(0, (Number(phaseNumber) || 1) - 1) * 0.25;
   const loot = {
     pp: 0,
-    seeds: {}
+    silver: 0,
+    seeds: {},
+    items: {}
   };
 
-  if (f >= 10) {
+  if (f % 10 === 0) {
     loot.pp = Math.round(randomInt(280, 450) * phaseMult);
     addRandomSeeds(loot, 3);
-  } else if (f === 5) {
+    if (Math.random() < 0.35) {
+      const swordId = rollImprovisedSwordDrop();
+      loot.items[swordId] = (loot.items[swordId] || 0) + 1;
+    }
+  } else if (f % 5 === 0) {
     loot.pp = Math.round(randomInt(90, 160) * phaseMult);
     addRandomSeeds(loot, Math.random() < 0.5 ? 2 : 1);
+    if (Math.random() < 0.25) {
+      const swordId = rollImprovisedSwordDrop();
+      loot.items[swordId] = (loot.items[swordId] || 0) + 1;
+    }
   } else {
     loot.pp = Math.round(randomInt(18 + f * 8, 30 + f * 12) * phaseMult);
     const chance = f >= 6 ? 0.9 : 0.6;
@@ -2321,5 +2996,44 @@ export function rollChestLoot(floorNum, phaseNumber = 1) {
     }
   }
 
+  if (Math.random() < 0.25) {
+    loot.items.food_bread = (loot.items.food_bread || 0) + 1;
+  }
+
+  return loot;
+}
+
+export function rollSecretChestLoot(floorNum, phaseNumber = 1, { alreadyClaimedFloor20Silver = false, rng = Math.random } = {}) {
+  const f = Math.max(1, Number(floorNum) || 1);
+  const phaseMult = 1 + Math.max(0, (Number(phaseNumber) || 1) - 1) * 0.25;
+  const loot = {
+    pp: Math.round(randomInt(85, 165) * phaseMult),
+    silver: 0,
+    seeds: {},
+    items: {},
+    silverAlreadyClaimed: false
+  };
+
+  if (f === 20) {
+    if (!alreadyClaimedFloor20Silver) {
+      loot.silver = 2;
+    } else {
+      loot.silverAlreadyClaimed = true;
+    }
+    const swordId = rollImprovisedSwordDrop(rng);
+    loot.items[swordId] = (loot.items[swordId] || 0) + 1;
+    loot.items.food_bread = (loot.items.food_bread || 0) + 1;
+    addRandomSeeds(loot, 1);
+    return loot;
+  }
+
+  if (rng() < 0.55) {
+    const swordId = rollImprovisedSwordDrop(rng);
+    loot.items[swordId] = (loot.items[swordId] || 0) + 1;
+  }
+  loot.items.food_bread = (loot.items.food_bread || 0) + 1;
+  if (rng() < 0.7) {
+    addRandomSeeds(loot, 1);
+  }
   return loot;
 }

@@ -74,9 +74,12 @@ function countSeeds(loot) {
   return Object.values(loot?.seeds || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
 }
 
-test("All 10 dungeon floors have distinct layouts, themes, obstacles, and per-monster stats", () => {
+test("All 60 continuous dungeon floors (10 + 20 + 30) have distinct layouts, themes, obstacles, and per-monster stats", () => {
   const floors = getAllFloorTemplates();
-  assert.equal(floors.length, 10);
+  assert.equal(floors.length, 60);
+  assert.equal(getAllFloorTemplates("forest_entrance").length, 10);
+  assert.equal(getAllFloorTemplates("crystal_caverns").length, 20);
+  assert.equal(getAllFloorTemplates("ember_ruins").length, 30);
 
   const themes = new Set();
   const pathStyles = new Set();
@@ -84,12 +87,14 @@ test("All 10 dungeon floors have distinct layouts, themes, obstacles, and per-mo
   const groundColors = new Set();
 
   for (const fl of floors) {
-    const run = buildFloorRunState("forest_entrance", fl.floor);
+    const run = buildFloorRunState(fl.floor);
     assert.ok(run.layout, `Floor ${fl.floor} must expose layout`);
-    themes.add(run.layout.theme);
-    pathStyles.add(run.layout.pathStyle);
-    groundColors.add(run.layout.palette.groundA);
-    obstacleSignatures.add(JSON.stringify(run.layout.obstacles));
+    if (fl.floor <= 10) {
+      themes.add(run.layout.theme);
+      pathStyles.add(run.layout.pathStyle);
+      groundColors.add(run.layout.palette.groundA);
+      obstacleSignatures.add(JSON.stringify(run.layout.obstacles));
+    }
 
     for (const e of run.enemies) {
       assert.ok(Number(e.visionRange) > 0, `Enemy ${e.kind} must define visionRange`);
@@ -100,10 +105,10 @@ test("All 10 dungeon floors have distinct layouts, themes, obstacles, and per-mo
     }
   }
 
-  assert.equal(themes.size, 10, "Each of the 10 floors must have a unique theme");
-  assert.equal(pathStyles.size, 10, "Each of the 10 floors must have a unique stone path style");
-  assert.equal(groundColors.size, 10, "Each of the 10 floors must have a unique ground palette");
-  assert.equal(obstacleSignatures.size, 10, "Each of the 10 floors must have a unique obstacle layout");
+  assert.equal(themes.size, 10, "Each of the 10 Phase 1 floors must have a unique theme");
+  assert.equal(pathStyles.size, 10, "Each of the 10 Phase 1 floors must have a unique stone path style");
+  assert.equal(groundColors.size, 10, "Each of the 10 Phase 1 floors must have a unique ground palette");
+  assert.equal(obstacleSignatures.size, 10, "Each of the 10 Phase 1 floors must have a unique obstacle layout");
 });
 
 test("Seed rewards are reduced by 70% for chests and enemies", () => {
@@ -348,3 +353,155 @@ test("Dungeon routes enforce 5/10 shortcuts, floor-by-floor exit, pursuit lock, 
     server.close();
   }
 });
+
+test("Continuous milestone transitions (10->11, 30->31, 60 clear), Floor 20 once-per-player 2-silver secret chest, Class F improvised sword drops, and consume-food healing", async () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/api/dungeon", dungeonRouter);
+
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/dungeon`;
+  const uid = `test_dun_cont_${Date.now()}`;
+
+  try {
+    dbState.dungeonUsers = dbState.dungeonUsers || {};
+    dbState.dungeonUsers[uid] = {
+      uid,
+      name: "ContinuousHero",
+      highestFloor: 10,
+      highestFloorByPhase: { forest_entrance: 10, crystal_caverns: 11, ember_ruins: 31 },
+      clearsByPhase: { forest_entrance: 0, crystal_caverns: 0, ember_ruins: 0 },
+      completedFloors: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      completedFloorsByPhase: { forest_entrance: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+      claimedSecrets: {},
+      totalKills: 0,
+      totalChests: 0,
+      totalDeaths: 0,
+      activeRun: buildFloorRunState("forest_entrance", 10),
+      updatedAt: Date.now()
+    };
+
+    // Clear Floor 10 -> next-floor must keep player INSIDE dungeon and advance to Phase 2 Floor 11!
+    for (const e of dbState.dungeonUsers[uid].activeRun.enemies) e.hp = 0;
+    dbState.dungeonUsers[uid].activeRun.cleared = true;
+
+    let res = await fetch(`${base}/next-floor`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, pursued: false })
+    });
+    let data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.completedDungeon, false);
+    assert.equal(data.completedPhase, true);
+    assert.equal(data.phaseTransition?.fromPhaseId, "forest_entrance");
+    assert.equal(data.phaseTransition?.toPhaseId, "crystal_caverns");
+    assert.equal(data.activeRun.floor, 11);
+    assert.equal(data.activeRun.phaseId, "crystal_caverns");
+
+    // Clear Floor 30 -> next-floor must advance seamlessly to Phase 3 Floor 31!
+    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("crystal_caverns", 30);
+    for (const e of dbState.dungeonUsers[uid].activeRun.enemies) e.hp = 0;
+    dbState.dungeonUsers[uid].activeRun.cleared = true;
+
+    res = await fetch(`${base}/next-floor`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, pursued: false })
+    });
+    data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.completedDungeon, false);
+    assert.equal(data.completedPhase, true);
+    assert.equal(data.phaseTransition?.fromPhaseId, "crystal_caverns");
+    assert.equal(data.phaseTransition?.toPhaseId, "ember_ruins");
+    assert.equal(data.activeRun.floor, 31);
+    assert.equal(data.activeRun.phaseId, "ember_ruins");
+
+    // Floor 20 Secret Passage & Silver Chest (2 Silver strictly ONCE per player + Improvised Sword Class F)
+    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("crystal_caverns", 20);
+    assert.ok(dbState.dungeonUsers[uid].activeRun.secret?.isFloor20Silver);
+
+    // Cannot open secret chest before breaking secret wall
+    res = await fetch(`${base}/secret-chest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid })
+    });
+    assert.equal(res.status, 400);
+
+    // Break secret wall
+    res = await fetch(`${base}/secret-open`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid })
+    });
+    data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.activeRun.secret.opened, true);
+
+    // Open Floor 20 secret chest -> 2 silver + Improvised Sword Class F (common|uncommon|rare|epic)
+    res = await fetch(`${base}/secret-chest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid })
+    });
+    data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.silverClaimed, 2);
+    assert.equal(data.silverAlreadyClaimed, false);
+    assert.equal(dbState.dungeonUsers[uid].claimedSecrets.floor20_silver, true);
+    const swordEntries = Object.keys(data.loot?.items || {}).filter((k) => k.startsWith("tool_sword_improvised_iron--"));
+    assert.equal(swordEntries.length, 1, "Floor 20 secret chest must roll an Improvised Sword");
+    assert.match(swordEntries[0], /^tool_sword_improvised_iron--(common|uncommon|rare|epic)--F$/);
+
+    // Reset Floor 20 run and open secret chest again -> NO extra 2 silver!
+    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("crystal_caverns", 20);
+    await fetch(`${base}/secret-open`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid })
+    });
+    res = await fetch(`${base}/secret-chest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid })
+    });
+    data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.silverClaimed, 0);
+    assert.equal(data.silverAlreadyClaimed, true);
+
+    // Eating food inside dungeon heals activeRun.hp without exceeding maxHp
+    dbState.dungeonUsers[uid].activeRun.hp = 45;
+    dbState.dungeonUsers[uid].activeRun.maxHp = 100;
+    res = await fetch(`${base}/consume-food`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, itemId: "food_bread", cookBonus: 0 })
+    });
+    data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.allowed, true);
+    assert.equal(data.hpGained, 28);
+    assert.equal(data.activeRun.hp, 73);
+
+    // Clearing Floor 60 completes the full 60-floor dungeon
+    dbState.dungeonUsers[uid].activeRun = buildFloorRunState("ember_ruins", 60);
+    for (const e of dbState.dungeonUsers[uid].activeRun.enemies) e.hp = 0;
+    dbState.dungeonUsers[uid].activeRun.cleared = true;
+    res = await fetch(`${base}/next-floor`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, pursued: false })
+    });
+    data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.completedDungeon, true);
+    assert.equal(data.activeRun, null);
+  } finally {
+    delete dbState.dungeonUsers?.[uid];
+    server.close();
+  }
+});
+

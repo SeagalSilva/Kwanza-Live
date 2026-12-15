@@ -3,8 +3,11 @@
 // 5-floor downward & 10-floor upward shortcuts, pursuit-locked exits, and respawn on annihilated floors.
 import { TILE } from "../config.js";
 import { S, energy, equippedTool, getLocalEquippedGear } from "../state.js";
+import { emit } from "../bus.js";
 import { t, getLang } from "../i18n.js";
 import { getToolSpec } from "../data/tools.js";
+import { itemName } from "../data/items.js";
+import { updateLocalToolDurability } from "../systems/blacksmith.js";
 import { getPlayerSkillSummary } from "../systems/skills.js";
 import {
   playEnterBuilding,
@@ -17,7 +20,8 @@ import {
   playDungeonVictory,
   playCasinoLoss,
   playMonsterSound,
-  playPuzzleNode
+  playPuzzleNode,
+  playSecretPassage
 } from "../systems/audio.js";
 import { toast } from "../ui/toast.js";
 import { isModalOpen } from "../ui/modal.js";
@@ -33,7 +37,9 @@ import {
   spawnPuzzleSolvedFx,
   spawnDungeonSpringFx,
   spawnDungeonChestFx,
-  spawnDungeonPortalFx
+  spawnDungeonPortalFx,
+  spawnSecretPassageFx,
+  spawnPhaseTransitionFx
 } from "./actionFx.js";
 import { drawGroundDrops } from "./groundDropVisuals.js";
 import {
@@ -43,6 +49,8 @@ import {
   drawDungeonPuzzleConduits,
   drawDungeonPuzzleSwitch,
   drawDungeonRuneGate,
+  drawDungeonSecretWall,
+  draw3DSecretChest,
   drawPlayerDungeonHpBar,
   drawDungeonDropBag,
   isPointInAttackArea
@@ -276,11 +284,18 @@ export function enterDungeonRoomWithRun(me, run, exitEditFn, floorDrops = null) 
 let worldDungeonReturnedAt = 0;
 
 export function canAutoEnterDungeon() {
-  return Date.now() - worldDungeonReturnedAt > 1200;
+  return Date.now() - worldDungeonReturnedAt > 1800;
 }
 
-export function markDungeonModalClosed() {
+export function markDungeonModalClosed(me) {
   worldDungeonReturnedAt = Date.now();
+  if (me) {
+    const de = getDungeonExit();
+    me.x = Math.max(me.x, de.returnX);
+    me.dir = "right";
+    me.target = null;
+    me.pending = null;
+  }
 }
 
 export function exitDungeonRoom(me) {
@@ -305,6 +320,9 @@ function isTileWallOrPillar(tx, ty, run = S.dungeon?.activeRun) {
   for (const p of getFloorObstacles(run)) {
     if (tx === p.x && ty === p.y) return true;
   }
+  if (run?.secret?.wall && !run.secret.opened) {
+    if (tx === run.secret.wall.x && ty === run.secret.wall.y) return true;
+  }
   if (run?.puzzle && !run.puzzle.solved) {
     for (const g of run.puzzle.gates || []) {
       if (!g.open && tx === g.x && ty === g.y) return true;
@@ -323,6 +341,9 @@ export function isDungeonBlocked(tx, ty) {
       }
     }
     if (run.chest && Math.floor(run.chest.x) === tx && Math.floor(run.chest.y) === ty) {
+      return true;
+    }
+    if (run.secret?.chest && Math.floor(run.secret.chest.x) === tx && Math.floor(run.secret.chest.y) === ty) {
       return true;
     }
   }
@@ -375,6 +396,13 @@ async function triggerEnemyStrike(enemy, me, handleLeaveDungeon, strikeAngle = n
     playMonsterSound(enemy.kind, "attack");
     playerHurtUntil = nowMs + 280;
     pushFloater(me.x * TILE, me.y * TILE - 32, `-${data.enemyDmg} ❤️`, "#ff5252");
+
+    if (data.toolDurability?.armorId && data.toolDurability?.armor) {
+      updateLocalToolDurability(data.toolDurability.armorId, data.toolDurability.armor);
+      if (data.toolDurability.armor.broken) {
+        toast(t("dun.armorJustBroke"), "bad", 4500);
+      }
+    }
 
     if (data.phases) S.dungeon.phases = data.phases;
     applyServerActiveRun(data.activeRun || null);
@@ -580,6 +608,21 @@ export function computeDungeonFocus(me) {
       }
     }
 
+    // 2.6 Secret passage wall & secret bonus alcove chest
+    if (run.secret) {
+      if (!run.secret.opened && run.secret.wall) {
+        const distWall = Math.hypot(me.x - (run.secret.wall.x + 0.5), me.y - (run.secret.wall.y + 0.5));
+        if (distWall < 1.85) {
+          return { kind: "secretWall", secret: run.secret };
+        }
+      } else if (run.secret.opened && !run.secret.chestOpened && run.secret.chest) {
+        const distSecChest = Math.hypot(me.x - (run.secret.chest.x + 0.5), me.y - (run.secret.chest.y + 0.5));
+        if (distSecChest < 1.95) {
+          return { kind: "secretChest", secret: run.secret };
+        }
+      }
+    }
+
     // 3. Treasure chest
     if (run.chest && !run.chest.opened) {
       const distChest = Math.hypot(me.x - (run.chest.x + 0.5), me.y - (run.chest.y + 0.5));
@@ -622,6 +665,14 @@ export function focusLabelDungeon(f) {
   const run = f.run || S.dungeon?.activeRun;
   const pursued = isPlayerPursuedInDungeon(run);
 
+  if (f.kind === "secretWall") {
+    return `🧱 ${t("dun.secretWallPrompt")}`;
+  }
+  if (f.kind === "secretChest") {
+    return f.secret?.isFloor20Silver
+      ? `🪙 ${t("dun.secretChestSilverPrompt")}`
+      : `🎁 ${t("dun.secretChestPrompt")}`;
+  }
   if (f.kind === "puzzleNode") {
     const nName = lang === "en" ? (f.node.labelEn || f.node.labelPt) : f.node.labelPt;
     const puz = f.puzzle || run?.puzzle;
@@ -684,7 +735,7 @@ export function focusLabelDungeon(f) {
     if (run?.puzzle && !run.puzzle.solved) return `🔮 ${t("dun.puzzleLocked")}`;
     if (!run?.cleared) return `🔒 ${t("dun.portalLocked")}`;
     const pName = run ? (lang === "en" ? (run.phaseNameEn || "Phase") : (run.phaseNamePt || "Fase")) : "Fase";
-    return run.floor >= (run.totalFloors || 10)
+    return run.floor >= (run.totalFloors || 60)
       ? `🏆 ${t("dun.finishPhase", { phase: pName })}`
       : `🌀 ${t("dun.nextFloor", { n: run.floor + 1 })}`;
   }
@@ -698,12 +749,27 @@ function countBagSeeds(loot) {
   return total;
 }
 
+function countBagItems(loot) {
+  if (!loot?.items) return 0;
+  let total = 0;
+  for (const qty of Object.values(loot.items)) total += Number(qty) || 0;
+  return total;
+}
+
 function formatLootList(loot) {
   if (!loot) return [];
   const msgs = [];
   if (loot.pp > 0) msgs.push(`+${loot.pp} PP`);
+  if (loot.silver > 0) msgs.push(`+${loot.silver} ${t("dun.silverWord")}`);
   const seedTotal = countBagSeeds(loot);
   if (seedTotal > 0) msgs.push(`+${seedTotal} ${t("dun.seedWord")}`);
+  if (loot.items && typeof loot.items === "object") {
+    for (const [itemId, qty] of Object.entries(loot.items)) {
+      const n = Number(qty) || 0;
+      if (n <= 0) continue;
+      msgs.push(n > 1 ? `+${n}× ${itemName(itemId)}` : `+1 ${itemName(itemId)}`);
+    }
+  }
   return msgs;
 }
 
@@ -712,14 +778,34 @@ async function applyLootToFirebase(loot) {
   const updates = {};
 
   if (loot.pp > 0) updates[savePath(S.uid, "wallet/pp")] = increment(loot.pp);
+  if (loot.silver > 0) updates[savePath(S.uid, "wallet/silver")] = increment(loot.silver);
   if (loot.seeds) {
     for (const [seedId, qty] of Object.entries(loot.seeds)) {
       if (qty > 0) updates[savePath(S.uid, `inv/${seedId}`)] = increment(qty);
     }
   }
+  if (loot.items) {
+    for (const [itemId, qty] of Object.entries(loot.items)) {
+      if (qty > 0) updates[savePath(S.uid, `inv/${itemId}`)] = increment(qty);
+    }
+  }
 
   if (Object.keys(updates).length > 0) {
-    await commit(updates);
+    const ok = await commit(updates);
+    if (ok) {
+      if (!S.save) S.save = {};
+      if (!S.save.wallet) S.save.wallet = {};
+      if (!S.save.inv) S.save.inv = {};
+      if (loot.pp > 0) S.save.wallet.pp = (Number(S.save.wallet.pp) || 0) + Number(loot.pp);
+      if (loot.silver > 0) S.save.wallet.silver = (Number(S.save.wallet.silver) || 0) + Number(loot.silver);
+      for (const [sid, qty] of Object.entries(loot.seeds || {})) {
+        if (qty > 0) S.save.inv[sid] = (Number(S.save.inv[sid]) || 0) + Number(qty);
+      }
+      for (const [iid, qty] of Object.entries(loot.items || {})) {
+        if (qty > 0) S.save.inv[iid] = (Number(S.save.inv[iid]) || 0) + Number(qty);
+      }
+      emit("save");
+    }
   }
   return formatLootList(loot);
 }
@@ -1097,8 +1183,24 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
       });
       const data = await res.json();
       if (!res.ok || !data.allowed) {
+        if (data?.swordBroken && swordId) {
+          updateLocalToolDurability(swordId, { current: 0, max: 85, broken: true });
+        }
         toast(data.error === "Insufficient energy" ? t("mines.notEnoughEnergy") : (data.error || t("msg.error")), "bad");
         return;
+      }
+
+      if (data.toolDurability?.swordId && data.toolDurability?.sword) {
+        updateLocalToolDurability(data.toolDurability.swordId, data.toolDurability.sword);
+        if (data.toolDurability.sword.broken) {
+          toast(t("dun.swordJustBroke"), "bad", 4500);
+        }
+      }
+      if (data.toolDurability?.armorId && data.toolDurability?.armor) {
+        updateLocalToolDurability(data.toolDurability.armorId, data.toolDurability.armor);
+        if (data.toolDurability.armor.broken) {
+          toast(t("dun.armorJustBroke"), "bad", 4500);
+        }
       }
 
       const c = data.combat || {};
@@ -1198,6 +1300,99 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
     return;
   }
 
+  if (f.kind === "secretWall") {
+    const run = S.dungeon?.activeRun;
+    if (!run?.secret || run.secret.opened) return;
+    actionBusy = true;
+    try {
+      const sw = run.secret.wall;
+      if (sw) {
+        me.dir = vectorToDir8(sw.x + 0.5 - me.x, sw.y + 0.5 - me.y, me.dir);
+        triggerPlayerAction(me, "mine", { tx: sw.x, ty: sw.y });
+      }
+      const res = await fetch("/api/dungeon/secret-open", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uid: S.uid,
+          name: S.profile?.username || "Jogador"
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error || t("msg.error"), "bad");
+        return;
+      }
+      applyServerActiveRun(data.activeRun || null);
+      if (sw) {
+        spawnSecretPassageFx({ room: "dungeon", x: sw.x, y: sw.y });
+      }
+      playSecretPassage();
+      toast(t("dun.secretWallDiscovered"), "good", 4200);
+    } catch (_) {
+      toast(t("msg.error"), "bad");
+    } finally {
+      actionBusy = false;
+    }
+    return;
+  }
+
+  if (f.kind === "secretChest") {
+    const run = S.dungeon?.activeRun;
+    if (!run?.secret || !run.secret.opened || run.secret.chestOpened) return;
+    actionBusy = true;
+    try {
+      const headers = await getAuthHeaders(true);
+      const res = await fetch("/api/dungeon/secret-chest", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          uid: S.uid,
+          name: S.profile?.username || "Jogador"
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.error || t("msg.error"), "bad");
+        return;
+      }
+      if (run.secret.chest) {
+        spawnDungeonChestFx({ room: "dungeon", x: run.secret.chest.x, y: run.secret.chest.y });
+      }
+      S.dungeon.phases = data.phases || S.dungeon.phases;
+      applyServerActiveRun(data.activeRun || null);
+      playDungeonChest();
+
+      const silverClaimed = Math.max(0, Number(data.silverClaimed) || 0);
+      if (silverClaimed > 0) {
+        if (!data.creditedServerSide && S.uid) {
+          await commit({ [savePath(S.uid, "wallet/silver")]: increment(silverClaimed) });
+        }
+        if (!S.save) S.save = {};
+        if (!S.save.wallet) S.save.wallet = {};
+        S.save.wallet.silver = data.newSilver !== null && data.newSilver !== undefined
+          ? Number(data.newSilver)
+          : (Number(S.save.wallet.silver) || 0) + silverClaimed;
+        emit("save");
+        pushFloater(me.x * TILE, me.y * TILE - 34, `+${silverClaimed} 🪙`, "#e2e8f0");
+      }
+
+      const msgs = formatLootList(data.loot);
+      if (silverClaimed > 0) {
+        toast(t("dun.secretChestSilver2", { loot: msgs.join(" · ") }), "good", 5600);
+      } else if (data.silverAlreadyClaimed) {
+        toast(`${t("dun.secretChestLooted", { loot: msgs.join(" · ") })} (${t("dun.secretChestRepeat")})`, "good", 5200);
+      } else {
+        toast(t("dun.secretChestLooted", { loot: msgs.join(" · ") }), "good", 5000);
+      }
+    } catch (_) {
+      toast(t("msg.error"), "bad");
+    } finally {
+      actionBusy = false;
+    }
+    return;
+  }
+
   if (f.kind === "chest") {
     const run = S.dungeon?.activeRun;
     if (run?.puzzle && !run.puzzle.solved) {
@@ -1277,7 +1472,7 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
       S.dungeon.activeRun = data.activeRun || null;
       if (Array.isArray(data.floorDrops)) S.dungeon.floorDrops = data.floorDrops;
 
-      if (data.completedPhase) {
+      if (data.completedDungeon || (data.completedPhase && !data.activeRun)) {
         playDungeonVictory();
         const completedPhaseName = getLang() === "en" ? (run.phaseNameEn || "Dungeon") : (run.phaseNamePt || "Dungeon");
         const msgs = await applyLootToFirebase(data.bankedLoot);
@@ -1292,11 +1487,34 @@ export async function performDungeonAction(f, handleLeaveDungeon, me) {
         return;
       }
 
-      playEnterBuilding();
-      placePlayerAtFloorEntry(me, data.activeRun, true);
       const next = data.activeRun;
-      const phaseName = getLang() === "en" ? next.phaseNameEn : next.phaseNamePt;
-      toast(t("dun.enteredFloor", { phase: phaseName, floor: next.floor, total: next.totalFloors }), "good");
+      const nextDims = getDungeonDims(next);
+      if (data.phaseTransition) {
+        playDungeonVictory();
+        spawnPhaseTransitionFx({
+          room: "dungeon",
+          x: nextDims.spawn.x,
+          y: nextDims.spawn.y,
+          color: next.phaseId === "ember_ruins" ? "#fb923c" : "#38bdf8"
+        });
+        placePlayerAtFloorEntry(me, next, true);
+        const nextPhaseName = getLang() === "en" ? data.phaseTransition.toPhaseNameEn : data.phaseTransition.toPhaseNamePt;
+        toast(
+          t("dun.phaseAdvanceToast", {
+            n: data.phaseTransition.toPhaseNumber,
+            name: nextPhaseName,
+            floor: next.floor
+          }),
+          "good",
+          5600
+        );
+      } else {
+        playEnterBuilding();
+        placePlayerAtFloorEntry(me, next, true);
+        const phaseName = getLang() === "en" ? next.phaseNameEn : next.phaseNamePt;
+        toast(t("dun.enteredFloor", { phase: phaseName, floor: next.floor, total: next.totalFloors }), "good");
+      }
+
       if (data.respawned) {
         toast(t("dun.monstersRespawned"), "bad", 4000);
       }
@@ -1336,6 +1554,22 @@ export function handleDungeonTap(wx, wy, me) {
           me.pending = { kind: "puzzleNode", nodeId: node.id, node, puzzle: run.puzzle };
           return;
         }
+      }
+    }
+    if (run.secret && !run.secret.opened && run.secret.wall) {
+      const sw = run.secret.wall;
+      if (Math.hypot(wx - (sw.x + 0.5), wy - (sw.y + 0.5)) < 1.05) {
+        me.target = { x: sw.x - 0.5, y: sw.y + 0.5 };
+        me.pending = { kind: "secretWall", secret: run.secret };
+        return;
+      }
+    }
+    if (run.secret && run.secret.opened && !run.secret.chestOpened && run.secret.chest) {
+      const sc = run.secret.chest;
+      if (Math.hypot(wx - (sc.x + 0.5), wy - (sc.y + 0.5)) < 1.0) {
+        me.target = { x: sc.x + 0.5, y: sc.y + 1.0 };
+        me.pending = { kind: "secretChest", secret: run.secret };
+        return;
       }
     }
     if (run.chest && !run.chest.opened && Math.hypot(wx - (run.chest.x + 0.5), wy - (run.chest.y + 0.5)) < 0.95) {
@@ -1389,6 +1623,12 @@ export function tickDungeonPending(me, handleLeaveDungeon) {
     const node = (run?.puzzle?.nodes || []).find((n) => n.id === p.nodeId);
     if (!node || run?.puzzle?.solved) { me.pending = null; return; }
     px = node.x + 0.5; py = node.y + 0.5; range = 1.5;
+  } else if (p.kind === "secretWall") {
+    if (!run?.secret || run.secret.opened || !run.secret.wall) { me.pending = null; return; }
+    px = run.secret.wall.x + 0.5; py = run.secret.wall.y + 0.5; range = 1.85;
+  } else if (p.kind === "secretChest") {
+    if (!run?.secret || !run.secret.opened || run.secret.chestOpened || !run.secret.chest) { me.pending = null; return; }
+    px = run.secret.chest.x + 0.5; py = run.secret.chest.y + 0.5; range = 1.9;
   } else if (p.kind === "chest") {
     if (!run?.chest || run.chest.opened) { me.pending = null; return; }
     px = run.chest.x + 0.5; py = run.chest.y + 0.5; range = 1.95;
@@ -1968,6 +2208,18 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     }
   }
 
+  // Secret bonus alcove floor highlight
+  if (run?.secret?.roomTiles) {
+    ctx.save();
+    for (const rt of run.secret.roomTiles) {
+      ctx.fillStyle = run.secret.opened
+        ? (run.secret.isFloor20Silver ? "rgba(226, 232, 240, 0.14)" : "rgba(56, 189, 248, 0.12)")
+        : "rgba(15, 23, 42, 0.55)";
+      ctx.fillRect(rt.x * TILE, rt.y * TILE, TILE, TILE);
+    }
+    ctx.restore();
+  }
+
   const entities = [];
 
   // Floor-unique obstacles & maze walls
@@ -1975,6 +2227,22 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     entities.push({
       y: (p.y + 1) * TILE,
       draw: () => drawDungeonObstacle(ctx, p.x * TILE, p.y * TILE, p.kind, pal, TILE)
+    });
+  }
+
+  // Secret wall & secret alcove chest
+  if (run?.secret?.wall) {
+    const sw = run.secret.wall;
+    entities.push({
+      y: (sw.y + 1) * TILE,
+      draw: () => drawDungeonSecretWall(ctx, sw.x * TILE, sw.y * TILE, !!run.secret.opened, nowSec, pal, TILE)
+    });
+  }
+  if (run?.secret?.chest && run.secret.opened) {
+    const sc = run.secret.chest;
+    entities.push({
+      y: (sc.y + 1) * TILE,
+      draw: () => draw3DSecretChest(ctx, sc.x * TILE, sc.y * TILE, !!run.secret.chestOpened, !!run.secret.isFloor20Silver, nowSec, TILE)
     });
   }
 
@@ -2145,7 +2413,10 @@ export function renderDungeonRoom(ctx, view, g, { sanitizeLook }) {
     const typeBadge = t(`dun.type.${diffType}`);
     const aliveCount = (run.enemies || []).filter((e) => e.hp > 0).length;
     const bag = run.bag || {};
-    const bagTxt = `🎒 ${bag.pp || 0}PP · ${countBagSeeds(bag)}🌱`;
+    const itemCount = countBagItems(bag);
+    const bagTxt = itemCount > 0
+      ? `🎒 ${bag.pp || 0}PP · ${countBagSeeds(bag)}🌱 · ${itemCount}🎁`
+      : `🎒 ${bag.pp || 0}PP · ${countBagSeeds(bag)}🌱`;
     const pursued = isPlayerPursuedInDungeon(run);
     const pursueTag = pursued ? ` · ⚠️ ${t("dun.pursuedTag")}` : "";
     const phaseIcon = run.phaseId === "crystal_caverns" ? "💎" : run.phaseId === "ember_ruins" ? "🔥" : "🌲";

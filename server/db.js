@@ -291,7 +291,8 @@ function createDefaultData() {
     referrals: {
       codeToUid: {},
       users: {}
-    }
+    },
+    users: {}
   };
 }
 
@@ -444,7 +445,8 @@ function mergeDefaults(loaded) {
     referrals: {
       codeToUid: loaded.referrals?.codeToUid && typeof loaded.referrals.codeToUid === "object" ? loaded.referrals.codeToUid : {},
       users: loaded.referrals?.users && typeof loaded.referrals.users === "object" ? loaded.referrals.users : {}
-    }
+    },
+    users: loaded.users && typeof loaded.users === "object" ? loaded.users : {}
   };
 }
 

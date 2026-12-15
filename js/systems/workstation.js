@@ -87,11 +87,41 @@ export async function getWorkstationStatus() {
   }
 }
 
+const INVALID_POOL_NAMES = new Set([
+  "farmer",
+  "fazendeiro",
+  "jogador",
+  "player",
+  "anon",
+  "visitor",
+  "visitante",
+  "unknown",
+  "user",
+  "anonymous",
+  "guest",
+  "sem nome",
+  "semnome",
+  "no name",
+  "noname",
+  "unnamed"
+]);
+
+function hasValidPoolPlayerName(name) {
+  if (!name || typeof name !== "string") return false;
+  const trimmed = name.trim().toLowerCase();
+  return Boolean(trimmed) && !INVALID_POOL_NAMES.has(trimmed);
+}
+
 export async function depositWorkstationPP(amount) {
   if (depositBusy) return false;
   const amt = Math.floor(Number(amount));
   if (!S.uid || isNaN(amt) || amt <= 0) {
     toast(t("ws.errInvalidAmount"), "bad");
+    return false;
+  }
+  const playerName = String(S.profile?.username || "").trim();
+  if (!hasValidPoolPlayerName(playerName)) {
+    toast(t("ws.errValidName"), "bad");
     return false;
   }
   if (bal("pp") < amt) {
@@ -107,7 +137,6 @@ export async function depositWorkstationPP(amount) {
   if (!captchaToken) return false;
 
   depositBusy = true;
-  const playerName = S.profile?.username || "Jogador";
 
   try {
     const headers = await getAuthHeaders(true);
@@ -118,7 +147,7 @@ export async function depositWorkstationPP(amount) {
     });
     const valData = await valRes.json();
     if (!valRes.ok || !valData.allowed) {
-      toast(t("msg.notEnough"), "bad");
+      toast(valData?.error || t("msg.notEnough"), "bad");
       return false;
     }
     const txId = valData.txId;

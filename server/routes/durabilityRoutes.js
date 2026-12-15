@@ -3,8 +3,8 @@ import { dbState, saveDb, normalizeBlacksmithConfig } from "../db.js";
 import { resolveOptionalFirebaseUid } from "../services/firebasePoolSync.js";
 import { extractBearerToken, fetchMarketConfigFromRtdb } from "../services/firebaseGovSync.js";
 import { atomicAdjustUserCurrency } from "../services/firebaseWallet.js";
-import { repairToolDurability, getMaxDurability } from "../services/durability.js";
-import { calcToolRepairCost } from "../../js/data/tools.js";
+import { repairToolDurability, getMaxDurability, getToolDurability, consumeToolDurability } from "../services/durability.js";
+import { calcToolRepairCost, getToolSpec } from "../../js/data/tools.js";
 
 async function hydrateBlacksmithConfigIfCold(req) {
   const curTs = Number(dbState.marketUpdatedAt) || 0;
@@ -43,22 +43,68 @@ export function createDurabilityRouter({
     const auth = await resolveAuth(req, rawUid);
     const uid = auth.verified ? auth.uid : String(rawUid);
 
-    if (!dbState.users || !dbState.users[uid]) {
-      return res.json({ durability: {} });
-    }
-
-    const durMap = dbState.users[uid].toolDurability || {};
+    const durMap = dbState.users?.[uid]?.toolDurability || {};
     const result = {};
     for (const [toolId, cur] of Object.entries(durMap)) {
       const max = getMaxDurability(toolId);
+      const raw = Number(cur);
+      const safeCur = Math.max(0, Math.min(max, Number.isFinite(raw) ? raw : max));
       result[toolId] = {
-        current: Math.max(0, Math.min(max, Number(cur) || 0)),
+        current: safeCur,
         max,
-        broken: (Number(cur) || 0) <= 0
+        broken: safeCur <= 0
       };
     }
 
+    const requested = String(req.query.tools || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const toolId of requested) {
+      if (!result[toolId] && getToolSpec(toolId)) {
+        const max = getMaxDurability(toolId);
+        result[toolId] = { current: max, max, broken: false };
+      }
+    }
+
     res.json({ durability: result });
+  });
+
+  router.post("/consume", async (req, res) => {
+    const { uid: rawUid, toolId, amount } = req.body || {};
+    if (!rawUid || !toolId) {
+      return res.status(400).json({ allowed: false, error: "Missing uid or toolId" });
+    }
+    const spec = getToolSpec(toolId);
+    if (!spec) {
+      return res.status(400).json({ allowed: false, error: "Invalid toolId" });
+    }
+
+    const auth = await resolveAuth(req, rawUid);
+    const uid = auth.verified ? auth.uid : String(rawUid);
+
+    const currentDur = getToolDurability(uid, toolId);
+    if (currentDur.broken) {
+      return res.status(400).json({
+        allowed: false,
+        toolBroken: true,
+        toolId,
+        durability: currentDur,
+        error: "Item quebrado! Repare-o no ferreiro."
+      });
+    }
+
+    const dec = Math.max(1, Math.min(20, Math.floor(Number(amount) || 1)));
+    const nextDur = consumeToolDurability(uid, toolId, dec);
+    return res.json({
+      allowed: true,
+      toolId,
+      durability: {
+        current: nextDur.current,
+        max: nextDur.max,
+        broken: nextDur.broken
+      }
+    });
   });
 
   router.post("/repair", async (req, res) => {

@@ -7,7 +7,9 @@ import { esc } from "../../utils.js";
 import { sanitizeLook } from "../../data/character.js";
 import { CROP_IDS } from "../../data/crops.js";
 import { ORE_IDS, WOOD_IDS, ANIMAL_PRODUCT_IDS, FISH_IDS } from "../../data/resources.js";
-import { listOwnedToolVariants, listOwnedPartVariants } from "../../data/tools.js";
+import { DISH_IDS } from "../../data/dishes.js";
+import { FOOD_ITEM_IDS, getConsumableSpec } from "../../data/consumables.js";
+import { listOwnedToolVariants, listOwnedPartVariants, getToolMaxDurability } from "../../data/tools.js";
 import { RARITIES, TOOL_CLASSES } from "../../data/skills.js";
 import { seedId, cropItemId, itemIcon, itemName } from "../../data/items.js";
 import { svgUiIcon } from "../../data/icons.js";
@@ -21,6 +23,7 @@ import {
 } from "../../data/weight.js";
 import { CHAR_DIRS, drawCharacter } from "../../world/character.js";
 import { equipTool, unequipTool, fetchToolDurabilityMap } from "../../systems/blacksmith.js";
+import { consumeInventoryItem } from "../../systems/consumables.js";
 import { getPlayerSkillSummary } from "../../systems/skills.js";
 import { dropItemToGround } from "../../systems/groundDrops.js";
 import { toast } from "../toast.js";
@@ -73,9 +76,14 @@ export function openInventory() {
     icon: () => svgUiIcon("inv"),
     title: () => t("inv.title"),
     wide: true,
-    events: ["save", "lang", "selected"],
+    events: ["save", "lang", "selected", "durability"],
     shouldRepaint: (evt) => {
       if (evt === "lang" || evt === "selected") return true;
+      if (evt === "durability") {
+        cachedDurabilityMap = null;
+        durabilityPromise = null;
+        return true;
+      }
       if (evt === "save") {
         const nextSig = getInventoryRenderSignature();
         if (nextSig === lastRenderedSig) return false;
@@ -89,9 +97,11 @@ export function openInventory() {
       const seq = ++renderSeq;
       lastRenderedSig = getInventoryRenderSignature();
 
+      const invMap = S.save?.inv || {};
       if (cachedDurabilityMap === null) {
         if (!durabilityPromise) {
-          durabilityPromise = fetchToolDurabilityMap()
+          const ownedToolIds = listOwnedToolVariants(invMap).map((v) => v.itemId);
+          durabilityPromise = fetchToolDurabilityMap(ownedToolIds)
             .catch(() => ({}))
             .then((fetched) => {
               cachedDurabilityMap = fetched || {};
@@ -102,8 +112,6 @@ export function openInventory() {
         await durabilityPromise;
         if (seq !== renderSeq || !body.isConnected) return;
       }
-
-      const invMap = S.save?.inv || {};
       const durabilityMap = cachedDurabilityMap || {};
 
       const wornBpId = equippedTool("backpack");
@@ -128,6 +136,12 @@ export function openInventory() {
         ...entry
       }));
 
+      const foodItems = [];
+      for (const fId of [...FOOD_ITEM_IDS, ...DISH_IDS]) {
+        const qty = inv(fId);
+        if (qty > 0) foodItems.push({ kind: "food", itemId: fId, qty });
+      }
+
       const cropItems = [];
       for (const crop of CROP_IDS) {
         const sId = seedId(crop);
@@ -144,23 +158,32 @@ export function openInventory() {
         if (qty > 0) resourceItems.push({ kind: "resource", itemId: rId, qty });
       }
 
-      const allItems = [...gearItems, ...resourceItems, ...cropItems, ...partItems];
+      const edibleEntries = [
+        ...foodItems,
+        ...cropItems.filter((e) => getConsumableSpec(e.itemId)),
+        ...resourceItems.filter((e) => getConsumableSpec(e.itemId))
+      ];
+
+      const allItems = [...gearItems, ...foodItems, ...resourceItems, ...cropItems, ...partItems];
       const countByCat = {
         all: allItems.length,
         gear: gearItems.length,
+        food: edibleEntries.length,
         resources: resourceItems.length,
         crops: cropItems.length,
         parts: partItems.length
       };
       const visibleItems = activeCat === "gear"
         ? gearItems
-        : activeCat === "resources"
-          ? resourceItems
-          : activeCat === "crops"
-            ? cropItems
-            : activeCat === "parts"
-              ? partItems
-              : allItems;
+        : activeCat === "food"
+          ? edibleEntries
+          : activeCat === "resources"
+            ? resourceItems
+            : activeCat === "crops"
+              ? cropItems
+              : activeCat === "parts"
+                ? partItems
+                : allItems;
 
       // Weight bar & status color
       const barPct = Math.max(0, Math.min(100, Math.round((enc.percent / 300) * 100)));
@@ -253,9 +276,10 @@ export function openInventory() {
           const { spec } = entry;
           const isEq = equippedTool(spec.category) === itemId;
           const rar = RARITIES[spec.rarity] || RARITIES.common;
-          const cls = TOOL_CLASSES[spec.itemClass] || TOOL_CLASSES.C;
-          const dur = durabilityMap[itemId] || { current: 100, max: 100, broken: false };
-          const pct = Math.max(0, Math.min(100, Math.round((dur.current / (dur.max || 100)) * 100)));
+          const cls = TOOL_CLASSES[spec.itemClass] || TOOL_CLASSES.F;
+          const maxDur = getToolMaxDurability(itemId);
+          const dur = durabilityMap[itemId] || { current: maxDur, max: maxDur, broken: false };
+          const pct = Math.max(0, Math.min(100, Math.round((dur.current / (dur.max || maxDur)) * 100)));
           const barColor = dur.broken ? "#ef4444" : pct < 30 ? "#f59e0b" : "#22c55e";
 
           return `
@@ -323,6 +347,10 @@ export function openInventory() {
 
         const isSeed = kind === "seed";
         const sel = isSeed && S.selectedSeed === entry.crop;
+        const edibleSpec = getConsumableSpec(itemId);
+        const cookBonus = edibleSpec?.kind === "dish" ? (skills.cookingHealBonus || 0) : 0;
+        const edibleEnergy = edibleSpec ? edibleSpec.energyGain + cookBonus : 0;
+        const edibleHp = edibleSpec ? edibleSpec.hpGain + cookBonus : 0;
         return `
           <article class="inv-card">
             <div class="inv-card-top">
@@ -332,6 +360,7 @@ export function openInventory() {
                   <strong>${esc(itemName(itemId))}</strong>
                   <span class="inv-qty-num">×${fmtNum(qty)}</span>
                 </div>
+                ${edibleSpec ? `<div class="inv-card-sub" style="color:var(--ok);">⚡ +${edibleEnergy} · ❤️ +${edibleHp}</div>` : ""}
                 <div class="inv-card-weights">
                   <span>⚖️ ${esc(t("inv.unitWeight", { w: formatWeightKg(unitKg) }))}</span>
                   <span>${esc(t("inv.totalWeight", { w: formatWeightKg(totalKg) }))}</span>
@@ -340,6 +369,7 @@ export function openInventory() {
             </div>
             <div class="inv-card-actions">
               ${isSeed ? `<button class="btn small ${sel ? "gold" : ""}" data-sel="${esc(entry.crop)}" type="button">${sel ? "✔" : esc(t("inv.use"))}</button>` : ""}
+              ${edibleSpec ? `<button class="btn small gold" data-eat="${esc(itemId)}" type="button">🍽️ ${esc(t("inv.eatBtn"))}</button>` : ""}
               ${renderDropBar(itemId, qty)}
             </div>
           </article>`;
@@ -389,6 +419,7 @@ export function openInventory() {
           ${[
             ["all", t("inv.tabAll")],
             ["gear", t("inv.tabGear")],
+            ["food", t("inv.tabFood")],
             ["resources", t("inv.tabResources")],
             ["crops", t("inv.tabCrops")],
             ["parts", t("inv.tabParts")]
@@ -504,6 +535,13 @@ export function openInventory() {
 
         const b = e.target.closest("[data-sel]");
         if (b) { selectSeed(b.dataset.sel); return; }
+
+        const eatBtn = e.target.closest("[data-eat]");
+        if (eatBtn && !eatBtn.disabled) {
+          eatBtn.disabled = true;
+          try { await consumeInventoryItem(eatBtn.dataset.eat); } finally { if (eatBtn.isConnected) eatBtn.disabled = false; }
+          return;
+        }
 
         const repairHint = e.target.closest("[data-repair-hint]");
         if (repairHint) {
